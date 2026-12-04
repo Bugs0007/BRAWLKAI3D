@@ -6,6 +6,11 @@ import { cos, sin } from '../dmath'
 import { next } from '../rng'
 import { makeObb, type Obb } from '../physics/geom'
 import { ACT } from '../fighter'
+import { LAUNCH, launchFighter } from '../physics/launch'
+import { spawnDebris, worldHit } from '../physics/chunks'
+import { capsuleContacts, terrainAt, type Contact } from '../physics/geom'
+import { massOf } from '../physics/launch'
+import { matIndex } from '../physics/materials'
 import type { World } from '../world'
 
 export type Box = { x: number; y: number; z: number; hx: number; hy: number; hz: number }
@@ -28,7 +33,8 @@ export type LevelLiving = {
 export const NO_LIVING: LevelLiving = { hazards: [], props: [], walls: [] }
 
 export type WallState = { hp: number; burn: number; dead: boolean }
-export type PropState = { x: number; y: number; z: number; kind: number; hp: number; fuse: number }
+/** A prop is a small rigid body (sphere): it can be pushed, launched, thrown by blasts, and it hurts what it hits. */
+export type PropState = { x: number; y: number; z: number; kind: number; hp: number; fuse: number; vx: number; vy: number; vz: number; rest: number; cd: number }
 /** kind: 0 stone wall, 1 stone pillar, 2 ice wall, 3 frost pool, 4 ward, 5 steam */
 export type Obj = { kind: number; obb: number; x: number; y: number; z: number; r: number; hp: number; born: number; life: number; owner: number }
 export type Fire = { x: number; y: number; z: number; t: number; spread: number }
@@ -46,7 +52,7 @@ export function makeLiving(w: Pick<World, 'level' | 'geo'>): Living {
   const lv = w.level.living
   return {
     walls: lv.walls.map(x => ({ hp: x.hp, burn: 0, dead: false })),
-    props: lv.props.map(p => ({ x: p.x, y: p.y, z: p.z, kind: PROP_KIND[p.kind], hp: PROP_HP[PROP_KIND[p.kind]]!, fuse: 0 })),
+    props: lv.props.map(p => ({ x: p.x, y: p.y, z: p.z, kind: PROP_KIND[p.kind], hp: PROP_HP[PROP_KIND[p.kind]]!, fuse: 0, vx: 0, vy: 0, vz: 0, rest: 0, cd: 0 })),
     objs: [],
     fires: [],
     craters: [],
@@ -98,10 +104,13 @@ export function envHit(w: World, t: ReturnType<typeof aliveList>[number], dmg: n
   const take = Math.min(t.formHp, dmg < 900 ? dmg : 0)
   t.formHp -= take
   t.hp -= dmg - take
+  if (kb >= LAUNCH.min) launchFighter(t, kx, kz, kb, up)
+  else {
   t.kbX = kx * kb
   t.kbZ = kz * kb
   t.kbT = 12
-  if (up > 0) {
+  }
+  if (up > 0 && kb < LAUNCH.min) {
     t.vel.y = up
     t.grounded = false
     t.state = 'air'
@@ -200,8 +209,178 @@ export function stepLiving(w: World): void {
   stepObjs(w)
 }
 
+export const PROP_R = [0.45, 0.4, 0.5]
+export const PROP_MASS = [40, 30, 25]
+const propScratch: Contact[] = []
+
+/** One rigid-body step for a prop (gravity, terrain and box contacts, sleep). */
+function moveProp(w: World, p: PropState): boolean {
+  const r = PROP_R[p.kind]!
+  p.vy -= 9.81 / 60
+  p.vx *= 0.997
+  p.vz *= 0.997
+  p.x += p.vx / 60
+  p.y += p.vy / 60
+  p.z += p.vz / 60
+  let touch = false
+  const t = terrainAt(w.geo.hf, p.x, p.z)
+  if (t && p.y < t.h) {
+    p.y = t.h
+    if (p.vy < 0) p.vy = -p.vy * 0.25
+    p.vx *= 0.9
+    p.vz *= 0.9
+    touch = true
+  }
+  const cs = capsuleContacts(w.geo, p.x, p.y + r, p.y + r, p.z, r, propScratch)
+  for (let k = 0; k < cs.length; k++) {
+    const c = cs[k]!
+    p.x += c.nx * c.depth
+    p.y += c.ny * c.depth
+    p.z += c.nz * c.depth
+    const vn = p.vx * c.nx + p.vy * c.ny + p.vz * c.nz
+    if (vn < 0) {
+      p.vx -= 1.25 * vn * c.nx
+      p.vy -= 1.25 * vn * c.ny
+      p.vz -= 1.25 * vn * c.nz
+      p.vx *= 0.92
+      p.vz *= 0.92
+      // a hard crash hurts the prop
+      if (vn < -9) {
+        p.hp -= (-vn - 9) * 4
+        if (p.hp <= 0 && p.fuse === 0) p.fuse = p.kind === 2 ? 1 : 8
+      }
+    }
+    touch = true
+  }
+  if (p.y < -60) p.hp = 0
+  return touch
+}
+
+function stepPropBodies(w: World): void {
+  const lv = w.living
+  const ps = lv.props
+  const touchP = new Array<boolean>(ps.length).fill(false)
+  // prop against prop: spheres push apart and trade momentum (stacks stand, hits move them)
+  for (let i = 0; i < ps.length; i++) {
+    const a = ps[i]!
+    if (a.hp <= 0 || a.fuse > 0 || a.y < -500) continue
+    for (let j = i + 1; j < ps.length; j++) {
+      const b = ps[j]!
+      if (b.hp <= 0 || b.fuse > 0 || b.y < -500) continue
+      const ra = PROP_R[a.kind]!
+      const rb = PROP_R[b.kind]!
+      const dx = b.x - a.x
+      const dy = b.y + rb - (a.y + ra)
+      const dz = b.z - a.z
+      const d2 = dx * dx + dy * dy + dz * dz
+      const rr = ra + rb
+      if (d2 >= rr * rr) continue
+      const d = Math.sqrt(d2) || 1e-4
+      const nx = dx / d
+      const ny = dy / d
+      const nz = dz / d
+      const ma = PROP_MASS[a.kind]!
+      const mb = PROP_MASS[b.kind]!
+      const push = rr - d
+      const asleep = (q: PropState): boolean => q.rest >= 45
+      const wa = asleep(a) ? 0 : mb / (ma + mb)
+      const wb = asleep(b) ? 0 : ma / (ma + mb)
+      const tw = wa + wb || 1
+      a.x -= nx * push * (wa / tw)
+      a.y -= ny * push * (wa / tw)
+      a.z -= nz * push * (wa / tw)
+      b.x += nx * push * (wb / tw)
+      b.y += ny * push * (wb / tw)
+      b.z += nz * push * (wb / tw)
+      const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny + (a.vz - b.vz) * nz
+      if (vn > 0) {
+        const jn = (1.2 * vn) / (1 / ma + 1 / mb)
+        a.vx -= (jn / ma) * nx
+        a.vy -= (jn / ma) * ny
+        a.vz -= (jn / ma) * nz
+        b.vx += (jn / mb) * nx
+        b.vy += (jn / mb) * ny
+        b.vz += (jn / mb) * nz
+        if (vn > 1) {
+          a.rest = 0
+          b.rest = 0
+        }
+      }
+      if (ny > 0.5) touchP[i] = true // a rests on b? (b above a: a is under)
+      if (ny < -0.5) touchP[j] = true
+      touchP[i] = touchP[i] || Math.abs(ny) > 0.5
+      touchP[j] = touchP[j] || Math.abs(ny) > 0.5
+    }
+  }
+  for (let pi = 0; pi < ps.length; pi++) {
+    const p = ps[pi]!
+    if (p.hp <= 0 || p.fuse > 0 || p.y < -500) continue
+    const r = PROP_R[p.kind]!
+    const mp = PROP_MASS[p.kind]!
+    if (p.cd > 0) p.cd -= 1
+    for (const f of w.fighters) {
+      if (f.act === ACT.DEAD) continue
+      const dx = p.x - f.pos.x
+      const dz = p.z - f.pos.z
+      const rr = r + 0.4
+      const d2 = dx * dx + dz * dz
+      if (d2 >= rr * rr || f.pos.y > p.y + 2 * r || f.pos.y + 1.8 < p.y) continue
+      const d = Math.sqrt(d2) || 1e-4
+      const nx = dx / d
+      const nz = dz / d
+      const vn = f.vel.x * nx + f.vel.z * nz - (p.vx * nx + p.vz * nz) // closing speed of the fighter on the prop
+      if (vn <= 0.3) continue
+      p.rest = 0
+      if (f.state === 'launched' || vn > 7) {
+        // body hit: momentum transfer, the prop takes damage, the fighter loses speed
+        const mf = massOf(f)
+        const j = (1.2 * vn) / (1 / mf + 1 / mp)
+        p.vx += (j / mp) * nx
+        p.vz += (j / mp) * nz
+        p.vy += 1.5
+        f.vel.x -= (j / mf) * nx
+        f.vel.z -= (j / mf) * nz
+        p.hp -= 0.5 * (mf * mp / (mf + mp)) * vn * vn / 600
+        if (p.hp <= 0) p.fuse = p.kind === 2 ? 1 : 8
+        w.events.push({ kind: 'impact', f: f.id, x: p.x, y: p.y + r, z: p.z, a: 0.5 * mf * vn * vn })
+      } else {
+        // walking: push it along (light props move easily)
+        p.vx += nx * Math.min(vn, 6) * 0.35
+        p.vz += nz * Math.min(vn, 6) * 0.35
+      }
+      p.x += nx * (rr - d) * 0.5
+      p.z += nz * (rr - d) * 0.5
+    }
+    if (p.rest >= 45 && (w.tick + pi) % 30 === 0) p.rest = 40 // wake for a few ticks to re-check the support
+    if (p.rest >= 45) continue
+    const touch = moveProp(w, p)
+    const sp0 = p.vx * p.vx + p.vy * p.vy + p.vz * p.vz
+    if ((touch || touchP[pi]) && sp0 < 0.15) p.rest += 1
+    else p.rest = 0
+    // a fast prop hurts a fighter it hits
+    const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)
+    if (sp > 5 && p.cd === 0) {
+      for (const f of w.fighters) {
+        if (f.act === ACT.DEAD || f.invuln > 0) continue
+        const dx = f.pos.x - p.x
+        const dz = f.pos.z - p.z
+        if (dx * dx + dz * dz > (r + 0.4) * (r + 0.4) || p.y > f.pos.y + 1.8 || p.y + 2 * r < f.pos.y) continue
+        const dmg = Math.min(15, 1 + sp * mp * 0.012)
+        const l = Math.sqrt(dx * dx + dz * dz) || 1
+        envHit(w, f, dmg, dx / l, dz / l, Math.min(10, sp * 0.8), 2)
+        p.vx *= -0.3
+        p.vz *= -0.3
+        p.cd = 24
+        w.events.push({ kind: 'debris_hit', f: f.id, x: f.pos.x, y: f.pos.y + 1, z: f.pos.z, a: dmg })
+        break
+      }
+    }
+  }
+}
+
 function stepProps(w: World): void {
   const lv = w.living
+  stepPropBodies(w)
   for (const p of lv.props) {
     if (p.hp > 0 && p.fuse === 0) continue
     if (p.fuse > 0) {
@@ -214,6 +393,8 @@ function stepProps(w: World): void {
           w.explosions.push({ x: p.x, y: p.y + 0.6, z: p.z, r, dmg: p.kind === 1 ? 45 : 48, kb: p.kind === 1 ? 38 : 46, fire: p.kind === 0 ? 3 : 0 })
         }
         w.events.push({ kind: 'break', f: -1, x: p.x, y: p.y, z: p.z, a: 2 })
+        const wood = matIndex('wood')
+        for (let k = 0; k < 4; k++) spawnDebris(w, p.x, p.y + 0.5, p.z, wood, 0.12, (next(w.rng) - 0.5) * 6, 2 + next(w.rng) * 3, (next(w.rng) - 0.5) * 6)
         p.y = -1000
       }
     }
@@ -352,6 +533,7 @@ export function spawnObject(w: World, owner: number, kind: number, x: number, y:
  */
 export function hurtWorld(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number): void {
   const lv = w.living
+  worldHit(w, x, y, z, r, dmg, elem, 0, 0)
   const lw = w.level.living.walls
   for (let i = 0; i < lw.length; i++) {
     const ws = lv.walls[i]!
@@ -366,6 +548,17 @@ export function hurtWorld(w: World, x: number, y: number, z: number, r: number, 
     if (p.hp <= 0 || p.fuse > 0) continue
     if (sq(p.x - x) + sq(p.y + 0.6 - y) + sq(p.z - z) > sq(r + 0.9)) continue
     p.hp -= dmg
+    // the blow throws the prop away from the point
+    const px = p.x - x
+    const pz = p.z - z
+    const pl = Math.sqrt(px * px + pz * pz)
+    const v = (dmg * 14) / PROP_MASS[p.kind]!
+    if (pl > 1e-4) {
+      p.vx += (px / pl) * v
+      p.vz += (pz / pl) * v
+    }
+    p.vy += 2 + v * 0.3
+    p.rest = 0
     if (p.hp <= 0) p.fuse = p.kind === 2 ? 1 : 8
   }
   for (const o of lv.objs) {
@@ -426,6 +619,21 @@ export function explodeEnv(w: World, e: { x: number; y: number; z: number; r: nu
     const k = 1 - d / (e.r + 0.4)
     const l = Math.sqrt(dx * dx + dz * dz) || 1
     envHit(w, f, e.dmg * (0.2 + 0.8 * k), dx / l, dz / l, e.kb * (0.35 + 0.65 * k), 5)
+  }
+  for (const p of w.living.props) {
+    if (p.hp <= 0 || p.y < -500) continue
+    const dx = p.x - e.x
+    const dz = p.z - e.z
+    const d = Math.sqrt(dx * dx + sq(p.y + 0.5 - e.y) + dz * dz)
+    if (d > e.r + 0.4 || d < 1e-6) continue
+    const k = 1 - d / (e.r + 0.4)
+    const l = Math.sqrt(dx * dx + dz * dz) || 1
+    const m = PROP_MASS[p.kind]!
+    const v = (e.kb * (0.35 + 0.65 * k) * 40) / m
+    p.vx += (dx / l) * v
+    p.vz += (dz / l) * v
+    p.vy += 4 + v * 0.4
+    p.rest = 0
   }
   hurtWorld(w, e.x, e.y, e.z, e.r, e.dmg, 1)
   for (let i = 0; i < e.fire; i++) addFire(w, e.x + (next(w.rng) - 0.5) * e.r, e.y - 0.5, e.z + (next(w.rng) - 0.5) * e.r, 4)

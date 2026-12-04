@@ -12,7 +12,10 @@ import { BTN, NO_INPUT, quantPitch, quantYaw, type Intent } from '../sim/input'
 import type { SimEvent } from '../sim/events'
 import { atan2 } from '../sim/dmath'
 import { combat as C } from '../sim/combat/tuning'
-import type { World } from '../sim/world'
+import { resetYard, type World } from '../sim/world'
+import { launchFighter } from '../sim/physics/launch'
+import { frameData, listMoves } from '../data/heroes/moves'
+import { currentMove } from '../sim/combat/moves'
 
 export type DummyMode = 'stand' | 'guard' | 'bot'
 const KEYS = ['E', 'F', 'R', 'V']
@@ -28,6 +31,12 @@ export class TrainPanel {
   private curT = 0
   private prevHp = 0
   private rows!: HTMLDivElement
+  private ftHero = ''
+  private ftHtml = ''
+  launchSpeed = 18
+  private speedEl!: HTMLInputElement
+  private speedLabel!: HTMLSpanElement
+  private impactEl!: HTMLDivElement
   private statusEl!: HTMLDivElement
   private btn = new Map<string, HTMLButtonElement>()
   onHitboxes: (on: boolean) => void = () => {}
@@ -84,6 +93,30 @@ export class TrainPanel {
     e.appendChild(this.button('COOLDOWNS: normal', () => (this.w.free = !this.w.free), 'free'))
     e.appendChild(this.button('HITBOXES: off', () => this.setHit(!this.hitboxes), 'hit'))
     e.appendChild(this.button('SLOW MOTION: off', () => (this.slowmo = !this.slowmo), 'slow'))
+    e.appendChild(this.head('DESTRUCTION YARD'))
+    e.appendChild(this.button('GO TO YARD', () => this.goYard()))
+    e.appendChild(this.button('RESET YARD', () => resetYard(this.w)))
+    const sl = document.createElement('div')
+    sl.style.cssText = 'margin:4px 0'
+    this.speedEl = document.createElement('input')
+    this.speedEl.type = 'range'
+    this.speedEl.min = '8'
+    this.speedEl.max = '40'
+    this.speedEl.value = String(this.launchSpeed)
+    this.speedEl.style.cssText = 'width:150px;vertical-align:middle'
+    this.speedLabel = document.createElement('span')
+    this.speedEl.oninput = () => {
+      this.launchSpeed = Number(this.speedEl.value)
+      this.speedLabel.textContent = ` ${this.launchSpeed} m/s`
+    }
+    this.speedLabel.textContent = ` ${this.launchSpeed} m/s`
+    sl.append('launch speed', this.speedEl, this.speedLabel)
+    e.appendChild(sl)
+    e.appendChild(this.button('LAUNCH DUMMY AWAY FROM ME', () => this.launch(1)))
+    e.appendChild(this.button('LAUNCH ME FORWARD', () => this.launch(0)))
+    this.impactEl = document.createElement('div')
+    this.impactEl.style.cssText = 'margin-top:4px;color:#9ad1ff;font:11px ui-monospace,monospace'
+    e.appendChild(this.impactEl)
     e.appendChild(this.head('FORM LEVEL (you)'))
     for (let l = -1; l <= 4; l++) e.appendChild(this.button(l < 0 ? 'ORBS' : 'LOCK ' + l, () => this.setForm(l), 'form:' + l))
     e.appendChild(this.head('MOVES (button, cooldown, last damage)'))
@@ -93,6 +126,37 @@ export class TrainPanel {
     this.statusEl.style.cssText = 'margin-top:8px;color:#9aa4b2'
     e.appendChild(this.statusEl)
     this.refresh()
+  }
+
+  /** Put the player in front of the yard, the dummy next to them. */
+  private goYard(): void {
+    const me = this.w.fighters[0]
+    const d = this.w.fighters[1]
+    if (!me) return
+    me.pos = { x: -30, y: 0.3, z: -3 }
+    me.vel = { x: 0, y: 0, z: 0 }
+    me.facing = 0.51
+    if (d) {
+      d.pos = { x: -33, y: 0.3, z: -4 }
+      d.vel = { x: 0, y: 0, z: 0 }
+    }
+  }
+
+  /** Launch the dummy (who = 1, away from you) or yourself (who = 0, along your facing). */
+  private launch(who: number): void {
+    const me = this.w.fighters[0]
+    const t = this.w.fighters[who]
+    if (!me || !t) return
+    let dx = -Math.sin(me.facing)
+    let dz = -Math.cos(me.facing)
+    if (who === 1) {
+      dx = t.pos.x - me.pos.x
+      dz = t.pos.z - me.pos.z
+      const l = Math.hypot(dx, dz) || 1
+      dx /= l
+      dz /= l
+    }
+    launchFighter(t, dx, dz, this.launchSpeed, 2)
   }
 
   private setHit(on: boolean): void {
@@ -227,7 +291,7 @@ export class TrainPanel {
       `<div style="display:grid;grid-template-columns:20px 1fr 44px 44px;gap:4px;padding:2px 0;border-bottom:1px solid #232b37"><b>${key}</b><span title="${note.replace(/"/g, "'")}">${name}</span><span>${cd}</span><span style="color:#ffd35a">${dmg}</span></div>`
     let h = row('', '<i>move</i>', '<i>cd</i>', '<i>last</i>', '')
     h += row('LMB', 'Light string', '', fmt(this.dmg['LIGHT']), '3 hits')
-    h += row('RMB', 'Charged bolt', '', fmt(this.dmg['HEAVY']), 'hold to charge')
+    h += row('RMB', 'Charged bolt', '', fmt(this.dmg['HEAVY']), 'tap: heavy melee, aim up: launcher, in the air: slam. Hold: charged bolt')
     h += row('SHIFT', shiftName(me.hero), me.shiftCd > 3 ? (me.shiftCd / 60).toFixed(1) + 's' : 'ready', '', def.shift.kind === 'element' ? 'element move' : `hero move (${def.shift.kind})`)
     for (let s = 0; s < 4; s++) {
       const ab = abilityOf(me, s)
@@ -237,7 +301,25 @@ export class TrainPanel {
       const ch = (ab.charges ?? 1) > 1 ? ` [${me.ch[s]}/${ab.charges}]` : ''
       h += row(KEYS[s]!, ab.name + need + ch, left > 0.05 ? left.toFixed(1) + 's' : 'ready', fmt(this.dmg[KEYS[s]!]), `${ab.note ?? ''} [${ab.status ?? 'approximated'}]`)
     }
+    if (def.moves) {
+      if (this.ftHero !== me.hero) {
+        this.ftHero = me.hero
+        const cell = (a: string | number, w = 34): string => `<span style="width:${w}px;display:inline-block;text-align:right">${a}</span>`
+        let t = '<div style="margin-top:8px;font-weight:bold;color:#9ad1ff">BASIC MOVES: frame data (60 fps, before attack speed)</div>'
+        t += `<div style="font:10px ui-monospace,monospace;color:#9aa4b2">${cell('', 150)}${cell('st')}${cell('act')}${cell('rec')}${cell('dmg')}${cell('kb')}</div>`
+        for (const { slot, move } of listMoves(def.moves)) {
+          const fd = frameData(move)
+          t += `<div style="font:10px ui-monospace,monospace;white-space:nowrap" title="${move.style}, ${fd.total} frames"><span style="display:inline-block;width:150px;overflow:hidden;vertical-align:bottom">${slot} ${move.name}</span>${cell(fd.startup)}${cell(fd.active)}${cell(fd.recovery)}${cell(fd.damage.toFixed(0))}${cell(fd.launch)}</div>`
+        }
+        this.ftHtml = t
+      }
+      const cm = currentMove(me)
+      h += this.ftHtml + (cm ? `<div style="color:#ffd35a;font:11px ui-monospace,monospace">now: ${cm.name} frame ${me.actT}</div>` : '')
+    }
     this.rows.innerHTML = h
+    const li = this.w.phys.last
+    const kinds = ['-', 'broke through', 'ground bounce', 'ceiling bonk', 'wall splat']
+    this.impactEl.textContent = li.tick < 0 ? 'last impact: none yet' : `last impact (${kinds[li.kind] ?? '-'}): ${(li.energy / 1000).toFixed(1)} kJ, wall took ${(li.absorbed / 1000).toFixed(1)} kJ, hit speed ${li.speed.toFixed(1)} m/s, speed lost ${(li.lost * 100).toFixed(0)}%, damage ${li.damage.toFixed(1)}`
     const hp = this.w.fighters[1]
     this.statusEl.textContent = `${def.name}  form ${formLevel(me)}  |  dummy ${hp ? Math.ceil(hp.hp) : 0} / ${hp?.maxHp ?? 0} HP`
   }

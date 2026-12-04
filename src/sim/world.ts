@@ -1,5 +1,8 @@
 // One round. Fixed 60 Hz step, seeded RNG, plain data. The render layer reads
 // this and never writes it.
+import { createPhys, type Phys } from './physics/phys'
+import { addBox, newStruct, stepPhys } from './physics/chunks'
+import { stepBodies } from './physics/bodies'
 import { botIntent } from './ai/wander'
 import { explodeEnv } from './level/living'
 import { killFighter, combatPost, combatPre, deadTick, makeOrbs, stepWorldCombat, type Orb, type Proj } from './combat/combat'
@@ -10,7 +13,7 @@ import type { SimEvent } from './events'
 import { createFighter, type Fighter } from './fighter'
 import { hashState } from './hash'
 import type { Intent } from './input'
-import { NO_INPUT } from './input'
+import { BTN, NO_INPUT } from './input'
 import { greybox, type Level } from './level/greybox'
 import { makeLiving, stepLiving, type Living } from './level/living'
 import { loadLevel } from './level/registry'
@@ -27,6 +30,7 @@ export type Road = { x: number; y: number; z: number; yaw: number; pitch: number
 
 export type World = {
   tick: number
+  phys: Phys
   /** match end: a team with this many kills wins (0 = never ends) */
   killLimit: number
   /** winning team, or -1 while the match runs */
@@ -66,9 +70,36 @@ export function createWorld(setup: WorldSetup): World {
   const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, level.spawns[(s.spawn ?? i) % level.spawns.length]!, s.bot ?? 0, s.team ?? i))
   const w0 = { geo: level.geo }
   for (const f of fighters) initAbilities(f)
-  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
   w.living = makeLiving(w)
+  for (const s of level.structures ?? []) {
+    const id = newStruct(w, s.name)
+    for (const b of s.parts) addBox(w, id, b.mat, b.x, b.y, b.z, b.hx, b.hy, b.hz, b.fixed)
+  }
   return w
+}
+
+/** Rebuild every structure, drop debris and groups, reset props and fires (training panel, tests). */
+export function resetYard(w: World): void {
+  const old = w.phys
+  const fresh = createPhys()
+  for (const c of old.chunks) if (c.alive && c.obb >= 0) {
+    const b = w.geo.obbs[c.obb]!
+    const d = -10000 - b.c.y
+    b.c.y += d
+    b.min.y += d
+    b.max.y += d
+    fresh.freeObb.push(c.obb)
+  }
+  fresh.freeObb.push(...old.freeObb)
+  w.phys = fresh
+  for (const s of w.level.structures ?? []) {
+    const id = newStruct(w, s.name)
+    for (const b of s.parts) addBox(w, id, b.mat, b.x, b.y, b.z, b.hx, b.hy, b.hz, b.fixed)
+  }
+  const lv = makeLiving(w)
+  w.living.props = lv.props
+  w.living.fires = []
 }
 
 /** Explosions of props and queued deaths (hazards), after all other steps. */
@@ -97,6 +128,13 @@ export function step(w: World, intents: readonly Intent[]): void {
     }
     if (f.hitstop > 0) {
       f.hitstop -= 1
+      {
+        // presses during hit stop wait in the input buffer
+        const pr = raw.buttons & ~f.prevButtons
+        if (pr & BTN.LIGHT) f.bufL = 8
+        if (pr & BTN.HEAVY) f.bufH = 8
+        if (pr & BTN.JUMP) f.bufJ = 8
+      }
       f.prevButtons = raw.buttons
       continue
     }
@@ -105,9 +143,11 @@ export function step(w: World, intents: readonly Intent[]): void {
     f.prevButtons = raw.buttons // combat edges use the unmasked buttons
     combatPost(w, f, falls)
   }
+  stepBodies(w)
   stepWorldCombat(w)
   stepAbilitiesWorld(w)
   stepLiving(w)
+  stepPhys(w)
   resolveLiving(w)
   // ice roads melt
   let k = 0
@@ -123,5 +163,5 @@ export function step(w: World, intents: readonly Intent[]): void {
 
 /** Hash of everything that decides the future of the round. */
 export function snapshotHash(w: World): string {
-  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, projs: w.projs, shots: w.shots, zones: w.zones, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
+  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
 }

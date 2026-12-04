@@ -1,6 +1,7 @@
 // SASUKE UCHIHA (Naruto Shippuden). Moves from docs/roster-parts/heroes-core.md section 1.
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'CHIDORI',
@@ -61,6 +62,22 @@ const Q: Ability = {
   status: 'ported',
 }
 
+// Ninja: fast sword and taijutsu mix, Chidori palm in the dash attack.
+const SASUKE_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'KUSANAGI SLASH', style: 'slashH', dur: 0.38, lunge: 2.8, cancels: [{ from: 0.17, to: 0.38, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.19, from: [1.0, 1.3, 0.6], to: [-0.9, 1.2, 1.9], r: 0.36, damage: 8, kb: 3.5, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'BACK SLASH', style: 'slashH', dur: 0.38, lunge: 2.8, cancels: [{ from: 0.17, to: 0.38, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.19, from: [-1.0, 1.2, 0.6], to: [0.9, 1.3, 1.9], r: 0.36, damage: 8, kb: 3.5, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'SWORD THRUST', style: 'thrust', dur: 0.42, lunge: 3.5, cancels: [{ from: 0.19, to: 0.42, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.12, t1: 0.21, from: [0.1, 1.3, 0.8], to: [0, 1.3, 2.6], r: 0.34, damage: 8, kb: 4, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'LIONS BARRAGE KICK', style: 'kickRound', dur: 0.6, lunge: 3.5, hits: [hit({ t0: 0.18, t1: 0.29, from: [1.2, 1.4, 0.7], to: [-0.8, 1.1, 1.9], base: [0.2, 0.9, 0], r: 0.45, damage: 12, kb: 9, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'rf' })] }),
+  ],
+  heavy: mv('heavy', { name: 'FIRE STYLE SWORD CUT', style: 'slashV', dur: 0.8, lunge: 5, move: 0.15, hits: [hit({ t0: 0.3, t1: 0.42, from: [0.2, 2.2, 0.8], to: [0, 0.4, 2.3], r: 0.45, damage: 19, kb: 12, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR SLASH', style: 'slashH', dur: 0.34, grav: 0.4, hits: [hit({ t0: 0.09, t1: 0.18, from: [0.9, 1.3, 0.6], to: [-0.9, 1.2, 1.8], r: 0.38, damage: 6, kb: 4, up: 2, limb: 'weapon' })], cancels: [{ from: 0.16, to: 0.34, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'CHIDORI', style: 'palm', dur: 0.58, lunge: 10.5, lungeT: 0.2, hits: [hit({ t0: 0.1, t1: 0.24, from: [0.1, 1.2, 1.0], to: [0, 1.2, 1.9], r: 0.5, damage: 12, kb: 9, up: 2, stop: 0.09, stun: 0.6, limb: 'rh' })] }),
+  launcher: mv('launcher', { name: 'RISING BLADE', style: 'slashUp', dur: 0.6, lunge: 2, hits: [hit({ t0: 0.15, t1: 0.27, from: [0.2, 0.4, 1.2], to: [0, 2.6, 1.3], r: 0.4, damage: 9, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'weapon' })], cancels: [{ from: 0.27, to: 0.48, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'FALLING BLADE', style: 'slashV', dur: 0.56, grav: 0.3, hits: [hit({ t0: 0.15, t1: 0.28, from: [0, 2.4, 0.6], to: [0, 0.3, 1.6], r: 0.42, damage: 12, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'LIGHTNING GUARD BREAK', style: 'spin', dur: 0.68, armor: 0.3, hits: [hit({ t0: 0.16, t1: 0.3, from: [1.4, 1.2, 0.5], to: [-1.4, 1.2, 0.9], base: [0, 1.2, 0], r: 0.5, damage: 13, kb: 10.5, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const sasuke: HeroDef = {
   id: 'sasuke',
   name: 'SASUKE',
@@ -68,6 +85,7 @@ export const sasuke: HeroDef = {
   shift: { kind: 'blink', name: 'SHUNSHIN STEP', cooldown: 1.8 },
   status: 'approximated',
   stats: { hp: 108, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.04 },
+  moves: SASUKE_MOVES,
   kit: {
     e: E,
     f: FIREBALL,

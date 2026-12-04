@@ -11,7 +11,9 @@ import { terrainAt, raycast } from '../physics/geom'
 import type { World } from '../world'
 import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
+import { LAUNCH, launchFighter } from '../physics/launch'
 import { abilityInput, cancelCast, castTick } from '../abilities/engine'
+import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd } from '../abilities/forms'
 
 export type Proj = { id: number; owner: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; speed: number; born: number; dmg: number; kb: number; charge: number }
@@ -64,6 +66,14 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   if (f.chain > 0) f.chain -= 1
   else if (f.act === ACT.NONE) f.combo = 0
   if (f.lastHitT > 0) f.lastHitT -= 1
+  juggleTick(f)
+  const hasMoves = movesOf(f) !== undefined
+  if (f.act !== ACT.ATTACK) {
+    if (pressed & BTN.LIGHT) f.bufL = MOVES.buffer
+    else if (f.bufL > 0) f.bufL -= 1
+    if (f.bufH > 0) f.bufH -= 1
+    if (f.bufJ > 0) f.bufJ -= 1
+  }
   const started = abilityInput(w, f, i, pressed)
   void started
   const maxPoise = hc.poise
@@ -79,6 +89,15 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
       if (i.buttons & BTN.GUARD && f.guardHp > 5) {
         f.act = ACT.GUARD
         f.actT = 0
+      } else if (hasMoves) {
+        if (startFromFree(w, f, i, pressed, yaw)) break
+        if (i.buttons & BTN.HEAVY) {
+          f.act = ACT.CHARGE
+          f.actT = 0
+          f.charge = 0
+          f.facing = yaw
+          emit(w, 'charge', f)
+        }
       } else if (pressed & BTN.LIGHT || (i.buttons & BTN.LIGHT && f.chain > 0)) startSwing(w, f, yaw)
       else if (i.buttons & BTN.HEAVY) {
         f.act = ACT.CHARGE
@@ -120,6 +139,10 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
       f.charge = Math.min(ticks(C.heavy.charge_max), f.charge + 1)
       f.actT += 1
       if (!(i.buttons & BTN.HEAVY)) {
+        if (hasMoves && f.charge < MOVES.tap) {
+          startHeavyTap(w, f, i, yaw)
+          break
+        }
         f.act = ACT.RELEASE
         f.actT = 0
       }
@@ -137,8 +160,22 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
     case ACT.GUARD: {
       mv = C.move_scale_guard
       f.guardHp -= 0.02 // holding costs a little
+      if (hasMoves && pressed & BTN.LIGHT && f.counterT > 0 && canAct) {
+        startMove(w, f, 'counter', 0, yaw)
+        break
+      }
       f.actT += 1
       if (!(i.buttons & BTN.GUARD) || f.guardHp <= 0 || !canAct) endAct(f)
+      break
+    }
+    case ACT.ATTACK: {
+      const r = attackTick(w, f, i, pressed, yaw)
+      mv = r.mv
+      mask = (i.buttons & ~(BTN.JUMP | BTN.DASH | BTN.SHIFT | BTN.CROUCH)) | (i.buttons & r.free)
+      if (!f.grounded && f.act === ACT.ATTACK) {
+        const m = movesOf(f)
+        void m
+      }
       break
     }
     case ACT.CAST: {
@@ -218,6 +255,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     kb *= C.guard.knockback_mult
     up = 0
     t.guardHp -= dmgIn
+    t.counterT = MOVES.counterWindow
     t.hitstop = a.hitstop = Math.max(a.hitstop, ticks(C.guard.hitstop))
     if (t.guardHp <= 0) {
       t.guardHp = 0
@@ -226,10 +264,10 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
       emit(w, 'guardbreak', t)
     } else emit(w, 'block', t, dmg)
     applyDamage(w, a, t, dmg)
-    pushBack(t, kx, kz, kb, up)
+    pushBack(t, kx, kz, kb, up, false)
     return
   }
-  const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE) && !heavy
+  const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE || t.act === ACT.ATTACK) && !heavy
   if (armoured) {
     t.poise -= dmg // armour wears off; a hit bigger than what is left staggers
     kb *= 0.3
@@ -242,6 +280,16 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     t.stagger = stagger
     t.charge = 0
     t.lightBuf = false
+    breakAttack(t)
+  }
+  {
+    const tx = -sin(t.facing)
+    const tz = -cos(t.facing)
+    const fr = -(kx * tx + kz * tz) // 1 when the push comes from in front
+    const sd = -(kx * tz - kz * tx)
+    t.reactDir = Math.abs(fr) >= Math.abs(sd) ? (fr >= 0 ? 0 : 2) : sd >= 0 ? 1 : 3
+    t.reactH = 1
+    t.reactT = 0
   }
   a.hitstop = Math.max(a.hitstop, hitstop)
   t.hitstop = Math.max(t.hitstop, hitstop)
@@ -250,7 +298,20 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
   pushBack(t, kx, kz, kb, up)
 }
 
-function pushBack(t: Fighter, kx: number, kz: number, kb: number, up: number): void {
+/** Damage from an impact (splat, body hit, debris). Credits the last attacker for kills. */
+export function impactHurt(w: World, t: Fighter, dmg: number): void {
+  if (dmg <= 0 || t.act === ACT.DEAD || t.invuln > 0) return
+  const take = Math.min(t.formHp, dmg)
+  t.formHp -= take
+  t.hp -= dmg - take
+  if (t.hp <= 0) ko(w, t, false)
+}
+
+function pushBack(t: Fighter, kx: number, kz: number, kb: number, up: number, allowLaunch = true): void {
+  if (allowLaunch && (kb >= LAUNCH.min || up >= LAUNCH.upMin) && t.act !== ACT.DEAD) {
+    launchFighter(t, kx, kz, kb, up)
+    return
+  }
   t.kbX = kx * kb
   t.kbZ = kz * kb
   t.kbT = ticks(C.knockback_time)

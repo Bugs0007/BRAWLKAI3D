@@ -1,5 +1,22 @@
 // EMBER: fire, pressure. Style master of the Elementalists (references/heroes/ember).
 import type { HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
+
+// Fire style: quick fire-wrapped fists and kicks, four fast steps, finishing with a flaming axe kick.
+const EMBER_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'FIRE JAB', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.17, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [0.1, 1.3, 0.8], to: [0.1, 1.3, 1.75], r: 0.36, damage: 7.2, kb: 3, up: 1, limb: 'rh' })] }),
+    mv('light', { name: 'FIRE CROSS', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.17, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [-0.1, 1.25, 0.8], to: [-0.05, 1.25, 1.8], r: 0.36, damage: 7.2, kb: 3.5, up: 1, limb: 'lh' })] }),
+    mv('light', { name: 'EMBER HOOK KICK', style: 'kickRound', dur: 0.38, lunge: 2.8, chain: 0.4, cancels: [{ from: 0.2, to: 0.38, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.18, from: [0.9, 1.0, 0.5], to: [-0.5, 1.1, 1.65], base: [0.2, 0.9, 0], r: 0.4, damage: 8.4, kb: 4.5, up: 1.5, limb: 'rf' })] }),
+    mv('light', { name: 'FLAME AXE KICK', style: 'kickAxe', dur: 0.5, lunge: 3.5, hits: [hit({ t0: 0.16, t1: 0.26, from: [0.1, 2.0, 0.5], to: [0.1, 0.4, 1.5], base: [0.2, 0.9, 0], r: 0.45, damage: 13.2, kb: 9, up: 3.5, stop: 0.09, stun: 0.45, heavy: true, limb: 'lf' })] }),
+  ],
+  heavy: mv('heavy', { name: 'BLAZING FIST', style: 'hook', dur: 0.7, lunge: 4.5, move: 0.15, hits: [hit({ t0: 0.28, t1: 0.4, from: [0.8, 1.3, 0.6], to: [-0.2, 1.3, 1.85], r: 0.5, damage: 20.4, kb: 10, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'FIRE FLURRY', style: 'flurry', dur: 0.32, grav: 0.4, hits: [hit({ t0: 0.08, t1: 0.17, from: [0.2, 1.3, 0.8], to: [-0.1, 1.3, 1.75], r: 0.4, damage: 7.2, kb: 3.5, up: 2, limb: 'lh' })], cancels: [{ from: 0.15, to: 0.32, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'COMET FIST', style: 'jab', dur: 0.5, lunge: 10, lungeT: 0.17, hits: [hit({ t0: 0.08, t1: 0.22, from: [0.1, 1.3, 0.8], to: [0.1, 1.25, 1.85], r: 0.45, damage: 12, kb: 8, up: 2, stop: 0.08, limb: 'rh' })] }),
+  launcher: mv('launcher', { name: 'RISING FLAME KICK', style: 'uppercut', dur: 0.5, lunge: 2, hits: [hit({ t0: 0.12, t1: 0.22, from: [0.1, 0.3, 1.0], to: [0, 2.4, 1.2], base: [0.2, 0.9, 0], r: 0.42, damage: 9.6, kb: 2.5, up: 14, stop: 0.08, stun: 0.85, limb: 'rf' })], cancels: [{ from: 0.22, to: 0.42, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'METEOR HEEL', style: 'kickAxe', dur: 0.5, grav: 0.3, hits: [hit({ t0: 0.12, t1: 0.24, from: [0, 2.2, 0.5], to: [0, 0.3, 1.5], base: [0.2, 0.9, 0], r: 0.45, damage: 13.2, kb: 5.5, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rf' })] }),
+  counter: mv('counter', { name: 'FIRE BURST FIST', style: 'uppercut', dur: 0.6, armor: 0.25, hits: [hit({ t0: 0.14, t1: 0.26, from: [0.2, 0.9, 0.7], to: [0.1, 2.2, 1.2], r: 0.5, damage: 15.6, kb: 10, up: 4, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+}
 
 export const ember: HeroDef = {
   id: 'ember',
@@ -8,6 +25,7 @@ export const ember: HeroDef = {
   shift: { kind: 'element', element: 'fire' },
   status: 'ported',
   stats: { hp: 100, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0 },
+  moves: EMBER_MOVES,
   kit: {
     e: { name: 'PROPEL', cd: 4, windup: 0.08, recover: 0.2, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 22, time: 0.25, back: true, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 3, damage: 6, burn: 1.5, knockback: 6, elem: 'fire', stun: 0.2 }], note: 'Jet backwards with a burst of fire.', status: 'ported' },
     f: { name: 'FIRE RING', cd: 7, windup: 0.2, recover: 0.3, anim: 'kick', tint: { main: 0xff5a1f, accent: 0xffc23a }, do: [{ kind: 'object', what: 'fire-ring', at: 'self', size: 1 }, { kind: 'blast', radius: 4.5, damage: 9, burn: 3, knockback: 8, up: 4, elem: 'fire', stun: 0.3 }], note: 'A ring of fire on the ground. It burns and spreads.', status: 'ported' },

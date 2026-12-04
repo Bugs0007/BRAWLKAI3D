@@ -2,6 +2,7 @@
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 // Look from the 2D palette (SUPAFIGH/src/art/bleachArt.ts, design 'ichigo').
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const SHUNPO: Ability = {
   name: 'SHUNPO',
@@ -79,6 +80,21 @@ const SYZYGY: Ability = {
   status: 'approximated',
 }
 
+// Zangetsu: heavy wide cuts, three steps, Getsuga finisher.
+const ICHIGO_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'ZANGETSU CLEAVE', style: 'slashH', dur: 0.5, lunge: 3, cancels: [{ from: 0.24, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.16, t1: 0.27, from: [1.2, 1.5, 0.4], to: [-1.1, 1.1, 1.9], r: 0.45, damage: 10, kb: 4, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'BACK CLEAVE', style: 'slashH', dur: 0.52, lunge: 3, cancels: [{ from: 0.25, to: 0.52, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.17, t1: 0.28, from: [-1.1, 1.1, 0.5], to: [1.2, 1.4, 1.9], r: 0.45, damage: 11, kb: 4.5, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'GETSUGA TENSHO', style: 'slashV', dur: 0.72, lunge: 4.5, hits: [hit({ t0: 0.26, t1: 0.38, from: [0.2, 2.3, 0.6], to: [0.1, 0.4, 2.1], r: 0.5, damage: 16, kb: 10, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'weapon' })] }),
+  ],
+  heavy: mv('heavy', { name: 'BANKAI SMASH', style: 'overhead', dur: 0.92, lunge: 5, move: 0.12, hits: [hit({ t0: 0.4, t1: 0.54, from: [0.1, 2.4, 0.7], to: [0, 0.4, 2.3], r: 0.55, damage: 24, kb: 13, up: 3, stop: 0.11, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR CLEAVE', style: 'slashH', dur: 0.42, grav: 0.4, hits: [hit({ t0: 0.12, t1: 0.22, from: [1.1, 1.4, 0.5], to: [-1.0, 1.2, 1.8], r: 0.42, damage: 8, kb: 4, up: 2, limb: 'weapon' })], cancels: [{ from: 0.2, to: 0.42, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'SHUNPO CUT', style: 'slashH', dur: 0.62, lunge: 10, lungeT: 0.22, hits: [hit({ t0: 0.1, t1: 0.26, from: [1.2, 1.3, 0.6], to: [-1.1, 1.2, 2.0], r: 0.45, damage: 12, kb: 9, up: 3, stop: 0.08, limb: 'weapon' })] }),
+  launcher: mv('launcher', { name: 'RISING CUT', style: 'slashUp', dur: 0.64, lunge: 2, hits: [hit({ t0: 0.18, t1: 0.3, from: [0.2, 0.4, 1.3], to: [0, 2.7, 1.4], r: 0.45, damage: 10, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'weapon' })], cancels: [{ from: 0.3, to: 0.52, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'FALLING CLEAVE', style: 'overhead', dur: 0.62, grav: 0.3, hits: [hit({ t0: 0.18, t1: 0.32, from: [0, 2.4, 0.6], to: [0, 0.3, 1.7], r: 0.5, damage: 13, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'GETSUGA GUARD BREAK', style: 'slashH', dur: 0.72, armor: 0.3, hits: [hit({ t0: 0.18, t1: 0.32, from: [1.3, 1.3, 0.3], to: [-1.2, 1.2, 2.0], r: 0.55, damage: 15, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const ichigo: HeroDef = {
   id: 'ichigo',
   name: 'ICHIGO',
@@ -86,6 +102,7 @@ export const ichigo: HeroDef = {
   shift: { kind: 'blink', name: 'SHUNPO', cooldown: 1.8 },
   status: 'approximated',
   stats: { hp: 106, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.02 },
+  moves: ICHIGO_MOVES,
   kit: {
     e: SHUNPO,
     f: GETSUGA,

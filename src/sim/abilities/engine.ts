@@ -876,6 +876,7 @@ export function stepAbilitiesWorld(w: World): void {
 function rushStrike(w: World, f: Fighter): void {
   const fx = -sin(f.facing)
   const fz = -cos(f.facing)
+  hurtWorld(w, f.pos.x + fx * 1.0, f.pos.y + 1, f.pos.z + fz * 1.0, 0.9, 12, 0) // the shoulder breaks what is in front
   for (const t of foes(w, f)) {
     if (f.rushHit.includes(t.id)) continue
     const dx = t.pos.x - (f.pos.x + fx * 0.8)

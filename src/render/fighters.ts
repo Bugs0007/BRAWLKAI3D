@@ -186,6 +186,7 @@ export class FighterViews {
       if (e.kind === 'leap' || e.kind === 'pound' || (e.kind === 'land' && e.a > 4)) this.dust(e.x, e.y, e.z, e.kind === 'pound' ? 16 : 10)
       const chest = (n: number, mat: THREE.Material, sp = 4): void => this.sparks(e.x, e.y + 1.1, e.z, n, mat, sp)
       if (e.kind === 'hit') chest(7, this.sparkMats.hit)
+      if (e.kind === 'hitfx') this.hitSparks(e, this.views[e.src ?? -1] ? this.views[e.src!]!.root.position : null)
       if (e.kind === 'block') chest(5, this.sparkMats.block, 3)
       if (e.kind === 'guardbreak') chest(14, this.sparkMats.ko, 5)
       if (e.kind === 'rush_hit') chest(14, this.sparkMats.ko, 6)
@@ -480,6 +481,30 @@ export class FighterViews {
       mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0)
       this.group.add(mesh)
       this.trail.push({ mesh, life: 0.35, max: 0.35, vx: 0, vy: 1.5, vz: 0, k: 1.6 })
+    }
+  }
+
+  /** Directional hit sparks: a fan along the push direction (attacker to target), more for a bigger hit. */
+  private hitSparks(e: SimEvent, from: THREE.Vector3 | null): void {
+    let dx = 0
+    let dz = -1
+    if (from) {
+      dx = e.x - from.x
+      dz = e.z - from.z
+      const l = Math.hypot(dx, dz) || 1
+      dx /= l
+      dz /= l
+    }
+    const n = Math.min(18, 6 + Math.round(e.a * 0.6))
+    for (let k = 0; k < n; k++) {
+      const spread = (Math.random() - 0.5) * 1.3
+      const c = Math.cos(spread)
+      const s = Math.sin(spread)
+      const sp = 3 + Math.random() * (3 + e.a * 0.3)
+      const mesh = new THREE.Mesh(this.sparkGeo, this.sparkMats.hit)
+      mesh.position.set(e.x, e.y, e.z)
+      this.group.add(mesh)
+      this.trail.push({ mesh, life: 0.28, max: 0.28, vx: (dx * c - dz * s) * sp, vy: (Math.random() - 0.3) * sp * 0.5, vz: (dx * s + dz * c) * sp, k: 1 })
     }
   }
 

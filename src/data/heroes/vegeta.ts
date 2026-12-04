@@ -3,6 +3,7 @@
 // Knockback: 2D knock / 40 (same ratio as Sasuke's spear: 420 -> 10).
 // stats.damage 1.5 = 2D hit 1 (6) / 4. Element is a guess (air: he always flies).
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'SUPER DASH',
@@ -58,6 +59,21 @@ const Q: Ability = {
   status: 'approximated',
 }
 
+// Saiyan prince: hard precise punches and knees, ki blast finisher.
+const VEGETA_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'PRECISE JAB', style: 'jab', dur: 0.42, lunge: 2.2, cancels: [{ from: 0.22, to: 0.42, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.14, t1: 0.21, from: [0.2, 1.35, 0.8], to: [0.15, 1.35, 1.8], r: 0.34, damage: 8, kb: 4, up: 1, limb: 'rh' })] }),
+    mv('light', { name: 'KNEE STRIKE', style: 'kickFront', dur: 0.46, lunge: 2.6, cancels: [{ from: 0.24, to: 0.46, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.15, t1: 0.24, from: [0.2, 0.9, 0.7], to: [0.15, 1.2, 1.5], base: [0.2, 0.9, 0], r: 0.4, damage: 9, kb: 4.5, up: 2, limb: 'rf' })] }),
+    mv('light', { name: 'GALICK BLAST', style: 'kiBlast', dur: 0.66, lunge: 2.5, hits: [hit({ t0: 0.24, t1: 0.34, from: [0, 1.3, 0.9], to: [0, 1.3, 2.1], r: 0.52, damage: 13, kb: 9, up: 3.5, stop: 0.09, stun: 0.45, heavy: true, limb: 'rh' })] }),
+  ],
+  heavy: mv('heavy', { name: 'BIG BANG PUNCH', style: 'jab', dur: 0.84, lunge: 5.5, move: 0.12, hits: [hit({ t0: 0.34, t1: 0.46, from: [0.1, 1.3, 0.9], to: [0, 1.3, 1.9], r: 0.5, damage: 21, kb: 12, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'AIR STRIKE', style: 'hook', dur: 0.37, grav: 0.35, hits: [hit({ t0: 0.1, t1: 0.2, from: [-0.7, 1.3, 0.7], to: [0.5, 1.3, 1.6], r: 0.4, damage: 7.5, kb: 4, up: 2, limb: 'lh' })], cancels: [{ from: 0.18, to: 0.37, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'SHOULDER RUSH', style: 'dive', dur: 0.58, lunge: 9.5, lungeT: 0.22, hits: [hit({ t0: 0.1, t1: 0.26, from: [0.2, 1.3, 0.9], to: [0, 1.2, 1.8], r: 0.45, damage: 12, kb: 9, up: 3, stop: 0.08, limb: 'body' })] }),
+  launcher: mv('launcher', { name: 'RISING KNEE', style: 'uppercut', dur: 0.6, lunge: 2, hits: [hit({ t0: 0.17, t1: 0.29, from: [0.2, 0.6, 1.0], to: [0.1, 2.4, 1.1], base: [0.2, 0.9, 0], r: 0.42, damage: 10, kb: 3, up: 14.5, stop: 0.08, stun: 0.9, limb: 'rf' })], cancels: [{ from: 0.29, to: 0.5, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'ELBOW DROP', style: 'overhead', dur: 0.58, grav: 0.3, hits: [hit({ t0: 0.17, t1: 0.31, from: [0, 2.2, 0.5], to: [0, 0.4, 1.4], r: 0.45, damage: 13, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'body' })] }),
+  counter: mv('counter', { name: 'FINAL FLASH POINT', style: 'kiBlast', dur: 0.72, armor: 0.3, hits: [hit({ t0: 0.18, t1: 0.3, from: [0, 1.3, 0.9], to: [0, 1.3, 2.2], r: 0.55, damage: 15, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+}
+
 export const vegeta: HeroDef = {
   id: 'vegeta',
   name: 'VEGETA',
@@ -65,6 +81,7 @@ export const vegeta: HeroDef = {
   shift: { kind: 'flight', name: 'PRINCE FLIGHT', cooldown: 1.8 },
   status: 'approximated',
   stats: { hp: 99, attack_speed: 1.2, damage: 1.5, reach: 1, knockback: 1, poise: 0, speed: 1.02, flies: true },
+  moves: VEGETA_MOVES,
   kit: {
     e: E,
     f: F,

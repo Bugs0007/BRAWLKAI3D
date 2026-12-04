@@ -1,0 +1,11 @@
+{
+  "_note": "hp is joules per cubic metre (energy the material absorbs before it breaks). density kg/m3. leaf = smallest chunk size in m. fracture = fraction of a chunk's HP that splits a big chunk into smaller ones (low = brittle). dmgMul by element is in element-rules.md.",
+  "stone":  { "density": 2400, "hp": 80000, "fracture": 0.30, "leaf": 0.6, "flammable": false, "meltable": false, "sound": "stone", "particle": "dust_grey" },
+  "brick":  { "density": 1800, "hp": 13000, "fracture": 0.25, "leaf": 0.5, "flammable": false, "meltable": false, "sound": "brick", "particle": "dust_red" },
+  "wood":   { "density": 600,  "hp": 7000,  "fracture": 0.35, "leaf": 0.4, "flammable": true,  "meltable": false, "sound": "wood",  "particle": "splinter" },
+  "glass":  { "density": 2500, "hp": 1200,  "fracture": 0.05, "leaf": 0.5, "flammable": false, "meltable": false, "sound": "glass", "particle": "shard" },
+  "ice":    { "density": 920,  "hp": 9000,  "fracture": 0.15, "leaf": 0.5, "flammable": false, "meltable": true,  "sound": "ice",   "particle": "ice_chip" },
+  "metal":  { "density": 7800, "hp": 400000,"fracture": 1.00, "leaf": 1.0, "flammable": false, "meltable": false, "sound": "metal", "particle": "spark" },
+  "dirt":   { "density": 1600, "hp": 10000, "fracture": 0.40, "leaf": 0.6, "flammable": false, "meltable": false, "sound": "dirt",  "particle": "dust_brown" },
+  "concrete": { "density": 2300, "hp": 30000, "fracture": 0.20, "leaf": 0.5, "flammable": false, "meltable": false, "sound": "stone", "particle": "dust_grey" }
+}

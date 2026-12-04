@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent } from '../src/sim/script'
+import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent, goldenPre } from '../src/sim/script'
 import { createWorld, snapshotHash, step, type WorldSetup } from '../src/sim/world'
 import golden from './golden.json'
 
 export function runScript(setup: WorldSetup, ticks: number): string {
   const w = createWorld(setup)
   for (let t = 0; t < ticks; t++) {
+    goldenPre(w)
     step(w, w.fighters.map(f => goldenIntent(t, f.id)))
   }
   return snapshotHash(w)

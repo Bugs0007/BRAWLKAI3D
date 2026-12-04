@@ -15,7 +15,7 @@ import { startApp, type Probe } from './render/app'
 import { showMenu } from './render/menu'
 import { initialTier } from './render/quality'
 import { HERO_IDS, type HeroId } from './sim/movement/tuning'
-import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent } from './sim/script'
+import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent, goldenPre } from './sim/script'
 import { createWorld, snapshotHash, step, type WorldSetup } from './sim/world'
 
 const params = new URLSearchParams(location.search)
@@ -36,6 +36,7 @@ const probe: Probe = {
 function goldenHash(): string {
   const w = createWorld(GOLDEN_SETUP)
   for (let t = 0; t < GOLDEN_TICKS; t++) {
+    goldenPre(w)
     const intents = w.fighters.map((_, i) => goldenIntent(w.tick, i))
     step(w, intents)
   }

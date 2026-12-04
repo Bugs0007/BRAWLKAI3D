@@ -1,6 +1,7 @@
 // ASH KETCHUM (Pokemon). A trainer. Approximation: his moves are the Charmander line partner moves
 // (Charmeleon, Charizard, Mega Charizard X). Numbers from docs/roster-parts/heroes-pokemon.md (budget tiers).
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'EMBER / FLAMETHROWER',
@@ -80,6 +81,22 @@ const BLAST_BURN: Ability = {
   status: 'approximated',
 }
 
+// Charmander line partner style: claws, tail and Ember. Three quick steps, a tail sweep finisher.
+const TAIL: [number, number, number] = [0, 0.7, -0.1]
+const ASH_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'SCRATCH', style: 'hook', dur: 0.36, lunge: 2.2, cancels: [{ from: 0.16, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.17, from: [0.9, 1.3, 0.5], to: [-0.2, 1.2, 1.5], r: 0.4, damage: 8, kb: 3.5, up: 1, stop: 0.04, limb: 'rh' })] }),
+    mv('light', { name: 'DRAGON CLAW', style: 'jab', dur: 0.37, lunge: 2.2, cancels: [{ from: 0.17, to: 0.37, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.18, from: [-0.5, 1.3, 0.7], to: [0.2, 1.2, 1.7], r: 0.4, damage: 8, kb: 4, up: 1, stop: 0.04, limb: 'lh' })] }),
+    mv('light', { name: 'TAIL WHIP', style: 'kickSweep', dur: 0.52, lunge: 3, hits: [hit({ t0: 0.16, t1: 0.27, from: [1.2, 0.4, 0.6], to: [-1.2, 0.4, 1.0], base: TAIL, r: 0.45, damage: 12, kb: 9, up: 3.5, stop: 0.09, stun: 0.45, heavy: true, limb: 'body' })] }),
+  ],
+  heavy: mv('heavy', { name: 'EMBER BURST', style: 'kiBlast', dur: 0.8, move: 0.15, hits: [hit({ t0: 0.3, t1: 0.44, from: [0, 1.2, 1.0], to: [0, 1.2, 2.4], r: 0.55, damage: 17, kb: 10, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'AIR SCRATCH', style: 'hook', dur: 0.33, grav: 0.4, hits: [hit({ t0: 0.09, t1: 0.17, from: [0.9, 1.3, 0.5], to: [-0.2, 1.2, 1.5], r: 0.4, damage: 6, kb: 4, up: 2, limb: 'rh' })], cancels: [{ from: 0.15, to: 0.33, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'QUICK ATTACK CLAW', style: 'jab', dur: 0.52, lunge: 10, lungeT: 0.2, hits: [hit({ t0: 0.08, t1: 0.22, from: [0.1, 1.2, 1.0], to: [0, 1.2, 1.8], r: 0.45, damage: 10, kb: 8, up: 2, stop: 0.08, limb: 'rh' })] }),
+  launcher: mv('launcher', { name: 'TAIL FLICK', style: 'uppercut', dur: 0.56, lunge: 1.5, hits: [hit({ t0: 0.14, t1: 0.26, from: [0.1, 0.3, 1.0], to: [0, 2.2, 1.3], r: 0.42, damage: 9, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'rh' })], cancels: [{ from: 0.26, to: 0.44, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'METAL CLAW SMASH', style: 'overhead', dur: 0.56, grav: 0.3, hits: [hit({ t0: 0.15, t1: 0.28, from: [0, 2.3, 0.5], to: [0, 0.3, 1.5], r: 0.45, damage: 11, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  counter: mv('counter', { name: 'TAIL SWEEP', style: 'spin', dur: 0.66, armor: 0.3, hits: [hit({ t0: 0.15, t1: 0.3, from: [1.5, 0.5, 0.4], to: [-1.5, 0.5, 0.7], base: TAIL, r: 0.5, damage: 13, kb: 10.5, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'body' })] }),
+}
+
 export const ash: HeroDef = {
   id: 'ash',
   name: 'ASH KETCHUM',
@@ -91,6 +108,7 @@ export const ash: HeroDef = {
     'mounting a partner, partner HP and the damage shield it gives Ash, recall, the 18 s faint lock, evolution by orb (here a form level stands for the stage), ' +
     'orb dash, and the stage 0 Charmander. Ash is a trainer with weak punches; his moves are the Charmander line partner moves as library patterns.',
   stats: { hp: 120, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.06 },
+  moves: ASH_MOVES,
   kit: {
     e: E,
     f: F,

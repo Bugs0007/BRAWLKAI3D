@@ -27,7 +27,7 @@ for (const q of ['?mode=train&hero=sasuke&foe=naruto', '?mode=1v1&hero=goku', '?
 test('training panel lists moves and switches hero by mouse', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'chromium only')
   await open(page, '/?mode=train&hero=sasuke&foe=naruto&webgl')
-  await expect(page.getByText('MOVES')).toBeVisible()
+  await expect(page.getByText('MOVES (button, cooldown, last damage)')).toBeVisible()
   await page.getByRole('button', { name: 'GOKU', exact: true }).first().click()
   await expect(page.getByText(/KAMEHAMEHA/i).first()).toBeVisible()
 })

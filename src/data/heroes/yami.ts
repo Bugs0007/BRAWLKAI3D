@@ -1,5 +1,6 @@
 // YAMI SUKEHIRO (Black Clover). Moves from docs/roster-parts/heroes-packs.md. Black Bulls captain, dark katana.
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'DARK CLOAKED IAI SLASH',
@@ -48,6 +49,21 @@ const Q: Ability = {
   status: 'approximated',
 }
 
+// Black Bulls captain: dark-magic sword, wide slashes, brawling finish.
+const YAMI_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'WIDE SLASH', style: 'slashH', dur: 0.5, lunge: 2.6, cancels: [{ from: 0.27, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.17, t1: 0.27, from: [1.2, 1.4, 0.6], to: [-1.1, 1.3, 1.8], r: 0.5, damage: 10.8, kb: 4, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'BACK SLASH', style: 'slashH', dur: 0.5, lunge: 2.6, cancels: [{ from: 0.27, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.17, t1: 0.27, from: [-1.2, 1.3, 0.6], to: [1.1, 1.4, 1.8], r: 0.5, damage: 12, kb: 4.5, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'DIMENSION SLASH', style: 'slashV', dur: 0.66, lunge: 4, hits: [hit({ t0: 0.24, t1: 0.35, from: [0.2, 2.3, 0.6], to: [0.1, 0.4, 2.2], r: 0.55, damage: 16.8, kb: 10, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'weapon' })] }),
+  ],
+  heavy: mv('heavy', { name: 'DARK CLEAVE', style: 'slashV', dur: 0.88, lunge: 5, move: 0.12, hits: [hit({ t0: 0.36, t1: 0.5, from: [0.1, 2.4, 0.6], to: [0, 0.4, 2.4], r: 0.55, damage: 26.4, kb: 12, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR SLASH', style: 'slashH', dur: 0.42, grav: 0.45, hits: [hit({ t0: 0.12, t1: 0.22, from: [1.0, 1.4, 0.6], to: [-1.0, 1.2, 1.7], r: 0.5, damage: 9, kb: 4, up: 2, limb: 'weapon' })], cancels: [{ from: 0.2, to: 0.42, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'BULL CHARGE', style: 'thrust', dur: 0.6, lunge: 9, lungeT: 0.21, hits: [hit({ t0: 0.11, t1: 0.27, from: [0.1, 1.3, 0.8], to: [0, 1.3, 2.6], r: 0.45, damage: 13.8, kb: 9, up: 3, stop: 0.08, limb: 'weapon' })] }),
+  launcher: mv('launcher', { name: 'RISING SLASH', style: 'slashUp', dur: 0.64, lunge: 2, hits: [hit({ t0: 0.17, t1: 0.29, from: [0.2, 0.4, 1.3], to: [0, 2.7, 1.4], r: 0.5, damage: 12, kb: 3, up: 14, stop: 0.08, stun: 0.9, limb: 'weapon' })], cancels: [{ from: 0.29, to: 0.52, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'DOWN SLASH', style: 'overhead', dur: 0.6, grav: 0.3, hits: [hit({ t0: 0.17, t1: 0.31, from: [0, 2.4, 0.6], to: [0, 0.3, 1.7], r: 0.5, damage: 15.6, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'BLACK GUARD BREAK', style: 'spin', dur: 0.74, armor: 0.35, hits: [hit({ t0: 0.18, t1: 0.32, from: [1.5, 1.3, 0.8], to: [-1.5, 1.3, 1.0], base: [0, 1.2, 0], r: 0.6, damage: 18, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const yami: HeroDef = {
   id: 'yami',
   name: 'YAMI SUKEHIRO',
@@ -55,6 +71,7 @@ export const yami: HeroDef = {
   shift: { kind: 'dash', name: 'DARK CHARGE', cooldown: 2 },
   status: 'approximated',
   stats: { hp: 110, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 6, speed: 0.98 },
+  moves: YAMI_MOVES,
   kit: {
     e: E,
     f: F,

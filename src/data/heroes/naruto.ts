@@ -1,6 +1,7 @@
 // NARUTO UZUMAKI (Naruto Shippuden). Moves from docs/roster-parts/heroes-core.md section 2.
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'RASENGAN',
@@ -55,6 +56,22 @@ const BOMB = (name: string, form: number, dmg: number, r: number, speed: number,
   status: form === 4 ? 'approximated' : 'ported',
 })
 
+// Brawler: open palms and kicks, a Rasengan palm in the heavy, Uzumaki Barrage finisher.
+const NARUTO_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'PALM STRIKE', style: 'palm', dur: 0.46, lunge: 2.4, cancels: [{ from: 0.2, to: 0.46, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.13, t1: 0.23, from: [0.25, 1.25, 0.9], to: [0.1, 1.25, 1.7], r: 0.42, damage: 12, kb: 4, up: 1.5, limb: 'rh' })] }),
+    mv('light', { name: 'LEFT PALM THRUST', style: 'palm', dur: 0.46, lunge: 2.4, cancels: [{ from: 0.2, to: 0.46, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.12, t1: 0.22, from: [-0.25, 1.2, 0.9], to: [-0.1, 1.2, 1.7], r: 0.42, damage: 12, kb: 4, up: 1.5, limb: 'lh' })] }),
+    mv('light', { name: 'SPINNING HEEL', style: 'kickRound', dur: 0.5, lunge: 2.6, cancels: [{ from: 0.23, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.15, t1: 0.26, from: [1.0, 1.1, 0.6], to: [-0.8, 1.2, 1.7], base: [0.2, 0.9, 0], r: 0.42, damage: 13.5, kb: 4.5, up: 1.5, limb: 'rf' })] }),
+    mv('light', { name: 'UZUMAKI BARRAGE', style: 'uppercut', dur: 0.68, lunge: 3.5, hits: [hit({ t0: 0.22, t1: 0.34, from: [0.1, 0.6, 1.0], to: [0, 2.2, 1.3], r: 0.45, damage: 19.4, kb: 9, up: 4.5, stop: 0.09, stun: 0.45, heavy: true, limb: 'rh' })] }),
+  ],
+  heavy: mv('heavy', { name: 'RASENGAN', style: 'palm', dur: 0.85, lunge: 5, move: 0.12, hits: [hit({ t0: 0.34, t1: 0.48, from: [0.1, 1.2, 1.0], to: [0, 1.2, 1.9], r: 0.6, damage: 32.9, kb: 13, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'AIR PALM', style: 'palm', dur: 0.38, grav: 0.4, hits: [hit({ t0: 0.1, t1: 0.2, from: [0.2, 1.2, 0.9], to: [0, 1.1, 1.7], r: 0.42, damage: 10.5, kb: 4, up: 2, limb: 'rh' })], cancels: [{ from: 0.18, to: 0.38, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'SHADOW STEP STRIKE', style: 'kickFront', dur: 0.58, lunge: 9, lungeT: 0.2, hits: [hit({ t0: 0.1, t1: 0.24, from: [0.1, 1.0, 1.0], to: [0.1, 1.3, 1.9], base: [0.2, 0.9, 0], r: 0.45, damage: 14.9, kb: 8, up: 2.5, stop: 0.08, limb: 'rf' })] }),
+  launcher: mv('launcher', { name: 'UZUMAKI RISING KICK', style: 'kickFront', dur: 0.62, lunge: 2, hits: [hit({ t0: 0.16, t1: 0.28, from: [-0.1, 0.4, 1.2], to: [0, 2.3, 1.3], base: [-0.2, 0.9, 0], r: 0.42, damage: 13.5, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'lf' })], cancels: [{ from: 0.28, to: 0.5, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'NARUTO AXE KICK', style: 'kickAxe', dur: 0.6, grav: 0.3, hits: [hit({ t0: 0.16, t1: 0.3, from: [0, 2.3, 0.6], to: [0, 0.2, 1.4], base: [0.2, 0.9, 0], r: 0.45, damage: 16.4, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rf' })] }),
+  counter: mv('counter', { name: 'SHADOW CLONE SUBSTITUTE STRIKE', style: 'palm', dur: 0.7, armor: 0.3, hits: [hit({ t0: 0.16, t1: 0.3, from: [0.3, 1.2, 1.0], to: [0, 1.2, 2.0], r: 0.55, damage: 19.4, kb: 10.5, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'lh' })] }),
+}
+
 export const naruto: HeroDef = {
   id: 'naruto',
   name: 'NARUTO',
@@ -63,6 +80,7 @@ export const naruto: HeroDef = {
   status: 'approximated',
   note: 'Wall walk is a movement matter, not in this data. Air launch with a clone is not in the library.',
   stats: { hp: 145, attack_speed: 1.2, damage: 1.4, reach: 1, knockback: 1, poise: 0, speed: 1.03 },
+  moves: NARUTO_MOVES,
   kit: {
     e: E,
     f: F,

@@ -107,6 +107,10 @@ export function buildArena(level: Level): ArenaView {
   const m = new THREE.Matrix4()
   const obbMeshes: THREE.Mesh[] = []
   for (const b of level.geo.obbs) {
+    if (b.chunk) {
+      obbMeshes.push(undefined as unknown as THREE.Mesh) // drawn by ChunkView
+      continue
+    }
     const g = new THREE.BoxGeometry(b.half.x * 2, b.half.y * 2, b.half.z * 2)
     const ox = b.c.x, oy = b.c.y, oz = b.c.z
     m.makeBasis(

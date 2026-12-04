@@ -1,5 +1,6 @@
 // ASTA (Black Clover). Moves from docs/roster-parts/heroes-packs.md. Anti-magic swords, black bull robe.
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'DEMON-SLAYER RUSH',
@@ -48,6 +49,20 @@ const Q: Ability = {
   status: 'approximated',
 }
 
+// Anti-magic black sword: two brutal wild swings.
+const ASTA_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'WILD SWING', style: 'slashH', dur: 0.6, lunge: 3.5, cancels: [{ from: 0.3, to: 0.6, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.22, t1: 0.36, from: [1.3, 1.5, 0.3], to: [-1.2, 1.0, 2.0], r: 0.5, damage: 17.2, kb: 4.5, up: 2, stop: 0.08, limb: 'weapon' })] }),
+    mv('light', { name: 'BLACK SLASH', style: 'slashV', dur: 0.72, lunge: 5, hits: [hit({ t0: 0.3, t1: 0.44, from: [0.2, 2.4, 0.5], to: [0.1, 0.3, 2.2], r: 0.55, damage: 24.4, kb: 11, up: 4, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  ],
+  heavy: mv('heavy', { name: 'DEMON SLAYER CHOP', style: 'overhead', dur: 0.95, lunge: 5.5, move: 0.1, hits: [hit({ t0: 0.45, t1: 0.6, from: [0.1, 2.5, 0.7], to: [0, 0.3, 2.4], r: 0.6, damage: 35.9, kb: 14, up: 3, stop: 0.12, stun: 0.55, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR HACK', style: 'slashH', dur: 0.46, grav: 0.45, hits: [hit({ t0: 0.14, t1: 0.26, from: [1.2, 1.4, 0.4], to: [-1.1, 1.1, 1.9], r: 0.46, damage: 11.5, kb: 4.5, up: 2, limb: 'weapon' })], cancels: [{ from: 0.24, to: 0.46, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'FIVE LEAF CHARGE', style: 'thrust', dur: 0.65, lunge: 8.5, lungeT: 0.25, hits: [hit({ t0: 0.12, t1: 0.3, from: [0.1, 1.3, 0.8], to: [0, 1.2, 2.8], r: 0.5, damage: 17.2, kb: 10, up: 3, stop: 0.09, limb: 'weapon' })] }),
+  launcher: mv('launcher', { name: 'UPWARD HEAVE', style: 'slashUp', dur: 0.7, lunge: 2.5, hits: [hit({ t0: 0.22, t1: 0.36, from: [0.3, 0.3, 1.2], to: [0, 2.8, 1.4], r: 0.5, damage: 15.9, kb: 3.5, up: 16, stop: 0.09, stun: 1.0, limb: 'weapon' })], cancels: [{ from: 0.36, to: 0.58, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'ANTI-MAGIC SMASH', style: 'overhead', dur: 0.66, grav: 0.3, hits: [hit({ t0: 0.2, t1: 0.35, from: [0, 2.5, 0.6], to: [0, 0.3, 1.8], r: 0.55, damage: 20.1, kb: 7, up: 0, down: true, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'BLACK GUARD BREAK', style: 'slashH', dur: 0.76, armor: 0.4, hits: [hit({ t0: 0.2, t1: 0.36, from: [1.3, 1.3, 0.3], to: [-1.3, 1.1, 2.1], r: 0.58, damage: 23, kb: 12, up: 3, stop: 0.11, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const asta: HeroDef = {
   id: 'asta',
   name: 'ASTA',
@@ -55,6 +70,7 @@ export const asta: HeroDef = {
   shift: { kind: 'dash', name: 'BLACK BULL CHARGE', cooldown: 2 },
   status: 'approximated',
   stats: { hp: 106, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.01 },
+  moves: ASTA_MOVES,
   kit: {
     e: E,
     f: F,

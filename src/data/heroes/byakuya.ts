@@ -2,6 +2,7 @@
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 // Look from the 2D palette (SUPAFIGH/src/art/bleachArt.ts, design 'byakuya').
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const SHUNPO: Ability = {
   name: 'SHUNPO',
@@ -72,6 +73,22 @@ const SAKURA: Ability = {
   status: 'approximated',
 }
 
+// Senbonzakura: four fast precise cuts, thin tight arcs.
+const BYAKUYA_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'PRECISE SLASH', style: 'slashH', dur: 0.36, lunge: 2.2, cancels: [{ from: 0.17, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.17, from: [0.7, 1.3, 0.6], to: [-0.5, 1.2, 1.6], r: 0.32, damage: 7, kb: 3, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'RETURN SLASH', style: 'slashH', dur: 0.34, lunge: 2.2, cancels: [{ from: 0.16, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.16, from: [-0.6, 1.2, 0.6], to: [0.7, 1.3, 1.7], r: 0.32, damage: 7, kb: 3.5, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'RISING PETAL', style: 'slashUp', dur: 0.36, lunge: 2, cancels: [{ from: 0.17, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.17, from: [0.3, 0.8, 1.2], to: [0.1, 2.1, 1.4], r: 0.32, damage: 8, kb: 4, up: 2, limb: 'weapon' })] }),
+    mv('light', { name: 'SENKEI THRUST', style: 'thrust', dur: 0.5, lunge: 4.5, hits: [hit({ t0: 0.16, t1: 0.26, from: [0.1, 1.3, 0.8], to: [0, 1.3, 2.7], r: 0.34, damage: 10, kb: 9, up: 3.5, stop: 0.09, stun: 0.45, heavy: true, limb: 'weapon' })] }),
+  ],
+  heavy: mv('heavy', { name: 'SENBONZAKURA SWEEP', style: 'slashH', dur: 0.7, lunge: 5, move: 0.15, hits: [hit({ t0: 0.28, t1: 0.4, from: [1.3, 1.3, 0.4], to: [-1.3, 1.2, 2.2], r: 0.5, damage: 18, kb: 10, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR PETAL', style: 'slashH', dur: 0.34, grav: 0.35, hits: [hit({ t0: 0.09, t1: 0.17, from: [0.8, 1.4, 0.5], to: [-0.7, 1.2, 1.6], r: 0.34, damage: 6, kb: 4, up: 2, limb: 'weapon' })], cancels: [{ from: 0.16, to: 0.34, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'SHUNPO STRIKE', style: 'thrust', dur: 0.5, lunge: 11, lungeT: 0.15, hits: [hit({ t0: 0.07, t1: 0.2, from: [0.1, 1.3, 0.8], to: [0, 1.3, 2.6], r: 0.36, damage: 10, kb: 8, up: 2, stop: 0.07, limb: 'weapon' })] }),
+  launcher: mv('launcher', { name: 'RISING SCATTER', style: 'slashUp', dur: 0.55, lunge: 2, hits: [hit({ t0: 0.14, t1: 0.25, from: [0.2, 0.4, 1.2], to: [0, 2.5, 1.3], r: 0.38, damage: 8, kb: 2.5, up: 14, stop: 0.07, stun: 0.85, limb: 'weapon' })], cancels: [{ from: 0.25, to: 0.45, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'PETAL DROP', style: 'slashV', dur: 0.5, grav: 0.3, hits: [hit({ t0: 0.14, t1: 0.26, from: [0, 2.2, 0.6], to: [0, 0.3, 1.6], r: 0.4, damage: 11, kb: 5, up: 0, down: true, stop: 0.08, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'KIDO REPRISAL', style: 'slashH', dur: 0.6, armor: 0.25, hits: [hit({ t0: 0.14, t1: 0.26, from: [1.0, 1.3, 0.3], to: [-1.0, 1.2, 1.9], r: 0.45, damage: 13, kb: 10, up: 3, stop: 0.09, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const byakuya: HeroDef = {
   id: 'byakuya',
   name: 'BYAKUYA',
@@ -79,6 +96,7 @@ export const byakuya: HeroDef = {
   shift: { kind: 'blink', name: 'SHUNPO', cooldown: 1.8 },
   status: 'approximated',
   stats: { hp: 122, attack_speed: 1.2, damage: 1.26, reach: 1, knockback: 1, poise: 0, speed: 1.04 },
+  moves: BYAKUYA_MOVES,
   kit: {
     e: SHUNPO,
     f: SCATTER,

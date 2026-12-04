@@ -6,6 +6,7 @@ import type { SimEvent } from '../sim/events'
 import type { World } from '../sim/world'
 import { combat as C } from '../sim/combat/tuning'
 import { heroDef } from '../data/heroes'
+import { currentMove, hitCapsule, moveSec } from '../sim/combat/moves'
 
 export class HitboxView {
   readonly group = new THREE.Group()
@@ -15,6 +16,7 @@ export class HitboxView {
   private capGeo = new THREE.WireframeGeometry(new THREE.CylinderGeometry(C.target_radius, C.target_radius, 1.8, 10, 2))
   private sphGeo = new THREE.WireframeGeometry(new THREE.SphereGeometry(1, 10, 6))
   private mat = new THREE.LineBasicMaterial({ color: 0x45ff7a })
+  private pathMat = new THREE.LineBasicMaterial({ color: 0x6aa8ff })
   private shotMat = new THREE.LineBasicMaterial({ color: 0xff4a4a })
   private hitMat = new THREE.LineBasicMaterial({ color: 0xffd23a })
   private queue: SimEvent[] = []
@@ -67,6 +69,23 @@ export class HitboxView {
       const m = this.sph(k++, this.hitMat)
       m.position.set(f.pos.x - Math.sin(f.facing) * reach * 0.6, f.pos.y + 1, f.pos.z - Math.cos(f.facing) * reach * 0.6)
       m.scale.setScalar(reach * 0.5)
+    }
+    // M4 moves: the hit capsules of the running move (yellow while active) and the planned tip paths (blue)
+    for (const f of world.fighters) {
+      const m = currentMove(f)
+      if (!m) continue
+      const ts = moveSec(f)
+      for (const h of m.hits) {
+        const active = ts >= h.t0 && ts < h.t1
+        const cp = hitCapsule(f, h, active ? ts : ts < h.t0 ? h.t0 : h.t1)
+        const n = active ? 4 : 2
+        for (let q = 0; q < n; q++) {
+          const u = q / (n - 1)
+          const s = this.sph(k++, active ? this.hitMat : this.pathMat)
+          s.position.set(cp.a[0] + (cp.b[0] - cp.a[0]) * u, cp.a[1] + (cp.b[1] - cp.a[1]) * u, cp.a[2] + (cp.b[2] - cp.a[2]) * u)
+          s.scale.setScalar(active ? cp.r : 0.08)
+        }
+      }
     }
     for (let j = k; j < this.spheres.length; j++) this.spheres[j]!.visible = false
     for (const e of this.queue) {

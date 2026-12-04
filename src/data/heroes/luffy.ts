@@ -1,6 +1,7 @@
 // MONKEY D. LUFFY (One Piece). Moves from docs/roster-parts/heroes-core.md section 3.
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'GUM-GUM PISTOL',
@@ -51,6 +52,21 @@ const FIST = (name: string, form: number, dmg: number, fistR: number, range: num
   status: 'approximated',
 })
 
+// Rubber style: three long stretching punches (reach up to 4 m), a whip kick as the counter.
+const LUFFY_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'GUM-GUM PISTOL', style: 'jab', dur: 0.5, lunge: 1.5, cancels: [{ from: 0.22, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.14, t1: 0.26, from: [0.1, 1.3, 1.4], to: [0.1, 1.3, 3.6], r: 0.38, damage: 9, kb: 4, up: 1, limb: 'rh' })] }),
+    mv('light', { name: 'GUM-GUM SCREW', style: 'hook', dur: 0.5, lunge: 1.5, cancels: [{ from: 0.22, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.15, t1: 0.27, from: [-1.6, 1.3, 1.2], to: [0.2, 1.3, 3.4], base: [-0.2, 1.2, 0.1], r: 0.4, damage: 10, kb: 4.5, up: 1, limb: 'lh' })] }),
+    mv('light', { name: 'GUM-GUM BULLET', style: 'jab', dur: 0.66, lunge: 2.5, hits: [hit({ t0: 0.22, t1: 0.36, from: [0, 1.3, 1.5], to: [0, 1.3, 3.9], r: 0.5, damage: 13, kb: 9.5, up: 3.5, stop: 0.09, stun: 0.45, heavy: true, limb: 'rh' })] }),
+  ],
+  heavy: mv('heavy', { name: 'GUM-GUM BAZOOKA', style: 'kiBlast', dur: 0.9, lunge: 3, move: 0.12, hits: [hit({ t0: 0.34, t1: 0.48, from: [0, 1.3, 1.6], to: [0, 1.3, 4.0], r: 0.6, damage: 21, kb: 12, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'GUM-GUM RAIN', style: 'flurry', dur: 0.38, grav: 0.4, hits: [hit({ t0: 0.1, t1: 0.2, from: [0.2, 1.2, 1.3], to: [0, 1.0, 3.0], r: 0.4, damage: 7, kb: 4, up: 2, limb: 'lh' })], cancels: [{ from: 0.18, to: 0.38, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'GUM-GUM JET PISTOL', style: 'jab', dur: 0.6, lunge: 9.5, lungeT: 0.2, hits: [hit({ t0: 0.1, t1: 0.24, from: [0.1, 1.3, 1.5], to: [0.1, 1.3, 3.8], r: 0.45, damage: 11, kb: 8.5, up: 2, stop: 0.08, limb: 'rh' })] }),
+  launcher: mv('launcher', { name: 'GUM-GUM JET UPPERCUT', style: 'uppercut', dur: 0.62, lunge: 1.5, hits: [hit({ t0: 0.16, t1: 0.28, from: [0.1, 0.4, 1.3], to: [0, 3.2, 1.6], r: 0.42, damage: 9, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'rh' })], cancels: [{ from: 0.28, to: 0.5, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'GUM-GUM AXE', style: 'kickAxe', dur: 0.6, grav: 0.3, hits: [hit({ t0: 0.16, t1: 0.3, from: [0, 3.2, 0.5], to: [0, 0.2, 1.6], base: [0.2, 0.9, 0], r: 0.5, damage: 12, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rf' })] }),
+  counter: mv('counter', { name: 'GUM-GUM WHIP', style: 'kickRound', dur: 0.7, armor: 0.3, hits: [hit({ t0: 0.16, t1: 0.3, from: [1.8, 1.0, 0.8], to: [-1.8, 1.0, 2.6], base: [0.2, 0.9, 0], r: 0.5, damage: 14, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rf' })] }),
+}
+
 export const luffy: HeroDef = {
   id: 'luffy',
   name: 'LUFFY',
@@ -59,6 +75,7 @@ export const luffy: HeroDef = {
   status: 'approximated',
   note: 'Rubber guard reflect: forms[].reflect (base form 2D: first 0.3 s of the guard, keeps 50%). Stretch combo reach is a combo matter. Air launch (Jet Uppercut) not in the library.',
   stats: { hp: 140, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
+  moves: LUFFY_MOVES,
   kit: {
     e: E,
     f: F,

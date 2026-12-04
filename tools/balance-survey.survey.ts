@@ -6,6 +6,9 @@ import { it } from 'vitest'
 import { NO_INPUT } from '../src/sim/input'
 import { HERO_IDS, type HeroId } from '../src/sim/movement/tuning'
 import { createWorld, step } from '../src/sim/world'
+import { moveCfg } from '../src/sim/combat/moves'
+
+if (process.env.NOMOVES) moveCfg.on = false // the 'before' run: old shared light string
 
 const SEEDS = Number(process.env.SEEDS ?? 16)
 const SKILL = 90
@@ -51,5 +54,5 @@ it('survey', () => {
   lines.push('', '| row beats col (row spawns first) | ' + HERO_IDS.join(' | ') + ' |', '|---|' + HERO_IDS.map(() => '---').join('|') + '|')
   for (const a of HERO_IDS) lines.push(`| ${a} | ` + HERO_IDS.map(b => (a === b ? '-' : `${Math.round(pair[`${a}>${b}`]! * 100)}%`)).join(' | ') + ' |')
   mkdirSync('test-results', { recursive: true })
-  writeFileSync('test-results/balance-survey.md', lines.join('\n') + '\n')
+  writeFileSync(process.env.NOMOVES ? 'test-results/balance-survey-before.md' : 'test-results/balance-survey.md', lines.join('\n') + '\n')
 })

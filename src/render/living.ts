@@ -130,6 +130,7 @@ export class LivingView {
     const obbs = world.geo.obbs
     for (let i = 0; i < obbs.length; i++) {
       const b = obbs[i]!
+      if (b.chunk) continue
       let mesh: THREE.Mesh | undefined = i < this.static0 ? this.arena.obbMeshes[i] : this.extra[i - this.static0]
       if (!mesh) {
         const g = new THREE.BoxGeometry(b.half.x * 2, b.half.y * 2, b.half.z * 2)

@@ -29,9 +29,18 @@ export type MoveResult = {
   ceiling: boolean
   stepped: boolean
   snapped: boolean
+  /** the hardest contact of this move: speed along its normal before the clip (m/s), and where */
+  hit: Hit | null
 }
+export type Hit = { nx: number; ny: number; nz: number; speed: number; obb: number; px: number; py: number; pz: number }
 
 const scratch: Contact[] = []
+
+/** Remember the contact with the largest closing speed (before the velocity is clipped). */
+function noteHit(res: MoveResult, vel: V3, c: Contact): void {
+  const sp = -(vel.x * c.nx + vel.y * c.ny + vel.z * c.nz)
+  if (sp > 0 && (!res.hit || sp > res.hit.speed)) res.hit = { nx: c.nx, ny: c.ny, nz: c.nz, speed: sp, obb: c.obb, px: c.px, py: c.py, pz: c.pz }
+}
 
 function contactsAt(geo: Geo, pos: V3, p: CtrlParams, out: Contact[] = scratch): Contact[] {
   return capsuleContacts(geo, pos.x, pos.y + p.radius, pos.y + p.height - p.radius, pos.z, p.radius, out)
@@ -123,7 +132,7 @@ export function moveCapsule(
   wasGrounded: boolean,
   allowSnap: boolean,
 ): MoveResult {
-  const res: MoveResult = { grounded: false, gnx: 0, gny: 1, gnz: 0, wall: null, ceiling: false, stepped: false, snapped: false }
+  const res: MoveResult = { grounded: false, gnx: 0, gny: 1, gnz: 0, wall: null, ceiling: false, stepped: false, snapped: false, hit: null }
   const dx = vel.x * dt, dy = vel.y * dt, dz = vel.z * dt
   const dist = Math.sqrt(dx * dx + dy * dy + dz * dz)
   const n = Math.min(24, Math.max(1, Math.ceil(dist / (p.radius * 0.4))))
@@ -143,6 +152,7 @@ export function moveCapsule(
         res.gnx = c.nx
         res.gny = c.ny
         res.gnz = c.nz
+        noteHit(res, vel, c)
         if (vel.y < 0) vel.y = 0
         continue
       }
@@ -158,6 +168,7 @@ export function moveCapsule(
       pos.y += c.ny * c.depth
       pos.z += c.nz * c.depth
       const vd = vel.x * c.nx + vel.y * c.ny + vel.z * c.nz
+      noteHit(res, vel, c)
       if (vd < 0) {
         vel.x -= c.nx * vd
         vel.y -= c.ny * vd

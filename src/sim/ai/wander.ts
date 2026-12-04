@@ -9,6 +9,7 @@ import { next } from '../rng'
 import type { World } from '../world'
 import { abilityOf, SLOT_KEYS } from '../abilities/engine'
 import { formLevel } from '../abilities/forms'
+import { heroDef } from '../../data/heroes'
 
 const sq = (x: number): number => x * x
 
@@ -78,8 +79,22 @@ export function botIntent(w: World, f: Fighter): Intent {
     pitch = Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS)
     if (dist < 2.3) {
       mz = 20
-      if ((w.tick + f.id * 2) % 6 < 3 && r < 0.3 + 0.7 * skill) buttons |= BTN.LIGHT
-      if (foe!.act === ACT.LIGHT && r < 0.05 * skill + 0.01) buttons |= BTN.GUARD
+      const ph = (w.tick + f.id * 11) % 96
+      const foeAir = !foe!.grounded && foe!.pos.y - f.pos.y > 0.6
+      if (heroDef(f.hero).moves && skill > 0.25) {
+        // M4 moves: string, then a heavy or a launcher; air light on a juggled foe; slam from above; counter after a block
+        if (f.act === ACT.GUARD && f.counterT > 0) buttons |= BTN.LIGHT
+        else if (!f.grounded && f.pos.y - foe!.pos.y > 1.2 && ph % 24 < 4) buttons |= BTN.HEAVY // slam
+        else if (foeAir || !f.grounded) {
+          if ((w.tick + f.id) % 8 < 3) buttons |= BTN.LIGHT
+          if (foeAir && f.grounded && ph % 12 < 2) buttons |= BTN.JUMP
+        } else if (ph >= 50 && ph < 54) buttons |= BTN.HEAVY // heavy tap
+        else if (ph >= 70 && ph < 74) {
+          buttons |= BTN.HEAVY // launcher: aim up
+          pitch = Math.round((0.5 / TWO_PI) * AIM_UNITS)
+        } else if ((w.tick + f.id * 2) % 6 < 3 && r < 0.3 + 0.7 * skill) buttons |= BTN.LIGHT
+      } else if ((w.tick + f.id * 2) % 6 < 3 && r < 0.3 + 0.7 * skill) buttons |= BTN.LIGHT
+      if ((foe!.act === ACT.LIGHT || foe!.act === ACT.ATTACK) && r < 0.05 * skill + 0.01) buttons |= BTN.GUARD
     } else if (dist > 5 && dist < 30 && skill > 0.35 && (w.tick + f.id * 23) % 200 < 45) {
       buttons |= BTN.HEAVY
       mz = 0

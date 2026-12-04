@@ -12,6 +12,12 @@ import { groundProbe, ledgeProbe, moveCapsule, overlaps, wallProbe, type CtrlPar
 import type { World } from '../world'
 import type { Tuning } from './tuning'
 import type { EventKind } from '../events'
+import { impact } from '../physics/impact'
+import { hurtWorld } from '../level/living'
+import { LAUNCH, massOf, splatDamage } from '../physics/launch'
+import { energyOf } from '../physics/materials'
+import { impactHurt } from '../combat/combat'
+import type { MoveResult } from '../physics/controller'
 
 export const DT = 1 / 60
 export const tk = (s: number): number => Math.round(s * 60)
@@ -786,6 +792,98 @@ function onFly(c: Ctx): void {
   if (c.mag > 0.1) f.facing = atan2(-f.vel.x, -f.vel.z)
 }
 
+// --- launched: ballistic flight after a big hit -----------------------------------
+function onLaunched(c: Ctx): void {
+  const f = c.f
+  f.launchT -= 1
+  if (f.spin !== 0) f.spin *= 0.985
+  if (f.grounded) {
+    // skid: floor friction along the slide
+    const hs = hspeed(f)
+    if (hs > 0) {
+      const k = Math.max(0, hs - LAUNCH.skidFriction / 60) / hs
+      f.vel.x *= k
+      f.vel.z *= k
+    }
+    f.skid = true
+    f.spin = 0
+  } else {
+    f.vel.x *= 1 - LAUNCH.drag
+    f.vel.z *= 1 - LAUNCH.drag
+    f.vel.y *= 1 - LAUNCH.drag * 0.5
+  }
+  const stopped = f.grounded && hspeed(f) < 1.5 && f.launchT < 40
+  if (f.launchT <= 0 || stopped) {
+    f.launchT = 0
+    f.spin = 0
+    if (f.grounded) {
+      // knocked down: the stagger holds the fighter on the floor until the get-up
+      f.stagger = Math.max(f.stagger, 36)
+      f.downT = Math.max(f.downT, f.stagger)
+      setState(f, 'ground')
+    } else {
+      f.stagger = 0
+      f.act = 0
+      f.tech = LAUNCH.techWindow
+      setState(f, 'air')
+      f.airTopY = f.pos.y
+    }
+  }
+}
+
+/**
+ * What a launched body does with the hardest contact of its move: wall splat, ceiling
+ * bonk, ground bounce, or it breaks through. Every case goes through impact().
+ */
+function launchContact(c: Ctx, pre: { x: number; y: number; z: number }, res: MoveResult): void {
+  const h = res.hit
+  const f = c.f
+  if (!h || h.speed < LAUNCH.contactMin) return
+  const w = c.w
+  const m = massOf(f)
+  const E = energyOf(m, h.speed)
+  const floor = h.ny > 0.7
+  const r = impact(w, h.px, h.py, h.pz, h.nx, h.ny, h.nz, E, f.id)
+  const speedBefore = Math.sqrt(pre.x * pre.x + pre.y * pre.y + pre.z * pre.z)
+  let dmg = 0
+  let kind = 0
+  if (r.broke > 0 && !floor) {
+    // through the hole: keep the speed left after the energy the wall took
+    const keep = Math.sqrt(Math.max(0, 1 - r.absorbed / E))
+    f.vel.x = pre.x * keep
+    f.vel.y = pre.y * keep
+    f.vel.z = pre.z * keep
+    dmg = splatDamage(h.speed, true)
+    kind = 1
+  } else if (floor) {
+    if (h.speed >= LAUNCH.bounceMin && f.bounces < 2) {
+      f.vel.y = h.speed * LAUNCH.restitution
+      f.vel.x *= 0.85
+      f.vel.z *= 0.85
+      f.bounces += 1
+      f.grounded = false
+      dmg = LAUNCH.bounceK * (h.speed - LAUNCH.bounceMin + 2)
+      emit(c, 'groundbounce', h.speed)
+      kind = 2
+    }
+  } else if (h.ny < -0.5) {
+    dmg = LAUNCH.bonkK * Math.max(0, h.speed - LAUNCH.splatMin + 2)
+    f.vel.y = Math.min(f.vel.y, -1)
+    emit(c, 'bonk', dmg)
+    kind = 3
+  } else {
+    dmg = splatDamage(h.speed, false)
+    f.launchT = Math.max(f.launchT, LAUNCH.splatStun)
+    f.stagger = Math.max(f.stagger, f.launchT)
+    f.spin = 0
+    emit(c, 'splat', dmg)
+    kind = 4
+  }
+  const after = Math.sqrt(f.vel.x * f.vel.x + f.vel.y * f.vel.y + f.vel.z * f.vel.z)
+  w.phys.last = { tick: w.tick, fighter: f.id, energy: E, absorbed: r.absorbed, damage: dmg, speed: h.speed, lost: speedBefore > 0 ? 1 - after / speedBefore : 0, kind }
+  impactHurt(w, f, dmg)
+}
+
 export function stepFighter(w: World, f: Fighter, i: Intent): void {
   const sm = speedMul(f)
   const t = sm === 1 ? w.profiles[f.hero]! : scaledProfile(w.profiles[f.hero]!, f.hero, sm)
@@ -816,6 +914,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.shiftBuf > 0) f.shiftBuf -= 1
   if (f.wallLock > 0) f.wallLock -= 1
   if (f.landLag > 0) f.landLag -= 1
+  if (f.tech > 0) f.tech -= 1
 
   const stepUp = f.state === 'earthride' ? t.shift.earth_ride.step_up : undefined
   const c: Ctx = { w, f, t, p: ctrlParams(t, stepUp), pressed, held: i.buttons, mag, wx, wz, fwdX, fwdZ, hs: hspeed(f), noGrav: false }
@@ -827,6 +926,13 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
     else emit(c, 'shift_denied', f.shiftCd)
   }
 
+  if (f.tech > 0 && f.state === 'air' && pressed & BTN.JUMP) {
+    // tech: a jump press right after a launch kills the tumble speed
+    f.vel.x *= 0.3
+    f.vel.z *= 0.3
+    f.vel.y = Math.max(f.vel.y, 0)
+    f.tech = 0
+  }
   if (f.fly && (f.grounded || f.state !== 'air')) f.fly = 0
   const before = f.state
   switch (f.state) {
@@ -850,6 +956,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
     case 'rush': onRush(c); break
     case 'blinkstep': onBlinkStep(c); break
     case 'skyflight': onSkyFlight(c); break
+    case 'launched': onLaunched(c); break
   }
   if (f.state !== before) c.p = ctrlParams(t, f.state === 'earthride' ? t.shift.earth_ride.step_up : undefined)
 
@@ -871,6 +978,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
 
   // move
   const pvx = f.vel.x
+  const pvy = f.vel.y
   const pvz = f.vel.z
   let res = null
   if (f.state !== 'ledge') {
@@ -891,6 +999,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   }
 
   // after the move
+  if (f.state === 'launched' && res) launchContact(c, { x: pvx, y: pvy, z: pvz }, res)
   if (f.state === 'airball') {
     if (f.touchWallX !== 0 || f.touchWallZ !== 0) {
       const vn = pvx * f.touchWallX + pvz * f.touchWallZ
@@ -951,6 +1060,8 @@ function land(c: Ctx): void {
     f.landLag = 9
     setState(f, 'ground')
     emit(c, 'pound', t.flow.ground_pound_shock_radius)
+    // the slam is an impact: it breaks and throws what is near (fall height = energy)
+    hurtWorld(c.w, f.pos.x, f.pos.y + 0.3, f.pos.z, t.flow.ground_pound_shock_radius * 0.6, Math.min(60, 14 + fall * 2), f.element === 'earth' ? 3 : 0)
     return
   }
   if (fall >= t.flow.landing_roll_min_fall && hs > 3) {

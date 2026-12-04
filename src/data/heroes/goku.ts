@@ -1,6 +1,7 @@
 // SON GOKU (Dragon Ball). Moves from docs/roster-parts/heroes-core.md section 4.
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'INSTANT TRANSMISSION',
@@ -53,6 +54,22 @@ const BOMB = (name: string, form: number, dmg: number, r: number): Ability => ({
   status: 'approximated',
 })
 
+// Turtle-school martial artist: fast punch and kick string, ki palm finisher.
+const GOKU_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'DOUBLE JAB', style: 'jab', dur: 0.36, lunge: 2.4, cancels: [{ from: 0.17, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.17, from: [0.15, 1.3, 0.8], to: [0.1, 1.3, 1.7], r: 0.36, damage: 6, kb: 3.5, up: 1, limb: 'rh' })] }),
+    mv('light', { name: 'LEFT HOOK', style: 'hook', dur: 0.37, lunge: 2.4, cancels: [{ from: 0.18, to: 0.37, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.11, t1: 0.18, from: [-0.8, 1.3, 0.6], to: [0.5, 1.3, 1.5], r: 0.38, damage: 6, kb: 4, up: 1, limb: 'lh' })] }),
+    mv('light', { name: 'ROUND KICK', style: 'kickRound', dur: 0.41, lunge: 2.8, cancels: [{ from: 0.2, to: 0.41, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.12, t1: 0.21, from: [-0.9, 1.0, 0.7], to: [0.8, 1.2, 1.5], base: [0.2, 0.9, 0], r: 0.42, damage: 8, kb: 4.5, up: 1.5, limb: 'rf' })] }),
+    mv('light', { name: 'KAMEHAMEHA PALM', style: 'palm', dur: 0.62, lunge: 3, hits: [hit({ t0: 0.2, t1: 0.3, from: [0.1, 1.3, 0.8], to: [0, 1.3, 2.0], r: 0.5, damage: 12, kb: 10, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'rh' })] }),
+  ],
+  heavy: mv('heavy', { name: 'KAIOKEN STRIKE', style: 'kiBlast', dur: 0.78, lunge: 5, move: 0.15, hits: [hit({ t0: 0.3, t1: 0.42, from: [0, 1.3, 0.8], to: [0, 1.3, 2.2], r: 0.55, damage: 19, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'AIR FLURRY', style: 'flurry', dur: 0.34, grav: 0.4, hits: [hit({ t0: 0.08, t1: 0.2, from: [0.2, 1.3, 0.8], to: [0, 1.3, 1.7], r: 0.4, damage: 7, kb: 4, up: 2, limb: 'rh' })], cancels: [{ from: 0.16, to: 0.34, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'DRAGON FIST DASH', style: 'jab', dur: 0.55, lunge: 10, lungeT: 0.2, hits: [hit({ t0: 0.08, t1: 0.24, from: [0.1, 1.3, 0.9], to: [0, 1.3, 1.9], r: 0.42, damage: 11, kb: 8.5, up: 3, stop: 0.08, limb: 'rh' })] }),
+  launcher: mv('launcher', { name: 'RISING KICK', style: 'uppercut', dur: 0.58, lunge: 2, hits: [hit({ t0: 0.15, t1: 0.27, from: [0.2, 0.5, 1.0], to: [0.1, 2.5, 1.0], base: [0.2, 0.9, 0], r: 0.42, damage: 9, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'rf' })], cancels: [{ from: 0.27, to: 0.48, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'DOUBLE HAMMER', style: 'overhead', dur: 0.55, grav: 0.3, hits: [hit({ t0: 0.15, t1: 0.29, from: [0, 2.3, 0.5], to: [0, 0.4, 1.4], r: 0.45, damage: 12, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'body' })] }),
+  counter: mv('counter', { name: 'INSTANT COUNTER', style: 'kiBlast', dur: 0.66, armor: 0.28, hits: [hit({ t0: 0.16, t1: 0.28, from: [0, 1.3, 0.8], to: [0, 1.3, 2.1], r: 0.55, damage: 14, kb: 10.5, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+}
+
 export const goku: HeroDef = {
   id: 'goku',
   name: 'GOKU',
@@ -61,6 +78,7 @@ export const goku: HeroDef = {
   status: 'approximated',
   note: 'Always flies. Air launch (knee + blink + smash) not in the library. Ultra Instinct counter window (blink charge back, damage x1.3) not in the library: only the dodge chance.',
   stats: { hp: 95, attack_speed: 1.2, damage: 1.35, reach: 1, knockback: 1, poise: 0, speed: 1, formHp: 37.5, flies: true },
+  moves: GOKU_MOVES,
   kit: {
     e: E,
     f: F,

@@ -13,6 +13,7 @@ const browser = await chromium.launch({ headless: process.env.HEADED ? false : t
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 await page.goto(url)
 await page.waitForFunction(() => window.__brawlkai?.frames > 30, null, { timeout: 20000 })
+if (process.env.BOOM) await page.evaluate(() => { for (const t of [800, 2200, 3600]) setTimeout(() => window.__brawlkai.boom?.(), t) })
 const r = await page.evaluate(
   secs =>
     new Promise(done => {

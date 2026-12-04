@@ -13,6 +13,10 @@ import { buildArena } from './arena'
 import { CameraRig } from './camera'
 import { FighterViews, type Prev } from './fighters'
 import { LivingView } from './living'
+import { ChunkView } from './chunks'
+import { impact } from '../sim/physics/impact'
+import { breakChunk } from '../sim/physics/chunks'
+import { explodeEnv } from '../sim/level/living'
 import { HitboxView } from './debug'
 import { TrainPanel } from './train'
 import { AutoQuality, remember, TIERS, type Tier } from './quality'
@@ -43,6 +47,8 @@ export type Probe = {
   viewColor: (i?: number) => string
   fighter: (i?: number) => { state: string; x: number; y: number; z: number; speed: number; grounded: boolean }
   advance: (n: number, intent?: Partial<Intent>) => void
+  /** dev: three destruction events at the yard (frame-gap check) */
+  boom?: () => void
 }
 
 export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
@@ -83,6 +89,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   scene.add(views.group)
   const lview = new LivingView(world, arena)
   scene.add(lview.group)
+  const cview = new ChunkView()
+  let hitKick = 0 // camera kick from hit events (M4)
+  const kickDir = new THREE.Vector3()
+  scene.add(cview.group)
   const hb = new HitboxView()
   scene.add(hb.group)
   const tp = opts.train ? new TrainPanel(document.body, world) : null
@@ -147,6 +157,9 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     step(world, intents)
     views.onEvents(world.events)
     lview.onEvents(world.events)
+    cview.onEvents(world.events)
+    for (const e of world.events) if (e.kind === 'hitfx' && (e.src === 0 || e.f === 0)) hitKick = Math.min(1, Math.max(hitKick, e.a / 14 + 0.25)) // camera kick on hits the player lands or takes
+    for (const e of world.events) if (e.kind === 'impact' && e.a > 15000) holdT = 0.07 // short hit stop on big impacts
     hb.onEvents(world.events)
     tp?.tick(world.events)
     for (const e of world.events) {
@@ -163,6 +176,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     return { state: f.state, x: f.pos.x, y: f.pos.y, z: f.pos.z, speed: Math.sqrt(f.vel.x * f.vel.x + f.vel.z * f.vel.z), grounded: f.grounded }
   }
   let alpha = 1
+  probe.boom = () => {
+    impact(world, -41, 1.2, -20.7, 0, 0, 1, 30000, -1)
+    explodeEnv(world, { x: -27, y: 0.5, z: -8, r: 6, dmg: 40, kb: 30, fire: 1 })
+    const st = world.phys.structs.find(s => s.name === 'yard building')
+    if (st) for (const i of [...st.chunks]) if (world.phys.chunks[i]!.y < 3.0) breakChunk(world, i, 0, 0, 0)
+  }
   probe.advance = (n, intent) => {
     for (let k = 0; k < n; k++) tickOnce({ ...NO_INPUT, ...intent })
     alpha = 1
@@ -210,6 +229,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
 
   let acc = 0
+  let holdT = 0
   let last = performance.now()
   let fps = 60
   let ghostTimer = 0
@@ -232,7 +252,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     }
 
     if (!opts.capture) {
-      acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : 1)
+      if (holdT > 0) holdT -= dt
+      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : 1)
       const player = km.sample()
       while (acc >= DT) {
         tickOnce(player)
@@ -244,6 +265,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
 
     views.update(world, prev, alpha, dt, rig.camera.quaternion)
     lview.update(world, dt)
+    cview.update(world, dt)
     hb.update(world, dt)
     tp?.update()
     const me = world.fighters[0]
@@ -255,6 +277,13 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       const yaw = opts.capture || opts.script ? me.facing : km.yaw
       const pitch = opts.capture || opts.script ? -0.2 : km.pitch
       rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, arena.collidables)
+      if (hitKick > 0.01) {
+        rig.camera.getWorldDirection(kickDir)
+        rig.camera.position.addScaledVector(kickDir, -0.22 * hitKick) // push back along the view, then settle
+        rig.camera.position.y += 0.05 * hitKick * Math.sin(now * 0.07)
+        hitKick *= Math.pow(0.001, dt) // about 0.16 s to fade
+      }
+      if (cview.shake > 0.02) rig.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * cview.shake * 0.5, (Math.random() - 0.5) * cview.shake * 0.5, (Math.random() - 0.5) * cview.shake * 0.5))
     }
 
     if (me) {

@@ -134,9 +134,13 @@ URL flags (full list at the top of `src/main.ts`): `?hero=`, `?mode=`, `?map=`, 
 
 ## 10. Known limits (honest list)
 
-- Physics: the sim has a capsule controller and static collision only. A hit gives a short push and an upward kick. There is no launch physics, no tumbling, no impact damage, and no moving debris in the sim.
-- Destruction: walls and props break as one piece. Chunks and debris are render particles.
+- Physics: launch, splat, bounce and body collisions exist (docs/PHYSICS.md). Falling chunk groups do not rotate. Debris does not collide with other debris. Props are spheres. The tumble of a launched body is a sim spin value only; the render ragdoll comes in the animation milestone.
+- Destruction: chunks (3000), debris bodies (256) and a support graph are in the sim. Structures are axis-aligned boxes only. Level boxes that are not structures (perimeter, ramps) do not break.
 - Moves: every hero uses the same light string and heavy bolt. Only E, F, R and V differ by hero.
 - Animation: about half of the 55 states are procedural poses on top of 10 baked clips. See `docs/ANIMATION-STATUS.md`.
 - Characters: the generic code-built body is the default. Real hero models are possible through the `.glb` pipeline but none are installed.
 - Many 2D mechanics are not built yet (giant avatars, grabs, weapons, extra modes). See `docs/ROSTER.md`.
+
+
+## Moves (M4)
+`HeroDef.moves` (src/data/heroes/moves.ts) is a MoveSet of timelines. `src/sim/combat/moves.ts` runs them as ACT.ATTACK: each tick every active hit sweeps a capsule (fighter space, scaled by the reach stat) against target body capsules; `deal()` applies guard, armour, launch. Input buffer, cancel windows, juggle decay, knockdown and wake-up live there too. Render: `attack`/`attack_b` states with key pose pairs (src/render/char/attacks.ts); HITBOXES view draws the same capsules. Frame data and docs/MOVESETS.md are computed from the data.

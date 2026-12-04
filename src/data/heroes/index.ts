@@ -2,7 +2,7 @@
 // drop in a new file that exports a HeroDef and it appears in the game.
 import type { HeroDef } from './types'
 
-const mods = import.meta.glob<Record<string, unknown>>(['./*.ts', '!./index.ts', '!./types.ts', '!./look.ts'], { eager: true })
+const mods = import.meta.glob<Record<string, unknown>>(['./*.ts', '!./index.ts', '!./types.ts', '!./look.ts', '!./moves.ts'], { eager: true })
 
 export const HERO_DEFS: Record<string, HeroDef> = {}
 for (const path of Object.keys(mods).sort()) {

@@ -6,6 +6,7 @@
 // for a 2D hp stat of 100 and lights are stronger in 3D). Seconds stay seconds.
 import type { BoneName } from '../../render/char/rig' // type only: erased at build, the sim never loads render code
 import type { Look } from './look'
+import type { MoveSet } from './moves'
 
 export type Element = 'fire' | 'water' | 'earth' | 'air'
 export type Status = 'ported' | 'approximated' | 'todo'
@@ -220,4 +221,6 @@ export type HeroDef = {
   look: Look
   model?: HeroModel
   kit?: Kit
+  /** basic moves: light string, heavy, air light, dash attack, launcher, slam, counter (src/data/heroes/moves.ts) */
+  moves?: MoveSet
 }

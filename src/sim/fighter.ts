@@ -6,7 +6,7 @@ import { heroDef } from '../data/heroes'
 import type { V3 } from './vec'
 
 /** combat act */
-export const ACT = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7 } as const
+export const ACT = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7, ATTACK: 8 } as const
 
 export type MoveState =
   | 'ground'
@@ -24,6 +24,7 @@ export type MoveState =
   | 'rush' // dash Shift: charge with a shoulder hit
   | 'blinkstep' // blink Shift: a short fast step
   | 'skyflight' // flight Shift: aim-steered flight
+  | 'launched' // flung by a hit: ballistic, no control until the stun ends
 
 export type Fighter = {
   id: number
@@ -31,6 +32,11 @@ export type Fighter = {
   element: Element | 'none' // 'none' for anime heroes (they have no element Shift move)
   shiftKind: 'element' | 'flight' | 'blink' | 'dash'
   rushHit: number[] // fighters the current rush already hit
+  launchT: number // ticks of launch stun left (state 'launched' while > 0)
+  spin: number // tumble rate in rad/s, decays
+  tech: number // ticks of recovery window after the stun ends (jump or dash cancels the fall)
+  bounces: number // ground bounces in this launch
+  skid: boolean // sliding on the floor after a launch
   bot: number // 0 = human, 1..100 = bot skill in percent
   pos: V3
   vel: V3
@@ -128,6 +134,22 @@ export type Fighter = {
   clone: number // clone life ticks (0 = not a clone)
   cloneDmg: number
   gravMul: number // map gravity zones
+  // moves (M4)
+  atkK: number // move kind index (MOVE_KINDS) of the running ATTACK
+  atkI: number // light string step of the running move
+  atkConn: boolean // the running move hit someone (opens hit cancels)
+  atkHi: number // index of the hit keyframe whose targets are in hitMask
+  bufL: number // ticks left on a buffered light press
+  bufH: number // ticks left on a buffered heavy press
+  bufJ: number // ticks left on a buffered jump press (jump cancel)
+  juggle: number // hits taken since the last launch or knockdown
+  jugT: number // ticks since the last juggle hit
+  counterT: number // ticks left in which a block allows a guard counter
+  downT: number // ticks lying down after a hard landing
+  wakeT: number // ticks of get-up invulnerability
+  reactDir: number // last hit: 0 front 1 right 2 back 3 left (relative to facing)
+  reactH: number // last hit height: 0 low 1 mid 2 high
+  reactT: number // ticks since the last hit
   slowT: number // ticks slowed (frost pool)
 }
 
@@ -191,6 +213,11 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     hitstop: 0,
     invuln: 0,
     stagger: 0,
+    launchT: 0,
+    spin: 0,
+    tech: 0,
+    bounces: 0,
+    skid: false,
     kbX: 0,
     kbZ: 0,
     kbT: 0,
@@ -233,6 +260,21 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     clone: 0,
     cloneDmg: 1,
     gravMul: 1,
+    atkK: 0,
+    atkI: 0,
+    atkConn: false,
+    atkHi: -1,
+    bufL: 0,
+    bufH: 0,
+    bufJ: 0,
+    juggle: 0,
+    jugT: 0,
+    counterT: 0,
+    downT: 0,
+    wakeT: 0,
+    reactDir: 0,
+    reactH: 1,
+    reactT: 999,
     slowT: 0,
   }
 }

@@ -2,6 +2,7 @@
 // 2D px to 3D m: px(); 2D damage: dm(). Knockback: 2D knock / 40.
 // stats.damage 1.5 = 2D hit 1 (6) / 4. Element is a guess (air: wind slashes).
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: 'ONI GIRI',
@@ -50,6 +51,23 @@ const Q: Ability = {
   status: 'approximated',
 }
 
+
+// Three-sword style: sword arcs from the right hip, wide reach, slow heavy finishers.
+// Fighter space: x right, y up, z forward. The sword tip sweeps from `from` to `to`.
+const ZORO_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'TATSU MAKI', style: 'slashH', dur: 0.46, lunge: 2.6, cancels: [{ from: 0.2, to: 0.46, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.13, t1: 0.22, from: [1.0, 1.35, 0.5], to: [-0.9, 1.25, 1.7], r: 0.38, damage: 8, kb: 4, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'REVERSE ARC', style: 'slashH', dur: 0.44, lunge: 2.6, cancels: [{ from: 0.19, to: 0.44, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.12, t1: 0.21, from: [-1.0, 1.25, 0.5], to: [0.9, 1.3, 1.7], r: 0.38, damage: 8, kb: 4.5, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'ONI SLASH', style: 'slashV', dur: 0.62, lunge: 4, hits: [hit({ t0: 0.2, t1: 0.3, from: [0.2, 2.2, 0.6], to: [0.1, 0.5, 1.9], r: 0.42, damage: 13, kb: 9, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'weapon' })] }),
+  ],
+  heavy: mv('heavy', { name: 'SANBYAKU PDF', style: 'thrust', dur: 0.8, lunge: 6, move: 0.15, hits: [hit({ t0: 0.3, t1: 0.42, from: [0.1, 1.3, 0.7], to: [0, 1.3, 2.8], r: 0.4, damage: 20, kb: 12, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR CUT', style: 'slashH', dur: 0.4, grav: 0.4, hits: [hit({ t0: 0.1, t1: 0.2, from: [0.9, 1.4, 0.5], to: [-0.9, 1.2, 1.6], r: 0.4, damage: 7, kb: 4, up: 2, limb: 'weapon' })], cancels: [{ from: 0.18, to: 0.4, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'ONI CHARGE CUT', style: 'slashH', dur: 0.6, lunge: 9, lungeT: 0.2, hits: [hit({ t0: 0.1, t1: 0.26, from: [1.1, 1.3, 0.6], to: [-1.0, 1.2, 1.8], r: 0.42, damage: 11, kb: 9, up: 3, stop: 0.08, limb: 'weapon' })] }),
+  launcher: mv('launcher', { name: 'RISING TIGER', style: 'slashUp', dur: 0.62, lunge: 2, hits: [hit({ t0: 0.16, t1: 0.28, from: [0.2, 0.4, 1.2], to: [0, 2.6, 1.3], r: 0.42, damage: 9, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'weapon' })], cancels: [{ from: 0.28, to: 0.5, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'DOWN CUT', style: 'overhead', dur: 0.6, grav: 0.3, hits: [hit({ t0: 0.16, t1: 0.3, from: [0, 2.3, 0.6], to: [0, 0.3, 1.5], r: 0.45, damage: 12, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'THREE SWORD GUARD BREAK', style: 'spin', dur: 0.7, armor: 0.3, hits: [hit({ t0: 0.16, t1: 0.3, from: [1.3, 1.2, 0.9], to: [-1.3, 1.2, 1.0], base: [0, 1.2, 0], r: 0.55, damage: 14, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const zoro: HeroDef = {
   id: 'zoro',
   name: 'RORONOA ZORO',
@@ -57,6 +75,7 @@ export const zoro: HeroDef = {
   shift: { kind: 'dash', name: 'ONI CHARGE', cooldown: 1.8 },
   status: 'approximated',
   stats: { hp: 104, attack_speed: 1.2, damage: 1.5, reach: 1, knockback: 1, poise: 0, speed: 0.98 },
+  moves: ZORO_MOVES,
   kit: {
     e: E,
     f: F,

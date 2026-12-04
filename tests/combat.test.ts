@@ -85,7 +85,7 @@ describe('combat: light string', () => {
     const w = duel()
     tap(w, BTN.LIGHT)
     run(w, 40)
-    expect(w.fighters[1]!.pos.z).toBeLessThan(-2.2)
+    expect(w.fighters[1]!.pos.z).toBeLessThan(-2.1) // M4: the ember jab pushes 3.5 m/s
   })
   it('hit stop freezes both for a few ticks', () => {
     const w = duel()
@@ -106,7 +106,7 @@ describe('combat: heavy', () => {
       run(w, 60)
       return w.fighters[1]!.maxHp - w.fighters[1]!.hp
     }
-    const lo = dmg(5)
+    const lo = dmg(12) // a tap under 7 ticks is the melee heavy (M4)
     const hi = dmg(70)
     expect(lo).toBeGreaterThan(8)
     expect(hi).toBeGreaterThan(lo + 6)
@@ -154,7 +154,7 @@ describe('combat: guard, armour, forms', () => {
   it('guard breaks when the meter runs out', () => {
     const w = duel()
     w.fighters[1]!.facing = Math.PI
-    w.fighters[1]!.guardHp = 3
+    w.fighters[1]!.guardHp = 5.5 // just above the 5 needed to raise the guard (M4 jabs land sooner)
     run(w, 4, NO_INPUT, press(BTN.GUARD))
     let broke = false
     for (let t = 0; t < 30; t++) {
@@ -189,7 +189,7 @@ describe('combat: guard, armour, forms', () => {
   it('armour: Boulder keeps swinging through a light hit that staggers others', () => {
     const w = duel('boulder', 'ember', 1.5)
     // Boulder starts a swing, Ember hits him during its startup
-    for (let t = 0; t < 25; t++) step(w, [press(t >= 4 && t < 6 ? BTN.LIGHT : 0), back(t < 2 ? BTN.LIGHT : 0)])
+    for (let t = 0; t < 60; t++) step(w, [press(t >= 4 && t < 6 ? BTN.LIGHT : 0), back(t < 2 ? BTN.LIGHT : 0)])
     expect(w.fighters[0]!.hp).toBeLessThan(w.fighters[0]!.maxHp) // Boulder took the hit
     expect(w.fighters[1]!.hp).toBeLessThan(w.fighters[1]!.maxHp) // and his own swing still landed (armour)
   })

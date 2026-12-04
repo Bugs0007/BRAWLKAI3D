@@ -2,7 +2,7 @@
 // use it to show or check a state without a running match. Render only.
 import { ACTN, DEFAULT_SPEEDS, type AnimIn, type AnimState, type Tuning } from './machine'
 
-export type SynthOpts = { speeds?: Tuning; speed?: number; kind?: string; charge?: number }
+export type SynthOpts = { speeds?: Tuning; speed?: number; kind?: string; charge?: number; style?: string }
 
 const BASE: AnimIn = {
   move: 'ground', st: 1, grounded: true, vx: 0, vy: 0, vz: 0, facing: 0, yawRate: 0, act: ACTN.NONE, actT: 0, actDur: 0.36, combo: 0,
@@ -51,6 +51,7 @@ export function synthIn(state: AnimState, t = 0, o: SynthOpts = {}): AnimIn {
     case 'airball': return air(10, 2, { move: 'airball' })
     case 'rush': return run(o.speed ?? 18, { move: 'rush' })
     case 'blinkstep': return air(o.speed ?? 30, 0, { move: 'blinkstep' })
+    case 'attack': case 'attack_b': return run(0, { act: ACTN.ATTACK, actT: t, actDur: 1.6, atkStyle: o.style ?? o.kind ?? 'slashH', atkSide: 1, atkHu: 0.3, atkHu2: 0.45 })
     case 'light1': return run(0, { act: ACTN.LIGHT, combo: 0, actT: t, actDur: 0.36 })
     case 'light2': return run(0, { act: ACTN.LIGHT, combo: 1, actT: t, actDur: 0.35 })
     case 'light3': return run(0, { act: ACTN.LIGHT, combo: 2, actT: t, actDur: 0.59 })
@@ -58,8 +59,8 @@ export function synthIn(state: AnimState, t = 0, o: SynthOpts = {}): AnimIn {
     case 'release': return run(0, { act: ACTN.RELEASE, actT: t })
     case 'guard_in': case 'guard': return run(0, { act: ACTN.GUARD, actT: t })
     case 'guard_break': return run(0, { act: ACTN.STAGGER, guardHp: 0 })
-    case 'stagger': return run(0, { act: ACTN.STAGGER })
-    case 'knock_fly': return air(-8, 3, { act: ACTN.STAGGER, kbT: 0.4 })
+    case 'stagger': return run(0, { act: ACTN.STAGGER, reactDir: o.kind === 'back' ? 2 : o.kind === 'left' ? 3 : o.kind === 'right' ? 1 : 0, reactT: Math.floor(t * 60) })
+    case 'knock_fly': return air(-8, 3, { act: ACTN.STAGGER, kbT: 0.4, reactDir: o.kind === 'back' ? 2 : 0, reactT: Math.floor(t * 60) })
     case 'knocked_down': case 'getup': return run(0)
     case 'ko': case 'respawn': return run(0, { act: state === 'ko' ? ACTN.DEAD : ACTN.NONE })
     case 'victory': return run(0)

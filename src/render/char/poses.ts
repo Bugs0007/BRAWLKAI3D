@@ -4,6 +4,8 @@
 import { fwd, out, R, roll, swing, yaw, type Layer } from './layers'
 import type { AnimState } from './machine'
 import type { ClipName } from './anim'
+import { attackLayers } from './attacks'
+import type { AtkStyle } from '../../data/heroes/moves'
 
 /** Smoothed inputs for building one frame's pose. */
 export type P = {
@@ -22,6 +24,8 @@ export type P = {
   u: number // 0..1 progress for timed states
   clock: number
   rate: number // locomotion rate (for arm swing scale)
+  react?: { dir: number; h: number } // direction (0 front, 1 right, 2 back, 3 left) and height (0 low, 1 mid, 2 high) of the last hit
+  atk?: { style: AtkStyle; side: number; hu: number; hu2: number } // running move (M4)
 }
 
 export type Def = {
@@ -58,7 +62,8 @@ export function crouch(k: number): Layer[] {
   ]
 }
 /** Lying on the back: k = 1. */
-function lying(k: number): Layer[] {
+function lying(k: number, prone = false): Layer[] {
+  if (prone) return [R('pelvis', -1.45 * k), swing('upperarm_l', 2.6 * k), swing('upperarm_r', 2.4 * k), swing('thigh_l', -0.2 * k), swing('thigh_r', -0.3 * k), fwd('head', 0.3 * k)]
   return [
     R('pelvis', 1.45 * k), // rotate back (about x, positive moves up toward +z)
     out('upperarm_l', 0.7 * k), out('upperarm_r', 0.7 * k),
@@ -91,7 +96,7 @@ export const DEFS: Record<AnimState, Def> = {
   walk: D({ clip: 'walk', alt: 'run', loop, blend: 0.2, status: 'done', note: 'CMU walk, speed matched to the planted foot, phase locked to run and sprint.' }),
   run: D({
     clip: 'run', loop, blend: 0.18, status: 'done', note: 'CMU run. Leans in a little more as it nears sprint speed. Lean into turns and acceleration.',
-    layers: p => [fwd('spine_01', 0.2 * sat((p.hs - 5) / 3)), fwd('spine_02', 0.08 * sat((p.hs - 5) / 3)), fwd('head', -0.22 * sat((p.hs - 5) / 3))],
+    layers: p => [fwd('spine_01', 0.12 + 0.2 * sat((p.hs - 5) / 3)), fwd('spine_02', 0.05 + 0.08 * sat((p.hs - 5) / 3)), fwd('head', -0.1 - 0.22 * sat((p.hs - 5) / 3))],
   }),
   sprint: D({
     clip: 'sprint', loop, blend: 0.22, status: 'done', note: 'Anime sprint: forward lean about 16 degrees, arms swept back, head level. Legs follow the IK gait (planted foot stays still, legs stretch).',
@@ -241,6 +246,14 @@ export const DEFS: Record<AnimState, Def> = {
   light3: D({
     clip: 'kick', blend: 0.05, status: 'done', note: 'Heavy third hit: kick with a big wind-up and a long follow-through.', layers: p => attackFeel(p.u, HIT_U[2]!, 1.6),
   }),
+  attack: D({
+    clip: 'idle', blend: 0.05, status: 'done', note: 'Basic move: wind-up, strike and follow-through from the move timeline; the pose style and side come from the hero move data.',
+    layers: p => (p.atk ? attackLayers(p.atk.style, p.atk.side, p.u, p.atk.hu, p.atk.hu2, p.clock) : []),
+  }),
+  attack_b: D({
+    clip: 'idle', blend: 0.05, status: 'done', note: 'Same as attack. The machine flips between the two so a chained move restarts its pose.',
+    layers: p => (p.atk ? attackLayers(p.atk.style, p.atk.side, p.u, p.atk.hu, p.atk.hu2, p.clock) : []),
+  }),
   charge: D({
     clip: 'idle', loop, blend: 0.1, status: 'done', note: 'Crouch, fists drawn back, shaking more as the charge grows.',
     layers: p => [...crouch(0.45 + 0.3 * p.charge), swing('upperarm_r', -0.7 * p.charge - 0.3), swing('upperarm_l', -0.2), swing('lowerarm_r', 1.4), yaw('spine_01', -0.35 * p.charge), R('spine_02', 0.015 * Math.sin(p.clock * 60) * p.charge, 0, 0.02 * Math.sin(p.clock * 53) * p.charge)],
@@ -258,15 +271,35 @@ export const DEFS: Record<AnimState, Def> = {
     layers: p => [fwd('pelvis', -0.15), fwd('spine_01', -0.5 * bump(p.t / 0.6 + 0.3)), out('upperarm_l', 1.2), out('upperarm_r', 1.2), fwd('head', -0.3)],
   }),
   stagger: D({
-    clip: 'hit', alt: 'land', blend: 0.03, status: 'done', note: 'Hit reaction: head snaps back, torso folds, recovers.', time: p => 0.03 + Math.min(0.3, p.t * 0.45),
-    layers: p => [fwd('spine_01', -0.3 * Math.exp(-p.t * 4)), fwd('head', -0.35 * Math.exp(-p.t * 6)), swing('upperarm_l', 0.4 * Math.exp(-p.t * 5)), swing('upperarm_r', 0.4 * Math.exp(-p.t * 5))],
+    clip: 'idle', loop, blend: 0.03, status: 'done', note: 'Hit reaction: a loose body. Spring joints (floppy.ts) throw the head, arms and spine by the direction of the hit; knees give; no guard pose.',
+    layers: p => {
+      const d = p.react?.dir ?? 0
+      const h = p.react?.h ?? 1
+      const k = Math.exp(-p.t * 3.5)
+      // the torso goes with the push: from the front it folds back, from behind it arches, from a side it leans away
+      const push = d === 0 ? -1 : d === 2 ? 1 : 0 // + = body pushed forward
+      const side = d === 1 ? 1 : d === 3 ? -1 : 0 // + = pushed left
+      return [
+        ...crouch(0.18 * k + (h === 0 ? 0.2 * k : 0)),
+        fwd('pelvis', -0.12 * push * k),
+        roll('pelvis', 0.15 * side * k),
+        fwd('spine_01', (push >= 0 ? -0.1 : 0.2) * k * (h === 0 ? 1.5 : 1)),
+      ]
+    },
   }),
   knock_fly: D({
     clip: 'idle', loop, blend: 0.04, status: 'approximated', note: 'Thrown back: body tilts onto the back, limbs spread. Tilt follows the velocity direction.', ground: false,
-    layers: p => [R('pelvis', 0.9 + 0.3 * sat(-p.vy / 8)), out('upperarm_l', 0.9), out('upperarm_r', 0.9), swing('thigh_l', 0.5), swing('thigh_r', 0.2), R('calf_l', -0.6), R('calf_r', -0.3), fwd('head', -0.3)],
+    layers: p => {
+      // thrown from the front: onto the back, feet first; from behind: face down, hands first
+      const d = p.react?.dir ?? 0
+      const dirF = d === 2 ? -1 : 1
+      const side = d === 1 ? 1 : d === 3 ? -1 : 0
+      const tilt = dirF * (d === 1 || d === 3 ? 0.25 : 0.9 + 0.3 * sat(-p.vy / 8))
+      return [R('pelvis', tilt, 0, 0.7 * side), out('upperarm_l', 0.5), out('upperarm_r', 0.5)]
+    },
   }),
   knocked_down: D({
-    clip: 'idle', loop, blend: 0.08, dur: 0.5, status: 'approximated', note: 'Lying on the back.', layers: () => lying(1), hip: () => -0.95, ground: false,
+    clip: 'idle', loop, blend: 0.08, dur: 0.5, status: 'approximated', note: 'Lying on the back.', layers: p => lying(1, p.react?.dir === 2), hip: () => -0.95, ground: false,
   }),
   getup: D({
     clip: 'getup', alt: 'idle', blend: 0.06, dur: 0.85, status: 'approximated', note: 'Roll the lying pose into a crouch, then stand (clip when baked).',

@@ -7,6 +7,7 @@
 // Units: metres. 2D px to m: 0.1.
 import { greybox, type Level } from '../../sim/level/greybox'
 import { makeObb } from '../../sim/physics/geom'
+import { yardProps, yardStructures } from './yard'
 import type { Hazard, LevelLiving } from '../../sim/level/living'
 
 export function buildTestArena(): Level {
@@ -77,18 +78,25 @@ export function buildTestArena(): Level {
     { x: 18, y: 0, z: -24, kind: 'tnt' },
   ]
   label('barrels / tnt / crates', 0, 3, 26)
+  props.push(...yardProps())
+  label('DESTRUCTION YARD', -35, 9, -11)
 
-  // breakable wooden building (burns, collapses)
+  // wooden house: wood chunks (break, burn, collapse). Back, left, right, front left, front right, roof.
+  lv.structures = [
+    ...yardStructures(),
+    {
+      name: 'wooden house',
+      parts: [
+        { mat: 'wood', x: -36, y: 1.5, z: -38, hx: 3, hy: 1.5, hz: 0.25 },
+        { mat: 'wood', x: -39, y: 1.5, z: -35, hx: 0.25, hy: 1.5, hz: 3 },
+        { mat: 'wood', x: -33, y: 1.5, z: -35, hx: 0.25, hy: 1.5, hz: 3 },
+        { mat: 'wood', x: -37.8, y: 1.5, z: -32, hx: 1.2, hy: 1.5, hz: 0.25 },
+        { mat: 'wood', x: -34.2, y: 1.5, z: -32, hx: 1.2, hy: 1.5, hz: 0.25 },
+        { mat: 'wood', x: -36, y: 3.15, z: -35, hx: 3.3, hy: 0.15, hz: 3.3 },
+      ],
+    },
+  ]
   const walls: LevelLiving['walls'] = []
-  const wall = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number): void => {
-    walls.push({ obb: box(cx, cy, cz, hx, hy, hz, 'wood'), hp: 40, flammable: true })
-  }
-  wall(-36, 1.5, -38, 3, 1.5, 0.25) // back
-  wall(-39, 1.5, -35, 0.25, 1.5, 3) // left
-  wall(-33, 1.5, -35, 0.25, 1.5, 3) // right
-  wall(-37.8, 1.5, -32, 1.2, 1.5, 0.25) // front left, gap for the door
-  wall(-34.2, 1.5, -32, 1.2, 1.5, 0.25) // front right
-  wall(-36, 3.15, -35, 3.3, 0.15, 3.3) // roof
   label('wooden house (breaks, burns)', -36, 5, -35)
 
   lv.living = { hazards, props, walls }

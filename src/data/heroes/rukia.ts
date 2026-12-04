@@ -2,6 +2,7 @@
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 // Look from the 2D palette (SUPAFIGH/src/art/bleachArt.ts, design 'rukia').
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const SHIRAFUNE: Ability = {
   name: 'SHIRAFUNE',
@@ -62,6 +63,23 @@ const SNARE: Ability = {
   status: 'approximated',
 }
 
+// Sode no Shirayuki: five flowing dance steps, white blade arcs.
+const RUKIA_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'FIRST DANCE', style: 'slashH', dur: 0.38, lunge: 2.4, cancels: [{ from: 0.18, to: 0.38, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.11, t1: 0.18, from: [0.8, 1.3, 0.5], to: [-0.6, 1.2, 1.7], r: 0.34, damage: 7, kb: 3, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'SECOND DANCE', style: 'slashUp', dur: 0.36, lunge: 2.2, cancels: [{ from: 0.17, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.17, from: [-0.5, 0.7, 1.0], to: [0.3, 2.0, 1.5], r: 0.34, damage: 7, kb: 3.5, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'THIRD DANCE', style: 'slashH', dur: 0.38, lunge: 2.4, cancels: [{ from: 0.18, to: 0.38, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.11, t1: 0.18, from: [-0.8, 1.2, 0.5], to: [0.7, 1.3, 1.7], r: 0.34, damage: 7, kb: 3.5, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'FOURTH DANCE', style: 'spin', dur: 0.4, lunge: 2.4, cancels: [{ from: 0.19, to: 0.4, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.12, t1: 0.2, from: [1.2, 1.2, 0.3], to: [-1.2, 1.2, 1.2], base: [0, 1.2, 0], r: 0.4, damage: 8, kb: 4, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'WHITE RIPPLE', style: 'thrust', dur: 0.55, lunge: 5, hits: [hit({ t0: 0.2, t1: 0.3, from: [0.1, 1.3, 0.8], to: [0, 1.4, 2.6], r: 0.4, damage: 11, kb: 9, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'weapon' })] }),
+  ],
+  heavy: mv('heavy', { name: 'TSUKISHIRO', style: 'overhead', dur: 0.8, lunge: 4, move: 0.15, hits: [hit({ t0: 0.34, t1: 0.46, from: [0.1, 2.3, 0.7], to: [0, 0.4, 2.2], r: 0.5, damage: 19, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR SWIRL', style: 'slashH', dur: 0.36, grav: 0.35, hits: [hit({ t0: 0.1, t1: 0.18, from: [0.9, 1.4, 0.5], to: [-0.8, 1.2, 1.6], r: 0.36, damage: 7, kb: 4, up: 2, limb: 'weapon' })], cancels: [{ from: 0.17, to: 0.36, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'GLIDING CUT', style: 'slashH', dur: 0.55, lunge: 9, lungeT: 0.2, hits: [hit({ t0: 0.09, t1: 0.24, from: [1.0, 1.3, 0.5], to: [-0.9, 1.2, 1.8], r: 0.38, damage: 10, kb: 8, up: 3, stop: 0.07, limb: 'weapon' })] }),
+  launcher: mv('launcher', { name: 'SNOW LIFT', style: 'slashUp', dur: 0.58, lunge: 2, hits: [hit({ t0: 0.15, t1: 0.27, from: [0.2, 0.4, 1.2], to: [0, 2.5, 1.4], r: 0.4, damage: 8, kb: 2.5, up: 14, stop: 0.07, stun: 0.9, limb: 'weapon' })], cancels: [{ from: 0.27, to: 0.48, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'FROST DROP', style: 'slashV', dur: 0.55, grav: 0.3, hits: [hit({ t0: 0.15, t1: 0.28, from: [0, 2.2, 0.6], to: [0, 0.3, 1.6], r: 0.42, damage: 11, kb: 5, up: 0, down: true, stop: 0.08, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'ICE GUARD DANCE', style: 'spin', dur: 0.66, armor: 0.25, hits: [hit({ t0: 0.15, t1: 0.29, from: [1.3, 1.2, 0.9], to: [-1.3, 1.2, 1.0], base: [0, 1.2, 0], r: 0.5, damage: 13, kb: 10, up: 3, stop: 0.09, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const rukia: HeroDef = {
   id: 'rukia',
   name: 'RUKIA',
@@ -69,6 +87,7 @@ export const rukia: HeroDef = {
   shift: { kind: 'blink', name: 'SHUNPO STEP', cooldown: 1 },
   status: 'approximated',
   stats: { hp: 125, attack_speed: 1.2, damage: 1.2, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
+  moves: RUKIA_MOVES,
   kit: {
     e: SHIRAFUNE,
     f: HAKUREN,

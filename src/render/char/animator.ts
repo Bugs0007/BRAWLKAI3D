@@ -2,7 +2,9 @@
 // layers, cross-fades from the last output pose (no pops), then adds lean,
 // look-at and foot placement. Render only: reads the fighter, never writes it.
 import * as THREE from 'three/webgpu'
-import { combat as C } from '../../sim/combat/tuning'
+import { combat as C, heroCombat } from '../../sim/combat/tuning'
+import { currentMove } from '../../sim/combat/moves'
+import type { AtkStyle } from '../../data/heroes/moves'
 import { abilityOf } from '../../sim/abilities/engine'
 import { ACT, type Fighter } from '../../sim/fighter'
 import { applyPose, blend, Pose, sample, type Clip, type ClipName, type Clips } from './anim'
@@ -12,6 +14,7 @@ import { updateSprings } from './heroes'
 import { applyLayers, fwd, roll, swing, yaw, type Layer } from './layers'
 import { ACTN, DEFAULT_SPEEDS, Machine, type AnimIn, type AnimState } from './machine'
 import { BONE_NAMES } from './rig'
+import { Floppy } from './floppy'
 import { DEFS, HIT_U, type Def, type P } from './poses'
 
 const MAX_RATE = 2.0 // fastest cadence, as a multiple of the clip's own
@@ -39,7 +42,26 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     }
   }
   const step = C.light[Math.min(2, Math.max(0, f.combo))]!
+  const mvv = currentMove(f)
+  const hc = heroCombat(f.hero)
+  let atk: Partial<AnimIn> = {}
+  if (mvv) {
+    const h0 = mvv.hits[0]!
+    const h1 = mvv.hits[mvv.hits.length - 1]!
+    const limb = h0.limb
+    atk = {
+      atkStyle: mvv.style,
+      atkSide: limb === 'lh' || limb === 'lf' ? -1 : limb === 'rh' || limb === 'rf' || limb === 'weapon' ? 1 : f.atkI % 2 === 0 ? 1 : -1,
+      atkHu: h0.t0 / mvv.dur,
+      atkHu2: h1.t1 / mvv.dur,
+      atkKind: f.atkK,
+    }
+  }
   return {
+    ...atk,
+    reactDir: f.reactDir,
+    reactH: f.reactH,
+    reactT: f.reactT,
     move: f.state === 'skyflight' ? 'air' : f.state, // sky flight plays the flight states
     st: f.st / 60,
     grounded: f.grounded,
@@ -50,12 +72,12 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     yawRate,
     act: f.act,
     actT: f.actT / 60,
-    actDur: step.startup + step.active + step.recovery,
+    actDur: mvv ? mvv.dur / hc.attack_speed : step.startup + step.active + step.recovery,
     combo: f.combo,
     charge: Math.min(1, f.charge / 72),
     guardHp: f.guardHp,
     stagger: f.stagger / 60,
-    kbT: f.kbT / 60,
+    kbT: Math.max(f.kbT, f.launchT) / 60,
     landLag: f.landLag / 60,
     airJumps: f.airJumps,
     fly: f.fly === 1 || f.state === 'skyflight',
@@ -73,6 +95,45 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
 export type AnimOpts = {
   /** world ground height under (x, z); default flat at the root height */
   groundAt?: (x: number, z: number) => number
+}
+
+const meanCache = new WeakMap<Clip, Float32Array>()
+const _qa = new THREE.Quaternion()
+const _qb = new THREE.Quaternion()
+/** Mean pose of a looping clip (per bone, sign aligned to the first frame). */
+function clipMean(c: Clip): Float32Array {
+  let m = meanCache.get(c)
+  if (m) return m
+  m = new Float32Array(BONE_NAMES.length * 4)
+  for (let b = 0; b < BONE_NAMES.length; b++) {
+    let x = 0, y = 0, z = 0, w = 0
+    const f0 = c.frames[0]!
+    for (const f of c.frames) {
+      let sgn = f[b * 4]! * f0[b * 4]! + f[b * 4 + 1]! * f0[b * 4 + 1]! + f[b * 4 + 2]! * f0[b * 4 + 2]! + f[b * 4 + 3]! * f0[b * 4 + 3]!
+      sgn = sgn < 0 ? -1 : 1
+      x += f[b * 4]! * sgn
+      y += f[b * 4 + 1]! * sgn
+      z += f[b * 4 + 2]! * sgn
+      w += f[b * 4 + 3]! * sgn
+    }
+    const l = Math.hypot(x, y, z, w) || 1
+    m.set([x / l, y / l, z / l, w / l], b * 4)
+  }
+  meanCache.set(c, m)
+  return m
+}
+const EXAG: [string, number][] = [['upperarm_l', 1], ['upperarm_r', 1], ['lowerarm_l', 0.7], ['lowerarm_r', 0.7], ['spine_02', 1.1], ['spine_03', 1.1], ['clavicle_l', 0.5], ['clavicle_r', 0.5]]
+/** Push selected bones away from the clip mean: q = slerp(mean, q, 1 + (g - 1) * weight). */
+function exaggerate(p: Pose, mean: Float32Array, g: number): void {
+  for (const [name, wt] of EXAG) {
+    const b = BONE_NAMES.indexOf(name as never)
+    if (b < 0) continue
+    _qa.fromArray(mean, b * 4)
+    _qb.fromArray(p.q, b * 4)
+    if (_qa.dot(_qb) < 0) _qa.set(-_qa.x, -_qa.y, -_qa.z, -_qa.w)
+    _qa.slerp(_qb, 1 + (g - 1) * wt)
+    _qa.toArray(p.q, b * 4)
+  }
 }
 
 export class Animator {
@@ -101,6 +162,7 @@ export class Animator {
   private started = false
   private started2 = false
   private prevOut = new Pose()
+  private floppy = new Floppy()
   /** the lab can pin a state or the whole pose clock */
   groundAt: AnimOpts['groundAt']
   lastPose = this.fin
@@ -186,10 +248,12 @@ export class Animator {
     }
     const slope = f ? Math.atan2(f.modeY, Math.max(0.01, Math.hypot(f.modeX, f.modeZ))) : 0
     const hit = HIT_U[Math.min(2, Math.max(0, i.combo))]!
-    const u = state === 'light1' || state === 'light2' || state === 'light3' ? sat(i.actT / Math.max(0.05, i.actDur)) : sat(this.machine.t / (def.dur ?? 1))
+    const u = state === 'attack' || state === 'attack_b' || state === 'light1' || state === 'light2' || state === 'light3' ? sat(i.actT / Math.max(0.05, i.actDur)) : sat(this.machine.t / (def.dur ?? 1))
     const p: P = {
       t: this.machine.t, hs, vy: i.vy, turn: this.turn, accel: this.accel, flyLean: this.flyLean, slope, wallSide, charge: i.charge,
       kind: i.castKind, castT: i.castT, wind: i.castWind, u, clock: this.clock, rate: 1,
+      react: { dir: i.reactDir ?? 0, h: i.reactH ?? 1 },
+      atk: i.atkStyle ? { style: i.atkStyle as AtkStyle, side: i.atkSide ?? 1, hu: i.atkHu ?? 0.3, hu2: i.atkHu2 ?? 0.45 } : undefined,
     }
     void hit
     // --- sample the state
@@ -225,9 +289,24 @@ export class Animator {
     if (!looping && !locoClip) t = Math.min(t, clip.frames.length / clip.fps - 0.001)
     sample(clip, looping || locoClip ? t : t, this.a)
     const clipBaked = !!def.clip && !!clips[def.clip]
+    if (locoClip && (state === 'run' || state === 'sprint' || state === 'flowsprint' || state === 'walk')) {
+      // the CMU jog swings the arms and twists the torso far less than a real run: scale the motion about its mean
+      const g = state === 'walk' ? 1.9 : state === 'run' ? 2.4 : 2.0
+      exaggerate(this.a, clipMean(clip), g)
+    }
     if (stride > 1.02) strideLegs(this.a, stride)
     const dl = def.fallbackOnly && clipBaked ? undefined : def.layers?.(p)
     if (dl) applyLayers(this.a, dl)
+    // limp body: loose limbs on hits, launches and falls over (render only)
+    {
+      const want = state === 'stagger' || state === 'knock_fly' ? 1 : state === 'knocked_down' || state === 'ko' || state === 'guard_break' ? 0.7 : 0
+      this.floppy.w += (want - this.floppy.w) * (1 - Math.exp(-dt * (want > this.floppy.w ? 30 : 8)))
+      if (this.floppy.w < 0.01 && want === 0) this.floppy.reset()
+      else {
+        this.floppy.update(dt, i.vx, i.vy, i.vz, i.facing, i.reactT ?? 999, i.reactDir ?? 0)
+        applyLayers(this.a, this.floppy.layers())
+      }
+    }
     if (def.hip && !(def.fallbackOnly && clipBaked)) this.a.hip += def.hip(p)
     // --- cross-fade from the last output
     this.fade = Math.min(1, this.fade + dt / Math.max(0.001, this.blendDur))
@@ -251,7 +330,7 @@ export class Animator {
       let ry = f.aimYaw - f.facing
       while (ry > Math.PI) ry -= Math.PI * 2
       while (ry < -Math.PI) ry += Math.PI * 2
-      const attacking = i.act === ACTN.LIGHT || i.act === ACTN.RELEASE || i.act === ACTN.CAST || state === 'ko' || state === 'knocked_down' || state === 'getup'
+      const attacking = i.act === ACTN.LIGHT || i.act === ACTN.ATTACK || i.act === ACTN.RELEASE || i.act === ACTN.CAST || state === 'ko' || state === 'knocked_down' || state === 'getup'
       const w = attacking ? 0.25 : state.startsWith('fly') || state === 'airball' || state === 'knock_fly' ? 0 : 1
       const ty = Math.max(-1.1, Math.min(1.1, ry)) * w
       const tp = Math.max(-0.7, Math.min(0.7, f.aimPitch)) * w

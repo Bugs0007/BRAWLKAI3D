@@ -2,6 +2,7 @@
 // 2D px to 3D m: px(); 2D damage: dm(). Cooldowns in seconds as in 2D.
 // Look from the 2D palette (SUPAFIGH/src/art/onePieceArt.ts, design 'law').
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const SHAMBLES: Ability = {
   name: 'SHAMBLES',
@@ -61,6 +62,22 @@ const TAKT: Ability = {
   status: 'approximated',
 }
 
+// Kikoku: four quick surgical cuts, then a hard finishing slice.
+const LAW_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'KIKOKU CUT', style: 'slashH', dur: 0.34, lunge: 2.8, cancels: [{ from: 0.16, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.16, from: [0.9, 1.3, 0.6], to: [-0.7, 1.2, 1.8], r: 0.33, damage: 7, kb: 3, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'BACK CUT', style: 'slashH', dur: 0.37, lunge: 2.8, cancels: [{ from: 0.18, to: 0.37, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.11, t1: 0.18, from: [-0.8, 1.2, 0.6], to: [0.9, 1.3, 1.8], r: 0.33, damage: 7, kb: 3.5, up: 1, limb: 'weapon' })] }),
+    mv('light', { name: 'DIAGONAL CUT', style: 'slashV', dur: 0.35, lunge: 2.6, cancels: [{ from: 0.17, to: 0.35, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.17, from: [0.6, 2.0, 0.6], to: [-0.2, 0.7, 1.8], r: 0.33, damage: 7, kb: 4, up: 1.5, limb: 'weapon' })] }),
+    mv('light', { name: 'SHAMBLES SLICE', style: 'slashH', dur: 0.55, lunge: 4.5, hits: [hit({ t0: 0.19, t1: 0.3, from: [1.3, 1.4, 0.4], to: [-1.2, 1.1, 2.1], r: 0.42, damage: 11, kb: 9.5, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'weapon' })] }),
+  ],
+  heavy: mv('heavy', { name: 'GAMMA KNIFE THRUST', style: 'thrust', dur: 0.82, lunge: 6, move: 0.15, hits: [hit({ t0: 0.32, t1: 0.44, from: [0.1, 1.3, 0.7], to: [0, 1.3, 2.8], r: 0.42, damage: 20, kb: 12, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  airLight: mv('airLight', { name: 'AIR SLICE', style: 'slashH', dur: 0.33, grav: 0.35, hits: [hit({ t0: 0.09, t1: 0.17, from: [0.9, 1.4, 0.5], to: [-0.8, 1.2, 1.7], r: 0.36, damage: 7, kb: 4, up: 2, limb: 'weapon' })], cancels: [{ from: 0.16, to: 0.33, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'SHAMBLES STEP', style: 'slashH', dur: 0.52, lunge: 10, lungeT: 0.18, hits: [hit({ t0: 0.08, t1: 0.22, from: [1.0, 1.3, 0.6], to: [-0.9, 1.2, 1.9], r: 0.4, damage: 10, kb: 8, up: 3, stop: 0.07, limb: 'weapon' })] }),
+  launcher: mv('launcher', { name: 'ROOM LIFT', style: 'slashUp', dur: 0.56, lunge: 2, hits: [hit({ t0: 0.15, t1: 0.26, from: [0.2, 0.4, 1.2], to: [0, 2.5, 1.4], r: 0.4, damage: 9, kb: 3, up: 14.5, stop: 0.07, stun: 0.9, limb: 'weapon' })], cancels: [{ from: 0.26, to: 0.46, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'COUNTER SHOCK', style: 'slashV', dur: 0.54, grav: 0.3, hits: [hit({ t0: 0.15, t1: 0.28, from: [0, 2.3, 0.6], to: [0, 0.3, 1.7], r: 0.42, damage: 12, kb: 6, up: 0, down: true, stop: 0.08, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+  counter: mv('counter', { name: 'COUNTER SHOCK GUARD', style: 'slashH', dur: 0.64, armor: 0.28, hits: [hit({ t0: 0.15, t1: 0.28, from: [1.2, 1.3, 0.3], to: [-1.1, 1.2, 2.0], r: 0.5, damage: 14, kb: 10.5, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'weapon' })] }),
+}
+
 export const law: HeroDef = {
   id: 'law',
   name: 'TRAFALGAR LAW',
@@ -68,6 +85,7 @@ export const law: HeroDef = {
   shift: { kind: 'blink', name: 'SHAMBLES STEP', cooldown: 1.8 },
   status: 'approximated',
   stats: { hp: 130, attack_speed: 1.2, damage: 1.3, reach: 1, knockback: 1, poise: 0, speed: 1.0 },
+  moves: LAW_MOVES,
   kit: {
     e: SHAMBLES,
     f: AMPUTATE,

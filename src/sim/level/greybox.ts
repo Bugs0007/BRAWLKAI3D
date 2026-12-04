@@ -6,9 +6,12 @@ import { cos, DEG, sin } from '../dmath'
 import { makeObb, type Geo, type Heightfield, type Obb } from '../physics/geom'
 import type { V3 } from '../vec'
 
+import type { MaterialId } from '../physics/materials'
 import { NO_LIVING, type LevelLiving } from './living'
 
-export type Level = { name: string; geo: Geo; spawns: V3[]; labels: { text: string; at: V3 }[]; living: LevelLiving }
+/** A destructible structure: boxes of one material each, cut into chunks when the world is created. */
+export type StructDef = { name: string; parts: { mat: MaterialId; x: number; y: number; z: number; hx: number; hy: number; hz: number; fixed?: boolean }[] }
+export type Level = { name: string; geo: Geo; spawns: V3[]; labels: { text: string; at: V3 }[]; living: LevelLiving; structures?: StructDef[] }
 
 export const PIT = { x0: -6, x1: 6, z0: -40, z1: -24, depth: -40 }
 

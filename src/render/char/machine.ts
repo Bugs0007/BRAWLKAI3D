@@ -8,7 +8,7 @@ export const ANIM_STATES = [
   'wall_cling', 'wall_run', 'wall_run_up', 'wall_kick', 'ledge',
   'hover', 'fly', 'fly_fast', 'fly_boost', 'fly_stop', 'fly_land',
   'firedash', 'icesurf', 'earthride', 'airball', 'rush', 'blinkstep',
-  'light1', 'light2', 'light3', 'charge', 'release',
+  'light1', 'light2', 'light3', 'attack', 'attack_b', 'charge', 'release',
   'guard_in', 'guard', 'guard_break', 'stagger', 'knock_fly', 'knocked_down', 'getup', 'ko', 'respawn', 'victory',
   'cast_wind', 'cast', 'cast_recover',
 ] as const
@@ -43,9 +43,18 @@ export type AnimIn = {
   castKind: string // pattern kind at castI (or the first, in windup)
   castT: number // seconds since the cast began
   castWind: number // windup seconds
+  /** moves (M4): pose style, side (+1 right, -1 left), hit window as fractions of the move */
+  atkStyle?: string
+  atkSide?: number
+  atkHu?: number
+  atkHu2?: number
+  atkKind?: number
+  reactDir?: number // last hit: 0 front 1 right 2 back 3 left
+  reactH?: number // 0 low 1 mid 2 high
+  reactT?: number // ticks since the last hit
 }
 
-export const ACTN = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7 } as const
+export const ACTN = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7, ATTACK: 8 } as const
 
 export type Tuning = { walk: number; run: number; sprint: number } // natural speeds m/s (from clipMeta)
 export const DEFAULT_SPEEDS: Tuning = { walk: 1.5, run: 4.5, sprint: 7.5 }
@@ -68,6 +77,7 @@ export class Machine {
   private launched = false
   private wasDead = false
   private lastMove = 'ground'
+  private lastActT = 0
   private lastAct = 0
   private lastFly = false
   private lastHs = 0
@@ -85,6 +95,7 @@ export class Machine {
       this.t = 0
     } else this.t += dt
     this.lastMove = i.move
+    this.lastActT = i.actT
     this.lastAct = i.act
     this.lastFly = i.fly
     this.lastHs = Math.hypot(i.vx, i.vz)
@@ -140,6 +151,12 @@ export class Machine {
         return 'charge'
       case ACTN.RELEASE:
         return 'release'
+      case ACTN.ATTACK: {
+        const isA = cur === 'attack' || cur === 'attack_b'
+        if (!isA) return 'attack'
+        // a new move (the timeline went back) flips between two states so the pose restarts
+        return i.actT < this.lastActT - 0.001 ? (cur === 'attack' ? 'attack_b' : 'attack') : cur
+      }
       case ACTN.LIGHT:
         return i.combo === 0 ? 'light1' : i.combo === 1 ? 'light2' : 'light3'
       case ACTN.CAST:

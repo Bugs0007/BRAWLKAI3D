@@ -1,5 +1,22 @@
 // TIDE: water, control (references/heroes/tide).
 import type { HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
+
+// Water style: long flowing whip-like arm sweeps with extra reach. Four wide, slow-flowing steps.
+const TIDE_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'WATER WHIP', style: 'hook', dur: 0.5, lunge: 2.2, chain: 0.5, cancels: [{ from: 0.28, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.14, t1: 0.27, from: [1.6, 1.3, 1.2], to: [-1.2, 1.3, 2.6], r: 0.42, damage: 8.8, kb: 3.5, up: 1, limb: 'rh' })] }),
+    mv('light', { name: 'TIDAL LASH', style: 'hook', dur: 0.5, lunge: 2.2, chain: 0.5, cancels: [{ from: 0.28, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.14, t1: 0.27, from: [-1.6, 1.2, 1.2], to: [1.3, 1.35, 2.7], r: 0.42, damage: 8.8, kb: 4, up: 1, limb: 'lh' })] }),
+    mv('light', { name: 'FLOW SWEEP', style: 'kickSweep', dur: 0.52, lunge: 2.6, chain: 0.5, cancels: [{ from: 0.3, to: 0.52, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.15, t1: 0.3, from: [1.5, 0.3, 0.8], to: [-1.5, 0.35, 1.9], base: [0.1, 0.8, 0], r: 0.45, damage: 9.9, kb: 4.5, up: 1.5, limb: 'rf' })] }),
+    mv('light', { name: 'CRASHING WAVE', style: 'overhead', dur: 0.66, lunge: 3.8, hits: [hit({ t0: 0.24, t1: 0.38, from: [0, 2.5, 1.0], to: [0, 0.6, 3.2], r: 0.55, damage: 15.4, kb: 9.5, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'rh' })] }),
+  ],
+  heavy: mv('heavy', { name: 'TSUNAMI ARM', style: 'overhead', dur: 0.9, lunge: 4, move: 0.12, hits: [hit({ t0: 0.4, t1: 0.56, from: [0.2, 2.4, 1.0], to: [0, 0.8, 3.5], r: 0.6, damage: 19.8, kb: 11, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'DRIFT WHIP', style: 'hook', dur: 0.44, grav: 0.35, hits: [hit({ t0: 0.12, t1: 0.24, from: [1.4, 1.3, 1.0], to: [-1.1, 1.2, 2.4], r: 0.42, damage: 7.2, kb: 3.5, up: 2, limb: 'rh' })], cancels: [{ from: 0.22, to: 0.44, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'RIPTIDE LASH', style: 'hook', dur: 0.62, lunge: 8.5, lungeT: 0.22, hits: [hit({ t0: 0.1, t1: 0.3, from: [1.5, 1.3, 1.2], to: [-1.3, 1.25, 2.8], r: 0.5, damage: 11, kb: 8, up: 3, stop: 0.08, limb: 'rh' })] }),
+  launcher: mv('launcher', { name: 'GEYSER RISE', style: 'uppercut', dur: 0.62, lunge: 1.8, hits: [hit({ t0: 0.2, t1: 0.34, from: [0.2, 0.2, 1.4], to: [0, 3.0, 1.8], r: 0.5, damage: 9.4, kb: 3, up: 15, stop: 0.08, stun: 0.9, limb: 'lh' })], cancels: [{ from: 0.34, to: 0.55, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'WATERFALL DROP', style: 'overhead', dur: 0.6, grav: 0.3, hits: [hit({ t0: 0.18, t1: 0.34, from: [0, 2.6, 0.8], to: [0, 0.3, 2.2], r: 0.55, damage: 12.1, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  counter: mv('counter', { name: 'RETURNING TIDE', style: 'spin', dur: 0.76, armor: 0.3, hits: [hit({ t0: 0.2, t1: 0.38, from: [2.2, 1.3, 0.8], to: [-2.2, 1.3, 1.0], base: [0, 1.2, 0], r: 0.55, damage: 14.3, kb: 10, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+}
 
 export const tide: HeroDef = {
   id: 'tide',
@@ -8,6 +25,7 @@ export const tide: HeroDef = {
   shift: { kind: 'element', element: 'water' },
   status: 'ported',
   stats: { hp: 130, attack_speed: 1.15, damage: 1.35, reach: 1.3, knockback: 1.1, poise: 0 },
+  moves: TIDE_MOVES,
   movement: { base: { ground_accel: 80, air_control: 0.85 } },
   kit: {
     e: { name: 'ICE WALL', cd: 6, windup: 0.2, recover: 0.25, anim: 'kick', tint: { main: 0xbfe9ff, accent: 0x6ac4ff }, do: [{ kind: 'object', what: 'ice-wall', at: 'aim', range: 4, hp: 30, life: 8 }], note: 'Raises an ice wall. Fire melts it, heavy earth shatters it.', status: 'approximated' },

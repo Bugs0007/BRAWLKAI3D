@@ -3,13 +3,20 @@
 // It drives all four heroes through runs, turns, jumps, double jumps, wall
 // contact, slides, air dashes, pounds and Shift moves.
 import { BTN, type Intent } from './input'
-import type { WorldSetup } from './world'
+import { launchFighter } from './physics/launch'
+import type { World, WorldSetup } from './world'
 
 export const GOLDEN_SETUP: WorldSetup = {
   seed: 20261203,
   fighters: [{ hero: 'ember' }, { hero: 'tide' }, { hero: 'boulder' }, { hero: 'gale' }, { hero: 'ember', bot: 70 }],
 }
 export const GOLDEN_TICKS = 600
+
+/** Scripted launches (call before step): the golden run includes flung bodies. */
+export function goldenPre(w: World): void {
+  if (w.tick === 150) launchFighter(w.fighters[2]!, 1, 0, 16, 2)
+  if (w.tick === 300) launchFighter(w.fighters[3]!, 0, -1, 20, 0)
+}
 
 export function goldenIntent(tick: number, id: number): Intent {
   const t = tick + id * 37

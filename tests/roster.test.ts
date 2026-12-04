@@ -90,7 +90,7 @@ describe('test arena', () => {
   })
   it('has water, a building and hazards', () => {
     const w = createWorld({ seed: 1, map: 'test-arena', fighters: [{ hero: 'ember', team: 0 }] })
-    expect(w.living.walls.length).toBeGreaterThan(0)
+    expect(w.phys.structs.length).toBeGreaterThan(0)
     expect(w.level.living.hazards.length).toBeGreaterThanOrEqual(8)
     expect(w.level.living.props.length).toBeGreaterThan(0)
   })

@@ -25,6 +25,8 @@ export type Obb = {
   max: V3
   /** 'ground' boxes can be walked on; 'ice' surfaces are slippery (Phase 5) */
   surface: 'stone' | 'ice' | 'wood'
+  /** set for chunk boxes: the render draws them as instances */
+  chunk?: boolean
 }
 
 export type Geo = { hf: Heightfield; obbs: Obb[] }

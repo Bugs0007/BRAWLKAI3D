@@ -2,6 +2,7 @@
 // 2D px to 3D m: px(); 2D damage: dm(). Knockback: 2D knock / 40.
 // stats.damage 2.2: 2D combo is 22/25/32/48. The higher choice is used (hit 1 / 10). Needs Bhagath's approval (D112 buff).
 import { dm, px, type Ability, type HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
 
 const E: Ability = {
   name: "JIREN'S EYE FORCE",
@@ -50,6 +51,20 @@ const Q: Ability = {
   status: 'ported',
 }
 
+// Pride Trooper: few slow, crushing strikes. Small motion, very heavy.
+const JIREN_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'CRUSHING PUNCH', style: 'jab', dur: 0.6, lunge: 2, cancels: [{ from: 0.33, to: 0.6, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.24, t1: 0.33, from: [0.1, 1.3, 0.8], to: [0.05, 1.3, 1.7], r: 0.46, damage: 12, kb: 5, up: 1.5, stop: 0.08, stun: 0.4, limb: 'rh' })] }),
+    mv('light', { name: 'POWER IMPACT', style: 'palm', dur: 0.65, lunge: 2.4, hits: [hit({ t0: 0.28, t1: 0.38, from: [0, 1.3, 0.8], to: [0, 1.3, 1.9], r: 0.55, damage: 16, kb: 10, up: 4, stop: 0.09, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  ],
+  heavy: mv('heavy', { name: 'MEDITATION SMASH', style: 'overhead', dur: 0.98, move: 0.1, lunge: 3, hits: [hit({ t0: 0.46, t1: 0.6, from: [0, 2.3, 0.6], to: [0, 0.6, 1.7], r: 0.6, damage: 25, kb: 13.5, up: 3, stop: 0.12, stun: 0.6, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'AIR STRIKE', style: 'hook', dur: 0.46, grav: 0.5, hits: [hit({ t0: 0.16, t1: 0.26, from: [-0.6, 1.3, 0.7], to: [0.4, 1.3, 1.6], r: 0.46, damage: 8.5, kb: 4, up: 2, limb: 'lh' })], cancels: [{ from: 0.24, to: 0.46, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'CHARGING PUNCH', style: 'jab', dur: 0.62, lunge: 8.5, lungeT: 0.24, hits: [hit({ t0: 0.14, t1: 0.3, from: [0.1, 1.3, 0.9], to: [0, 1.3, 1.9], r: 0.5, damage: 13, kb: 10, up: 3, stop: 0.1, limb: 'rh' })] }),
+  launcher: mv('launcher', { name: 'RISING FIST', style: 'uppercut', dur: 0.7, lunge: 1.5, hits: [hit({ t0: 0.22, t1: 0.34, from: [0.1, 0.5, 1.0], to: [0, 2.4, 1.0], r: 0.48, damage: 11, kb: 3, up: 16, stop: 0.09, stun: 1.0, limb: 'rh' })], cancels: [{ from: 0.34, to: 0.58, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'METEOR DROP', style: 'stomp', dur: 0.66, grav: 0.3, hits: [hit({ t0: 0.2, t1: 0.36, from: [0, 1.6, 0.6], to: [0, 0.2, 1.4], base: [0.2, 0.9, 0], r: 0.55, damage: 15, kb: 7, up: 0, down: true, stop: 0.1, stun: 0.55, heavy: true, limb: 'rf' })] }),
+  counter: mv('counter', { name: 'IRON GUARD BREAK', style: 'palm', dur: 0.8, armor: 0.4, hits: [hit({ t0: 0.22, t1: 0.36, from: [0, 1.3, 0.8], to: [0, 1.3, 1.9], r: 0.6, damage: 16, kb: 12, up: 3, stop: 0.12, stun: 0.55, heavy: true, limb: 'rh' })] }),
+}
+
 export const jiren: HeroDef = {
   id: 'jiren',
   name: 'JIREN',
@@ -57,6 +72,7 @@ export const jiren: HeroDef = {
   shift: { kind: 'flight', name: 'PRIDE FLIGHT', cooldown: 2 },
   status: 'approximated',
   stats: { hp: 110, attack_speed: 1.2, damage: 2.2, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
+  moves: JIREN_MOVES,
   kit: {
     e: E,
     f: F,

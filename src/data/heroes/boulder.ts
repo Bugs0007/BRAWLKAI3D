@@ -1,5 +1,20 @@
 // BOULDER: earth, weight (references/heroes/boulder). Heavy build, rock plates, headband.
 import type { HeroDef } from './types'
+import { hit, mv, type MoveSet } from './moves'
+
+// Earth style: slow, heavy stone fists. Two step string, very heavy hits, hard crater finishers.
+const BOULDER_MOVES: MoveSet = {
+  light: [
+    mv('light', { name: 'STONE FIST', style: 'hook', dur: 0.62, lunge: 1.8, chain: 0.55, cancels: [{ from: 0.36, to: 0.62, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.22, t1: 0.34, from: [0.9, 1.3, 0.5], to: [-0.2, 1.25, 1.8], r: 0.52, damage: 21.1, kb: 5, up: 1.5, stop: 0.08, limb: 'rh' })] }),
+    mv('light', { name: 'QUAKE SMASH', style: 'overhead', dur: 0.8, lunge: 2.6, hits: [hit({ t0: 0.32, t1: 0.46, from: [0, 2.3, 0.4], to: [0, 0.4, 1.7], r: 0.6, damage: 35.1, kb: 11, up: 4.5, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
+  ],
+  heavy: mv('heavy', { name: 'MOUNTAIN CRUSH', style: 'overhead', dur: 1.0, lunge: 2.5, move: 0.1, hits: [hit({ t0: 0.5, t1: 0.66, from: [0, 2.4, 0.5], to: [0, 0.3, 1.9], r: 0.65, damage: 45.6, kb: 13, up: 3, stop: 0.12, stun: 0.6, heavy: true, limb: 'rh' })] }),
+  airLight: mv('airLight', { name: 'BOULDER DROP', style: 'hook', dur: 0.5, grav: 0.55, hits: [hit({ t0: 0.16, t1: 0.28, from: [0.8, 1.3, 0.6], to: [-0.2, 1.2, 1.8], r: 0.5, damage: 15.9, kb: 4, up: 1.5, limb: 'rh' })], cancels: [{ from: 0.26, to: 0.5, into: ['airLight', 'slam'] }] }),
+  dashAtk: mv('dashAtk', { name: 'AVALANCHE SHOULDER', style: 'dive', dur: 0.7, lunge: 8, lungeT: 0.25, hits: [hit({ t0: 0.12, t1: 0.32, from: [0.3, 1.2, 0.8], to: [0, 1.2, 1.7], r: 0.6, damage: 22.9, kb: 10, up: 2.5, stop: 0.1, limb: 'body' })] }),
+  launcher: mv('launcher', { name: 'ROCK UPPERCUT', style: 'uppercut', dur: 0.72, lunge: 1.5, hits: [hit({ t0: 0.22, t1: 0.36, from: [0.2, 0.4, 1.1], to: [0, 2.5, 1.3], r: 0.55, damage: 19.4, kb: 4, up: 17, stop: 0.1, stun: 1.0, limb: 'rh' })], cancels: [{ from: 0.36, to: 0.62, into: ['airLight'] }] }),
+  slam: mv('slam', { name: 'METEOR FIST', style: 'overhead', dur: 0.7, grav: 0.3, hits: [hit({ t0: 0.2, t1: 0.36, from: [0, 2.4, 0.5], to: [0, 0.3, 1.6], r: 0.65, damage: 26.3, kb: 7, up: 0, down: true, stop: 0.11, stun: 0.6, heavy: true, limb: 'rh' })] }),
+  counter: mv('counter', { name: 'STONE SKIN SMASH', style: 'hook', dur: 0.8, armor: 0.4, hits: [hit({ t0: 0.22, t1: 0.36, from: [1.0, 1.3, 0.4], to: [-0.3, 1.25, 1.85], r: 0.6, damage: 28.1, kb: 12, up: 3, stop: 0.11, stun: 0.55, heavy: true, limb: 'lh' })] }),
+}
 
 export const boulder: HeroDef = {
   id: 'boulder',
@@ -8,6 +23,7 @@ export const boulder: HeroDef = {
   shift: { kind: 'element', element: 'earth' },
   status: 'ported',
   stats: { hp: 150, attack_speed: 0.9, damage: 1.4, reach: 1, knockback: 1.1, poise: 20 },
+  moves: BOULDER_MOVES,
   movement: { base: { run_speed: 8.0, sprint_speed: 10.8, jump_vel: 10.0, double_jump_vel: 9.0, air_control: 0.65 }, flow: { ground_pound_shock_radius: 4, wall_kick_up: 13 } },
   kit: {
     e: { name: 'STONE PILLAR', cd: 5, windup: 0.25, recover: 0.3, anim: 'kick', tint: { main: 0xa07a4a, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'pillar', at: 'foe', range: 12, hp: 40, life: 6 }], note: 'A pillar rises under the target and lifts it.', status: 'ported' },
