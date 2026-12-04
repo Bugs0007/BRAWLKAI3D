@@ -1,0 +1,973 @@
+// Flow movement: one fighter, one tick. Clean-room rebuild of the feel of an
+// elemental arena fighter: momentum, double jump, coyote time, jump buffer,
+// variable jump, wall kick, wall run, ledge grab and vault, slide and slide
+// jump, air dash, ground pound, landing roll, and the four element Shift moves
+// (fire dash, earth ride, ice surf, air ball). Numbers: docs/specs/movement-tuning.json.
+import { approach, atan2, clamp, cos, DEG, lerp, sin, turnToward } from '../dmath'
+import { heroDef } from '../../data/heroes'
+import type { Fighter } from '../fighter'
+import { canFly, speedMul } from '../abilities/forms'
+import { aimPitchRad, aimYawRad, BTN, type Intent } from '../input'
+import { groundProbe, ledgeProbe, moveCapsule, overlaps, wallProbe, type CtrlParams } from '../physics/controller'
+import type { World } from '../world'
+import type { Tuning } from './tuning'
+import type { EventKind } from '../events'
+
+export const DT = 1 / 60
+export const tk = (s: number): number => Math.round(s * 60)
+
+type Ctx = {
+  w: World
+  f: Fighter
+  t: Tuning
+  p: CtrlParams
+  pressed: number
+  held: number
+  mag: number
+  wx: number // wish direction (unit, horizontal)
+  wz: number
+  fwdX: number // aim forward (horizontal)
+  fwdZ: number
+  hs: number // horizontal speed at the start of the tick
+  noGrav: boolean // set by a state handler: skip gravity this tick
+}
+
+export function ctrlParams(t: Tuning, stepUp?: number): CtrlParams {
+  const c = t.controller
+  return { radius: c.radius, height: c.height, stepUp: stepUp ?? c.step_up, slopeCos: cos(c.slope_limit_deg * DEG), snap: c.ground_snap }
+}
+
+function emit(c: Ctx, kind: EventKind, a = 0): void {
+  const f = c.f
+  c.w.events.push({ kind, f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a })
+}
+
+function setState(f: Fighter, s: Fighter['state']): void {
+  f.state = s
+  f.st = 0
+}
+
+const hspeed = (f: Fighter) => Math.sqrt(f.vel.x * f.vel.x + f.vel.z * f.vel.z)
+
+function faceToward(f: Fighter, dx: number, dz: number, rate: number): void {
+  if (dx * dx + dz * dz < 1e-6) return
+  f.facing = turnToward(f.facing, atan2(-dx, -dz), rate * DT)
+}
+
+function capSpeed(c: Ctx): void {
+  const f = c.f
+  const hs = hspeed(f)
+  const max = c.t.base.max_momentum_speed
+  if (hs > max) {
+    f.vel.x *= max / hs
+    f.vel.z *= max / hs
+  }
+}
+
+// ---------- jumps ----------
+function jump(c: Ctx, fromSlide: boolean): void {
+  const f = c.f
+  f.vel.y = c.t.base.jump_vel
+  if (fromSlide) {
+    f.vel.x += f.modeX * c.t.flow.slide_jump_bonus
+    f.vel.z += f.modeZ * c.t.flow.slide_jump_bonus
+  }
+  let kind: EventKind = fromSlide ? 'slidejump' : 'jump'
+  if (!fromSlide && c.mag > 0.5) {
+    const ej = c.t.element_jump
+    const along = c.wx * c.fwdX + c.wz * c.fwdZ
+    if (f.element === 'earth' && along > 0.8 && f.sprintT >= tk(c.t.base.sprint_after)) {
+      // earth leap: a long, flat forward bound
+      f.vel.x = c.wx * ej.earth_leap_speed
+      f.vel.z = c.wz * ej.earth_leap_speed
+      f.vel.y = ej.earth_leap_up
+      kind = 'leap'
+    } else if (f.element === 'air' && along > -0.4 && along < 0.4) {
+      // air side flip: a quick sideways hop
+      const target = Math.max(ej.air_sideflip_speed, c.hs)
+      f.vel.x = c.wx * target
+      f.vel.z = c.wz * target
+      f.vel.y = ej.air_sideflip_up
+      kind = 'sideflip'
+    }
+  }
+  setState(f, 'air')
+  f.jumpBuf = 0
+  f.coyote = 0
+  f.jumpCut = kind === 'jump' || kind === 'slidejump'
+  f.jumpY = f.pos.y
+  f.airTopY = f.pos.y
+  emit(c, kind, kind === 'sideflip' ? (c.wx * c.fwdZ - c.wz * c.fwdX > 0 ? 1 : -1) : 0)
+  capSpeed(c)
+}
+
+function airJump(c: Ctx): void {
+  const f = c.f
+  f.vel.y = c.t.base.double_jump_vel
+  if (c.mag > 0.1) {
+    const target = Math.max(c.hs, c.t.base.run_speed * c.mag)
+    f.vel.x = lerp(f.vel.x, c.wx * target, 0.7)
+    f.vel.z = lerp(f.vel.z, c.wz * target, 0.7)
+  }
+  f.airJumps -= 1
+  f.jumpBuf = 0
+  f.jumpCut = true
+  f.jumpY = f.pos.y
+  f.airTopY = f.pos.y
+  setState(f, 'air')
+  emit(c, 'jump2')
+}
+
+function canKick(f: Fighter, wx: number, wz: number): boolean {
+  return f.wallLock === 0 || wx * f.lastWallX + wz * f.lastWallZ < 0.7
+}
+
+function wallKick(c: Ctx, nx: number, nz: number): void {
+  const f = c.f
+  const fl = c.t.flow
+  const vn = f.vel.x * nx + f.vel.z * nz
+  const tx = f.vel.x - nx * vn
+  const tz = f.vel.z - nz * vn
+  f.vel.x = nx * fl.wall_kick_out + tx * 0.5
+  f.vel.z = nz * fl.wall_kick_out + tz * 0.5
+  f.vel.y = fl.wall_kick_up
+  if (fl.wall_kick_refresh_air_jump) f.airJumps = Math.max(f.airJumps, c.t.base.air_jumps)
+  f.wallRuns = 1
+  f.wallLock = 18
+  f.lastWallX = nx
+  f.lastWallZ = nz
+  f.facing = atan2(-nx, -nz)
+  f.jumpBuf = 0
+  f.jumpCut = false // a wall kick is a fixed push: releasing Space does not cut it
+  f.jumpY = f.pos.y
+  f.airTopY = f.pos.y
+  setState(f, 'air')
+  emit(c, 'wallkick')
+  capSpeed(c)
+}
+
+// ---------- ground ----------
+function groundMove(c: Ctx, accelScale = 1): void {
+  const f = c.f
+  const b = c.t.base
+  const sprinting = c.mag > 0.7 && c.wx * c.fwdX + c.wz * c.fwdZ > 0.8
+  f.sprintT = sprinting ? f.sprintT + 1 : 0
+  const top = f.sprintT >= tk(b.sprint_after) ? b.sprint_speed : b.run_speed
+  const target = top * c.mag
+  let vx = f.vel.x
+  let vz = f.vel.z
+  const hs = Math.sqrt(vx * vx + vz * vz)
+  if (c.mag === 0) {
+    const ns = Math.max(0, hs - b.ground_decel * DT * accelScale)
+    if (hs > 1e-9) {
+      vx *= ns / hs
+      vz *= ns / hs
+    }
+  } else if (hs > target + 0.01 && hs > b.run_speed * 0.9) {
+    // momentum above the target speed: keep it, decay slowly, steer
+    const ns = Math.max(target, hs - b.momentum_decay * DT)
+    let ang = atan2(-vx, -vz)
+    ang = turnToward(ang, atan2(-c.wx, -c.wz), b.turn_rate_deg_s * DEG * DT * 0.5)
+    vx = -sin(ang) * ns
+    vz = -cos(ang) * ns
+  } else {
+    const dx = c.wx * target - vx
+    const dz = c.wz * target - vz
+    const dl = Math.sqrt(dx * dx + dz * dz)
+    const along = vx * c.wx + vz * c.wz
+    const step = (along >= 0 ? b.ground_accel : b.ground_decel + b.ground_accel) * DT * accelScale
+    if (dl <= step) {
+      vx += dx
+      vz += dz
+    } else {
+      vx += (dx / dl) * step
+      vz += (dz / dl) * step
+    }
+  }
+  f.vel.x = vx
+  f.vel.z = vz
+  faceToward(f, vx, vz, b.turn_rate_deg_s * DEG)
+  capSpeed(c)
+}
+
+function tryAutoVault(c: Ctx): boolean {
+  const f = c.f
+  if (c.mag < 0.5 || c.hs < 2) return false
+  const fl = c.t.flow
+  const ledge = ledgeProbe(c.w.geo, f.pos, c.p, c.wx, c.wz, fl.vault_max_height + 0.05)
+  if (!ledge) return false
+  const rise = ledge.top - f.pos.y
+  if (rise <= c.p.stepUp + 0.02) return false
+  f.vel.y = Math.sqrt(2 * c.t.gravity * (rise + 0.3))
+  f.jumpCut = false
+  f.airTopY = f.pos.y
+  setState(f, 'air')
+  emit(c, 'vault', rise)
+  return true
+}
+
+function onGround(c: Ctx): void {
+  const f = c.f
+  if (f.landLag > 0) {
+    groundMove(c, 0.35)
+    return
+  }
+  if (wantShift(c)) return startShift(c)
+  if (f.jumpBuf > 0) return jump(c, false)
+  if (c.pressed & BTN.CROUCH && c.hs >= c.t.flow.slide_min_speed) {
+    f.modeX = f.vel.x / c.hs
+    f.modeZ = f.vel.z / c.hs
+    f.modeSpeed = c.hs
+    setState(f, 'slide')
+    emit(c, 'slide')
+    return
+  }
+  groundMove(c)
+  tryAutoVault(c)
+}
+
+function onSlide(c: Ctx): void {
+  const f = c.f
+  if (f.jumpBuf > 0) return jump(c, true)
+  if (wantShift(c)) return startShift(c)
+  f.modeSpeed = Math.max(0, f.modeSpeed - c.t.base.slide_friction * DT)
+  if (c.mag > 0.2) {
+    const ang = turnToward(atan2(-f.modeX, -f.modeZ), atan2(-c.wx, -c.wz), 90 * DEG * DT)
+    f.modeX = -sin(ang)
+    f.modeZ = -cos(ang)
+  }
+  f.vel.x = f.modeX * f.modeSpeed
+  f.vel.z = f.modeZ * f.modeSpeed
+  faceToward(f, f.modeX, f.modeZ, c.t.base.turn_rate_deg_s * DEG)
+  if (f.st >= tk(c.t.flow.slide_time) || f.modeSpeed < c.t.base.run_speed * 0.5) setState(f, 'ground')
+}
+
+function onRoll(c: Ctx): void {
+  const f = c.f
+  if (f.jumpBuf > 0) return jump(c, false)
+  faceToward(f, f.vel.x, f.vel.z, c.t.base.turn_rate_deg_s * DEG)
+  if (f.st >= tk(0.35)) setState(f, 'ground')
+}
+
+// ---------- air ----------
+function airMove(c: Ctx, control: number, target: number): void {
+  const f = c.f
+  if (c.mag === 0) return
+  const along = f.vel.x * c.wx + f.vel.z * c.wz
+  const want = target * c.mag
+  if (along < want) {
+    const add = Math.min(c.t.base.air_accel * control * DT, want - along)
+    f.vel.x += c.wx * add
+    f.vel.z += c.wz * add
+  }
+  faceToward(f, c.wx, c.wz, c.t.base.turn_rate_deg_s * DEG * 0.5)
+  capSpeed(c)
+}
+
+function onAir(c: Ctx): void {
+  const f = c.f
+  const geo = c.w.geo
+  if (wantShift(c)) return startShift(c)
+  if (f.jumpBuf > 0) {
+    const wall = f.coyote > 0 ? null : wallProbe(geo, f.pos, c.p, 0.3)
+    if (wall && canKick(f, wall.x, wall.z)) return wallKick(c, wall.x, wall.z)
+    if (f.coyote > 0) return jump(c, false)
+    if (f.airJumps > 0) return airJump(c)
+  }
+  if (c.pressed & BTN.DASH && f.airDashes > 0) {
+    const dx = c.mag > 0.2 ? c.wx : c.fwdX
+    const dz = c.mag > 0.2 ? c.wz : c.fwdZ
+    f.modeX = dx
+    f.modeY = 0
+    f.modeZ = dz
+    f.airDashes -= 1
+    setState(f, 'airdash')
+    f.facing = atan2(-dx, -dz)
+    emit(c, 'airdash')
+    return onAirDash(c)
+  }
+  if (c.pressed & BTN.CROUCH && !groundProbe(geo, f.pos, c.p, 1.2)) {
+    setState(f, 'pound')
+    f.vel.x = 0
+    f.vel.z = 0
+    f.vel.y = -c.t.flow.ground_pound_speed
+    return
+  }
+  // jump cut on release, but never below the minimum jump height
+  if (f.jumpCut && !(c.held & BTN.JUMP) && f.vel.y > 0 && f.pos.y - f.jumpY >= c.t.base.min_jump_height) {
+    f.vel.y *= c.t.base.jump_cut
+    f.jumpCut = false
+  }
+  if (f.vel.y <= 0) f.jumpCut = false
+
+  // ledge grab: falling or near the top of a jump, pushing toward a wall
+  if (f.vel.y < 1.5 && c.mag > 0.3 && f.st > 4) {
+    const reach = c.p.height + c.t.flow.ledge_grab_reach
+    const ledge = ledgeProbe(geo, f.pos, c.p, c.wx, c.wz, reach)
+    if (ledge && ledge.top - f.pos.y >= 0.9) {
+      f.ledgeX = ledge.x
+      f.ledgeZ = ledge.z
+      f.ledgeTop = ledge.top
+      f.vel.x = 0
+      f.vel.y = 0
+      f.vel.z = 0
+      f.facing = atan2(-c.wx, -c.wz)
+      setState(f, 'ledge')
+      emit(c, 'ledge')
+      return
+    }
+  }
+
+  // wall run: pushing on, fast enough, near a wall
+  if (f.wallRuns > 0 && c.mag > 0.5 && f.vel.y > -4 && c.hs > 4.5 && f.st > 3) {
+    const wall = wallProbe(geo, f.pos, c.p, 0.25)
+    if (wall && canKick(f, wall.x, wall.z)) {
+      const hx = f.vel.x / c.hs
+      const hz = f.vel.z / c.hs
+      const into = -(c.wx * wall.x + c.wz * wall.z)
+      if (into > 0.85) {
+        f.wallMode = 2
+      } else if (Math.abs(hx * wall.x + hz * wall.z) < 0.6) {
+        f.wallMode = 1
+        const d = hx * wall.x + hz * wall.z
+        const tx = hx - wall.x * d
+        const tz = hz - wall.z * d
+        const tl = Math.sqrt(tx * tx + tz * tz)
+        f.modeX = tx / tl
+        f.modeZ = tz / tl
+      }
+      if (f.wallMode) {
+        f.wallRuns -= 1
+        f.lastWallX = wall.x
+        f.lastWallZ = wall.z
+        setState(f, 'wallrun')
+        emit(c, 'wallrun', f.wallMode)
+        return
+      }
+    }
+  }
+  airMove(c, c.t.base.air_control, c.t.base.run_speed)
+}
+
+function onAirDash(c: Ctx): void {
+  const f = c.f
+  const fl = c.t.flow
+  if (f.st >= tk(fl.air_dash_time)) {
+    const keep = Math.max(c.t.base.run_speed, fl.air_dash_speed * 0.6)
+    f.vel.x = f.modeX * keep
+    f.vel.z = f.modeZ * keep
+    f.vel.y = 0
+    setState(f, 'air')
+    return
+  }
+  f.vel.x = f.modeX * fl.air_dash_speed
+  f.vel.z = f.modeZ * fl.air_dash_speed
+  f.vel.y = 0
+}
+
+function onWallRun(c: Ctx): void {
+  const f = c.f
+  const fl = c.t.flow
+  const dur = tk(fl.wall_run_time)
+  const wall = wallProbe(c.w.geo, f.pos, c.p, 0.35)
+  if (!wall || f.st >= dur || (c.pressed & BTN.CROUCH) !== 0) {
+    f.wallMode = 0
+    f.wallLock = 12
+    setState(f, 'air')
+    return
+  }
+  if (f.jumpBuf > 0) {
+    f.wallMode = 0
+    return wallKick(c, wall.x, wall.z)
+  }
+  const k = f.st / dur
+  if (f.wallMode === 1) {
+    f.vel.x = f.modeX * fl.wall_run_speed - wall.x * 1.5
+    f.vel.z = f.modeZ * fl.wall_run_speed - wall.z * 1.5
+    f.vel.y = lerp(2.5, -2, k)
+    faceToward(f, f.modeX, f.modeZ, c.t.base.turn_rate_deg_s * DEG)
+  } else {
+    f.vel.x = -wall.x * 1.5
+    f.vel.z = -wall.z * 1.5
+    f.vel.y = fl.wall_run_up_speed * (1 - k)
+    f.facing = atan2(wall.x, wall.z)
+  }
+}
+
+function onLedge(c: Ctx): void {
+  const f = c.f
+  f.vel.x = 0
+  f.vel.y = 0
+  f.vel.z = 0
+  if (c.pressed & BTN.CROUCH) {
+    f.wallLock = 12
+    setState(f, 'air')
+    return
+  }
+  if (f.jumpBuf > 0 || (f.st > 8 && c.mag > 0.5)) {
+    const target = { x: f.ledgeX, y: f.ledgeTop + 0.02, z: f.ledgeZ }
+    if (!overlaps(c.w.geo, target, c.p)) {
+      f.pos.x = target.x
+      f.pos.y = target.y
+      f.pos.z = target.z
+      f.jumpBuf = 0
+      setState(f, 'ground')
+      f.grounded = true
+      emit(c, 'vault', 1)
+    }
+  }
+}
+
+// ---------- element Shift moves ----------
+// All four follow the camera aim (Flowbound style). Pitch inside +-LEVEL
+// counts as level, so the normal camera tilt does not build ramps.
+const LEVEL = 0.15
+export const SHIFT_STATES: Record<string, boolean> = { firedash: true, earthride: true, icesurf: true, airball: true, rush: true, blinkstep: true, skyflight: true }
+
+// Hero Shift moves of the anime heroes (docs/DECISIONS.md 2026-12-04). Each is at least as good as the old element
+// move it replaces: blink 12 m (fire dash 11.5 m), rush 18 m/s for 1 s (earth ride 16 m/s), flight 15 m/s for 2.5 s (air ball 12 m/s, 1.4 s).
+const HERO_SHIFT = {
+  blink: { range: 12, time: 0.12 },
+  rush: { speed: 18, time: 1, steer: 120 },
+  flight: { speed: 15, time: 2.5, gain: 0.18, brake: 0.4 },
+}
+
+function wantShift(c: Ctx): boolean {
+  return ((c.pressed & BTN.SHIFT) !== 0 || c.f.shiftBuf > 0) && c.f.shiftCd === 0
+}
+
+/** Unit aim direction from yaw and a clamped pitch; on the ground never downward. */
+function aimDir(c: Ctx, minPitch: number, maxPitch: number): { x: number; y: number; z: number } {
+  let pitch = clamp(c.f.aimPitch, minPitch, maxPitch)
+  if (c.f.grounded && pitch < 0) pitch = 0
+  const cp = cos(pitch)
+  return { x: c.fwdX * cp, y: sin(pitch), z: c.fwdZ * cp }
+}
+
+/** Ride heading: camera forward, WASD steers relative to the camera. */
+function rideTarget(c: Ctx): { x: number; z: number } {
+  return c.mag > 0.2 ? { x: c.wx, z: c.wz } : { x: c.fwdX, z: c.fwdZ }
+}
+
+function steerMode(c: Ctx, degPerSec: number): void {
+  const f = c.f
+  const t = rideTarget(c)
+  const ang = turnToward(atan2(-f.modeX, -f.modeZ), atan2(-t.x, -t.z), degPerSec * DEG * DT)
+  f.modeX = -sin(ang)
+  f.modeZ = -cos(ang)
+}
+
+/** Climb angle from the aim pitch, with a level dead zone. */
+function rampAngle(pitch: number, down: number, up: number): number {
+  if (pitch > LEVEL) return Math.min(pitch, up)
+  if (pitch < -LEVEL) return Math.max(pitch, -down)
+  return 0
+}
+
+function pushRoad(c: Ctx, kind: number, pitch: number): void {
+  const f = c.f
+  const w = c.w
+  w.roads.push({ x: f.pos.x, y: f.rideY, z: f.pos.z, yaw: f.facing, pitch, kind, born: w.tick, owner: f.id })
+  if (w.roads.length > 150) w.roads.shift()
+}
+
+function startShift(c: Ctx): void {
+  const f = c.f
+  const s = c.t.shift
+  f.shiftBuf = 0
+  const cd = heroDef(f.hero).shift
+  if (cd.kind === 'blink') {
+    const hb = HERO_SHIFT.blink
+    const d = aimDir(c, -0.6, 1.2)
+    const ticks = Math.max(1, tk(hb.time))
+    f.modeX = d.x
+    f.modeY = d.y
+    f.modeZ = d.z
+    f.modeSpeed = hb.range / (ticks * DT)
+    f.shiftCd = tk(cd.cooldown)
+    if (d.x * d.x + d.z * d.z > 1e-6) f.facing = atan2(-d.x, -d.z)
+    setState(f, 'blinkstep')
+    emit(c, 'blinkstep')
+    return onBlinkStep(c)
+  }
+  if (cd.kind === 'dash') {
+    const d = aimDir(c, 0, 0.3)
+    f.modeX = d.x
+    f.modeY = d.y
+    f.modeZ = d.z
+    f.modeSpeed = HERO_SHIFT.rush.speed
+    f.shiftCd = tk(cd.cooldown)
+    f.rushHit.length = 0
+    if (d.x * d.x + d.z * d.z > 1e-6) f.facing = atan2(-d.x, -d.z)
+    setState(f, 'rush')
+    emit(c, 'rush')
+    return onRush(c)
+  }
+  if (cd.kind === 'flight') {
+    f.fly = 0
+    f.shiftCd = 0 // the cooldown starts when the flight ends
+    if (f.grounded && f.vel.y < 4) f.vel.y = 4
+    setState(f, 'skyflight')
+    emit(c, 'skyflight')
+    return skyFlightMove(c)
+  }
+  switch (f.element) {
+    case 'fire': {
+      const d = aimDir(c, s.fire_dash.pitch_min, s.fire_dash.pitch_max)
+      const ticks = Math.max(1, tk(s.fire_dash.time))
+      f.modeX = d.x
+      f.modeY = d.y
+      f.modeZ = d.z
+      f.modeSpeed = s.fire_dash.length / (ticks * DT)
+      f.shiftCd = tk(s.fire_dash.cooldown)
+      if (d.x * d.x + d.z * d.z > 1e-6) f.facing = atan2(-d.x, -d.z)
+      setState(f, 'firedash')
+      emit(c, 'firedash')
+      return onFireDash(c)
+    }
+    case 'earth': {
+      const t = rideTarget(c)
+      f.modeX = t.x
+      f.modeY = 0 // ramp ticks used
+      f.modeZ = t.z
+      f.modeSpeed = s.earth_ride.speed
+      f.shiftCd = tk(s.earth_ride.cooldown)
+      f.rideY = f.pos.y
+      f.roadDist = 1
+      setState(f, 'earthride')
+      emit(c, 'earthride')
+      return onEarthRide(c)
+    }
+    case 'water': {
+      const t = rideTarget(c)
+      f.modeX = t.x
+      f.modeZ = t.z
+      f.modeSpeed = s.ice_surf.speed
+      f.shiftCd = tk(s.ice_surf.cooldown)
+      f.roadDist = 1
+      f.rideY = f.pos.y
+      if (f.vel.y < 0) f.vel.y = 0
+      setState(f, 'icesurf')
+      emit(c, 'icesurf')
+      return onIceSurf(c)
+    }
+    case 'air': {
+      const ab = s.air_ball
+      const d = aimDir(c, -0.6, 1.2)
+      f.vel.x = d.x * ab.launch_speed
+      f.vel.y = Math.max(d.y * ab.launch_speed, f.grounded ? 5 : f.vel.y)
+      f.vel.z = d.z * ab.launch_speed
+      f.shiftCd = tk(ab.cooldown)
+      f.airTopY = f.pos.y
+      setState(f, 'airball')
+      emit(c, 'airball')
+      return
+    }
+  }
+}
+
+/** Blink: a very short, very fast step along the aim, then the speed carries on. */
+function onBlinkStep(c: Ctx): void {
+  const f = c.f
+  const hb = HERO_SHIFT.blink
+  if (f.st >= Math.max(1, tk(hb.time)) || (f.st > 1 && (f.touchWallX !== 0 || f.touchWallZ !== 0))) {
+    const keep = c.t.base.sprint_speed
+    f.vel.x = f.modeX * keep
+    f.vel.z = f.modeZ * keep
+    f.vel.y = f.modeY * keep * 0.5
+    setState(f, f.grounded && f.modeY <= 0.05 ? 'ground' : 'air')
+    f.airTopY = f.pos.y
+    return
+  }
+  f.vel.x = f.modeX * f.modeSpeed
+  f.vel.y = f.modeY * f.modeSpeed
+  f.vel.z = f.modeZ * f.modeSpeed
+}
+
+/** Rush: a steerable charge. The shoulder hit is applied by the ability step (rushStrike). Jump leaves it, a wall stops it. */
+function onRush(c: Ctx): void {
+  const f = c.f
+  const hr = HERO_SHIFT.rush
+  const wall = f.st > 1 && (f.touchWallX !== 0 || f.touchWallZ !== 0)
+  if (f.st >= tk(hr.time) || wall || (c.pressed & BTN.JUMP) !== 0) {
+    const keep = wall ? 0 : Math.max(c.t.base.sprint_speed, f.modeSpeed * 0.6)
+    f.vel.x = f.modeX * keep
+    f.vel.z = f.modeZ * keep
+    f.vel.y = c.pressed & BTN.JUMP ? c.t.base.jump_vel : 0
+    setState(f, c.pressed & BTN.JUMP || !f.grounded ? 'air' : 'ground')
+    f.airTopY = f.pos.y
+    emit(c, 'shift_end')
+    return
+  }
+  steerMode(c, hr.steer)
+  f.vel.x = f.modeX * f.modeSpeed
+  f.vel.y = f.modeY * f.modeSpeed
+  f.vel.z = f.modeZ * f.modeSpeed
+  if (f.vel.x !== 0 || f.vel.z !== 0) f.facing = atan2(-f.modeX, -f.modeZ)
+}
+
+/** Flight: the velocity follows the camera aim (up and down too). Shift again, C or the time limit ends it. */
+function onSkyFlight(c: Ctx): void {
+  const f = c.f
+  const hf = HERO_SHIFT.flight
+  const cd = heroDef(f.hero).shift
+  if (f.st >= tk(hf.time) || (c.pressed & BTN.SHIFT) !== 0 || (c.pressed & BTN.CROUCH) !== 0 || (f.st > 12 && f.grounded)) {
+    f.shiftCd = cd.kind === 'element' ? 0 : tk(cd.cooldown)
+    setState(f, f.grounded ? 'ground' : 'air')
+    f.airTopY = f.pos.y
+    emit(c, 'shift_end')
+    return
+  }
+  skyFlightMove(c)
+}
+
+function skyFlightMove(c: Ctx): void {
+  const f = c.f
+  const hf = HERO_SHIFT.flight
+  const d = { x: c.fwdX * cos(clamp(f.aimPitch, -1.2, 1.2)), y: sin(clamp(f.aimPitch, -1.2, 1.2)), z: c.fwdZ * cos(clamp(f.aimPitch, -1.2, 1.2)) }
+  const sp = hf.speed * (c.mag > 0.2 && c.wx * c.fwdX + c.wz * c.fwdZ < -0.5 ? hf.brake : 1)
+  f.vel.x += (d.x * sp - f.vel.x) * hf.gain
+  f.vel.y += (d.y * sp - f.vel.y) * hf.gain
+  f.vel.z += (d.z * sp - f.vel.z) * hf.gain
+  c.noGrav = true
+  if (f.vel.x * f.vel.x + f.vel.z * f.vel.z > 0.25) f.facing = atan2(-f.vel.x, -f.vel.z)
+}
+
+function endShift(c: Ctx): void {
+  const f = c.f
+  setState(f, f.grounded ? 'ground' : 'air')
+  f.airTopY = f.pos.y
+  emit(c, 'shift_end')
+}
+
+function onFireDash(c: Ctx): void {
+  const f = c.f
+  const fd = c.t.shift.fire_dash
+  if (f.st >= Math.max(1, tk(fd.time)) || (f.st > 1 && (f.touchWallX !== 0 || f.touchWallZ !== 0))) {
+    const keep = c.t.base.sprint_speed
+    f.vel.x = f.modeX * keep
+    f.vel.z = f.modeZ * keep
+    f.vel.y = f.modeY * keep * 0.5
+    emit(c, 'firedash_end', fd.end_burst_radius)
+    setState(f, f.grounded && f.modeY <= 0.05 ? 'ground' : 'air')
+    f.airTopY = f.pos.y
+    return
+  }
+  f.vel.x = f.modeX * f.modeSpeed
+  f.vel.y = f.modeY * f.modeSpeed
+  f.vel.z = f.modeZ * f.modeSpeed
+}
+
+/** Hold the feet on the road height: vertical speed that reaches rideY this tick. */
+function holdRide(c: Ctx): void {
+  const f = c.f
+  f.vel.y = (f.rideY - f.pos.y) / DT
+  c.noGrav = true
+}
+
+/** Wall handling for rides: slide along a wall; true when a wall blocks head-on. */
+function rideWall(c: Ctx): boolean {
+  const f = c.f
+  if (f.touchWallX === 0 && f.touchWallZ === 0) return false
+  const d = f.modeX * f.touchWallX + f.modeZ * f.touchWallZ
+  if (d >= 0) return false
+  const tx = f.modeX - f.touchWallX * d
+  const tz = f.modeZ - f.touchWallZ * d
+  const tl = Math.sqrt(tx * tx + tz * tz)
+  if (tl < 0.3) return true
+  f.modeX = tx / tl
+  f.modeZ = tz / tl
+  return false
+}
+
+function onEarthRide(c: Ctx): void {
+  const f = c.f
+  const er = c.t.shift.earth_ride
+  if (f.st >= tk(er.max_time) || (c.pressed & BTN.CROUCH) !== 0) return endShift(c)
+  if (f.jumpBuf > 0) {
+    if (!er.jump_out_keeps_speed) {
+      f.vel.x = f.modeX * c.t.base.run_speed
+      f.vel.z = f.modeZ * c.t.base.run_speed
+    }
+    return jump(c, false)
+  }
+  if (f.st > 3 && c.hs < f.modeSpeed * 0.3 && f.modeY === 0) return endShift(c)
+  if (rideWall(c)) return endShift(c)
+  steerMode(c, er.steer_deg_s)
+  const a = f.modeY < tk(er.ramp_time) ? Math.max(0, rampAngle(f.aimPitch, 0, er.ramp_max_deg * DEG)) : 0
+  const h = f.modeSpeed * cos(a)
+  f.vel.x = f.modeX * h
+  f.vel.z = f.modeZ * h
+  if (a > 0) {
+    // a short rising rock ramp under the slab
+    f.modeY += 1
+    f.rideY = Math.max(f.rideY, f.pos.y) + f.modeSpeed * sin(a) * DT
+    holdRide(c)
+    f.roadDist += f.modeSpeed * DT
+    if (f.roadDist >= 0.6) {
+      f.roadDist = 0
+      pushRoad(c, 1, a)
+    }
+  } else {
+    f.rideY = f.pos.y
+  }
+  faceToward(f, f.modeX, f.modeZ, c.t.base.turn_rate_deg_s * DEG)
+}
+
+function onIceSurf(c: Ctx): void {
+  const f = c.f
+  const is = c.t.shift.ice_surf
+  if (f.st >= tk(is.max_time) || (c.pressed & BTN.CROUCH) !== 0) return endShift(c)
+  if (f.jumpBuf > 0) return jump(c, false)
+  // stopped by something it could not ride along: leave cleanly
+  if (f.st > 3 && c.hs < f.modeSpeed * 0.3) return endShift(c)
+  if (rideWall(c)) return endShift(c)
+  if (f.touchWallX === 0 && f.touchWallZ === 0) steerMode(c, is.steer_deg_s)
+  const max = is.ramp_max_deg * DEG
+  const a = rampAngle(f.aimPitch, f.grounded ? 0 : max, max)
+  const h = f.modeSpeed * cos(a)
+  f.vel.x = f.modeX * h
+  f.vel.z = f.modeZ * h
+  if (f.grounded && a <= 0) {
+    // on the ground: follow it (snap keeps contact downhill)
+    f.rideY = f.pos.y
+    f.vel.y = 0
+    c.noGrav = true
+  } else {
+    // on the ice road: over gaps, up ramps, down when aiming down in the air
+    if (f.grounded) f.rideY = Math.max(f.rideY, f.pos.y)
+    f.rideY += f.modeSpeed * sin(a) * DT
+    holdRide(c)
+  }
+  faceToward(f, f.modeX, f.modeZ, c.t.base.turn_rate_deg_s * DEG)
+  f.roadDist += f.modeSpeed * DT
+  if (f.roadDist >= 0.5) {
+    f.roadDist = 0
+    pushRoad(c, 0, a)
+  }
+}
+
+function onAirBall(c: Ctx): void {
+  const f = c.f
+  const ab = c.t.shift.air_ball
+  if (f.st >= tk(ab.max_time) || (c.pressed & BTN.CROUCH) !== 0) return endShift(c)
+  if (f.jumpBuf > 0) {
+    const wall = wallProbe(c.w.geo, f.pos, c.p, 0.3)
+    if (wall && canKick(f, wall.x, wall.z)) return wallKick(c, wall.x, wall.z)
+    if (f.airJumps > 0) return airJump(c)
+  }
+  airMove(c, ab.air_control, Math.max(c.t.base.sprint_speed, c.hs))
+}
+
+// ---------- the tick ----------
+const GRAVITY_FREE: Record<string, boolean> = { airdash: true, wallrun: true, ledge: true, firedash: true, pound: true, rush: true, blinkstep: true, skyflight: true }
+
+const scaledCache = new Map<string, Tuning>()
+function scaledProfile(base: Tuning, hero: string, sm: number): Tuning {
+  const key = `${hero}|${sm.toFixed(3)}`
+  let t = scaledCache.get(key)
+  if (!t) {
+    t = { ...base, base: { ...base.base, run_speed: base.base.run_speed * sm, sprint_speed: base.base.sprint_speed * sm } }
+    scaledCache.set(key, t)
+  }
+  return t
+}
+
+/** Flight mode (Goku, Vegeta, flying forms): jump climbs, crouch descends, nothing hovers. */
+function onFly(c: Ctx): void {
+  const f = c.f
+  const sp = c.t.base.run_speed * 1.25
+  const k = c.mag > 0 ? 0.12 : 0.08
+  f.vel.x += (c.wx * sp * c.mag - f.vel.x) * k
+  f.vel.z += (c.wz * sp * c.mag - f.vel.z) * k
+  const up = c.held & BTN.JUMP ? 7 : c.held & BTN.CROUCH ? -8 : 0
+  f.vel.y += (up - f.vel.y) * 0.15
+  c.noGrav = true
+  if (c.mag > 0.1) f.facing = atan2(-f.vel.x, -f.vel.z)
+}
+
+export function stepFighter(w: World, f: Fighter, i: Intent): void {
+  const sm = speedMul(f)
+  const t = sm === 1 ? w.profiles[f.hero]! : scaledProfile(w.profiles[f.hero]!, f.hero, sm)
+  const pressed = i.buttons & ~f.prevButtons
+  f.prevButtons = i.buttons
+  f.aimYaw = aimYawRad(i)
+  f.aimPitch = aimPitchRad(i)
+  const sy = sin(f.aimYaw)
+  const cy = cos(f.aimYaw)
+  const fwdX = -sy
+  const fwdZ = -cy
+  const ax = i.mx / 127
+  const az = i.mz / 127
+  let mag = Math.sqrt(ax * ax + az * az)
+  let wx = 0
+  let wz = 0
+  if (mag > 0.05) {
+    wx = (cy * ax + fwdX * az) / mag
+    wz = (-sy * ax + fwdZ * az) / mag
+    if (mag > 1) mag = 1
+  } else mag = 0
+
+  // timers and buffers
+  if (pressed & BTN.JUMP) f.jumpBuf = tk(t.base.jump_buffer) + 1
+  else if (f.jumpBuf > 0) f.jumpBuf -= 1
+  if (f.coyote > 0 && !f.grounded) f.coyote -= 1
+  if (f.shiftCd > 0) f.shiftCd -= 1
+  if (f.shiftBuf > 0) f.shiftBuf -= 1
+  if (f.wallLock > 0) f.wallLock -= 1
+  if (f.landLag > 0) f.landLag -= 1
+
+  const stepUp = f.state === 'earthride' ? t.shift.earth_ride.step_up : undefined
+  const c: Ctx = { w, f, t, p: ctrlParams(t, stepUp), pressed, held: i.buttons, mag, wx, wz, fwdX, fwdZ, hs: hspeed(f), noGrav: false }
+
+  // Shift during cooldown: buffer it when the cooldown ends soon, else say "not ready".
+  // A press during a running Shift move does nothing (it does not cancel).
+  if (pressed & BTN.SHIFT && f.shiftCd > 0 && !SHIFT_STATES[f.state]) {
+    if (f.shiftCd <= tk(t.base.shift_buffer)) f.shiftBuf = tk(t.base.shift_buffer) + 1
+    else emit(c, 'shift_denied', f.shiftCd)
+  }
+
+  if (f.fly && (f.grounded || f.state !== 'air')) f.fly = 0
+  const before = f.state
+  switch (f.state) {
+    case 'ground': onGround(c); break
+    case 'slide': onSlide(c); break
+    case 'roll': onRoll(c); break
+    case 'air':
+      if (!f.fly && pressed & BTN.JUMP && f.airJumps <= 0 && f.st > 6 && canFly(f)) f.fly = 1
+      if (f.fly && !canFly(f)) f.fly = 0
+      if (f.fly) onFly(c)
+      else onAir(c)
+      break
+    case 'airdash': onAirDash(c); break
+    case 'pound': break
+    case 'wallrun': onWallRun(c); break
+    case 'ledge': onLedge(c); break
+    case 'firedash': onFireDash(c); break
+    case 'earthride': onEarthRide(c); break
+    case 'icesurf': onIceSurf(c); break
+    case 'airball': onAirBall(c); break
+    case 'rush': onRush(c); break
+    case 'blinkstep': onBlinkStep(c); break
+    case 'skyflight': onSkyFlight(c); break
+  }
+  if (f.state !== before) c.p = ctrlParams(t, f.state === 'earthride' ? t.shift.earth_ride.step_up : undefined)
+
+  // gravity
+  if (!GRAVITY_FREE[f.state] && !c.noGrav) {
+    let g = t.gravity * (f.vel.y < 0 ? t.fall_gravity_mult : 1) * f.gravMul
+    if (f.state === 'airball') g *= t.shift.air_ball.gravity_scale
+    f.vel.y -= g * DT
+  }
+
+  // knockback overrides horizontal velocity for a short time
+  if (f.kbT > 0) {
+    f.vel.x = f.kbX
+    f.vel.z = f.kbZ
+    f.kbX *= 0.94
+    f.kbZ *= 0.94
+    f.kbT -= 1
+  }
+
+  // move
+  const pvx = f.vel.x
+  const pvz = f.vel.z
+  let res = null
+  if (f.state !== 'ledge') {
+    const snap = f.state === 'ground' || f.state === 'slide' || f.state === 'roll' || f.state === 'earthride' || f.state === 'icesurf'
+    // a fighter on its own road (ice surf, earth ramp) is supported: it can step up lips
+    const supported = f.grounded || f.state === 'icesurf' || (f.state === 'earthride' && c.noGrav)
+    res = moveCapsule(w.geo, f.pos, f.vel, DT, c.p, supported, snap)
+    f.grounded = res.grounded
+    f.gny = res.gny
+    if (res.wall && Math.abs(res.wall.y) < 0.5) {
+      const l = Math.sqrt(res.wall.x * res.wall.x + res.wall.z * res.wall.z)
+      f.touchWallX = res.wall.x / l
+      f.touchWallZ = res.wall.z / l
+    } else {
+      f.touchWallX = 0
+      f.touchWallZ = 0
+    }
+  }
+
+  // after the move
+  if (f.state === 'airball') {
+    if (f.touchWallX !== 0 || f.touchWallZ !== 0) {
+      const vn = pvx * f.touchWallX + pvz * f.touchWallZ
+      if (vn < 0) {
+        const k = 1 + t.shift.air_ball.wall_bounce
+        f.vel.x = pvx - f.touchWallX * vn * k
+        f.vel.z = pvz - f.touchWallZ * vn * k
+        emit(c, 'bounce')
+      }
+    }
+    if (f.grounded && f.st > 2) {
+      f.vel.y = 6
+      f.grounded = false
+      emit(c, 'bounce', 1)
+    }
+  }
+  const airborneStates = f.state === 'air' || f.state === 'airdash' || f.state === 'pound' || f.state === 'wallrun'
+  if (f.grounded && airborneStates && f.vel.y <= 0.01) land(c)
+  else if (!f.grounded && (f.state === 'ground' || f.state === 'slide' || f.state === 'roll')) {
+    setState(f, 'air')
+    f.airTopY = f.pos.y
+  }
+  if (!f.grounded && f.pos.y > f.airTopY) f.airTopY = f.pos.y
+  if (f.grounded) {
+    f.coyote = tk(t.base.coyote_time)
+    f.airJumps = t.base.air_jumps
+    f.airDashes = t.flow.air_dashes
+    f.wallRuns = 1
+  }
+
+  if (f.pos.y < t.controller.kill_y) {
+    emit(c, 'fall')
+    f.pos.x = f.spawn.x
+    f.pos.y = f.spawn.y
+    f.pos.z = f.spawn.z
+    f.vel.x = 0
+    f.vel.y = 0
+    f.vel.z = 0
+    f.falls += 1
+    setState(f, 'air')
+    f.airTopY = f.pos.y
+  }
+  f.st += 1
+}
+
+function land(c: Ctx): void {
+  const f = c.f
+  const t = c.t
+  const fall = f.airTopY - f.pos.y
+  const hs = hspeed(f)
+  f.wallLock = 0
+  f.lastWallX = 0
+  f.lastWallZ = 0
+  f.jumpCut = false
+  if (f.state === 'pound') {
+    f.vel.x = 0
+    f.vel.z = 0
+    f.landLag = 9
+    setState(f, 'ground')
+    emit(c, 'pound', t.flow.ground_pound_shock_radius)
+    return
+  }
+  if (fall >= t.flow.landing_roll_min_fall && hs > 3) {
+    setState(f, 'roll')
+    emit(c, 'roll', fall)
+    return
+  }
+  const run = t.base.run_speed
+  if (hs > run) {
+    const ns = run + (hs - run) * t.base.momentum_keep_on_land
+    f.vel.x *= ns / hs
+    f.vel.z *= ns / hs
+  }
+  if (fall > 4) f.landLag = 4
+  setState(f, 'ground')
+  emit(c, 'land', fall)
+}
+
+/** Convenience for tests and bots: approach a value at a rate. */
+export { approach }

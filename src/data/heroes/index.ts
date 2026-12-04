@@ -1,0 +1,23 @@
+// Hero registry. Every file in this folder (except types, look, index) is a hero:
+// drop in a new file that exports a HeroDef and it appears in the game.
+import type { HeroDef } from './types'
+
+const mods = import.meta.glob<Record<string, unknown>>(['./*.ts', '!./index.ts', '!./types.ts', '!./look.ts'], { eager: true })
+
+export const HERO_DEFS: Record<string, HeroDef> = {}
+for (const path of Object.keys(mods).sort()) {
+  for (const v of Object.values(mods[path]!)) {
+    const d = v as HeroDef
+    if (d && typeof d === 'object' && typeof d.id === 'string' && d.look) HERO_DEFS[d.id] = d
+  }
+}
+
+/** Ids in a stable order: the four Elementalists first, then A to Z. */
+const FIRST = ['ember', 'tide', 'boulder', 'gale']
+export const HERO_IDS: string[] = [...FIRST.filter(i => HERO_DEFS[i]), ...Object.keys(HERO_DEFS).filter(i => !FIRST.includes(i)).sort()]
+
+export function heroDef(id: string): HeroDef {
+  const d = HERO_DEFS[id]
+  if (!d) throw new Error(`unknown hero ${id}`)
+  return d
+}

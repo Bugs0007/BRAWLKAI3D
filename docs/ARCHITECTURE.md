@@ -1,0 +1,142 @@
+# Architecture: how Brawlkai 3D works
+
+Read this before you change code. It is short on purpose. For the reason behind a choice, see `docs/DECISIONS.md`.
+
+## 1. The big idea: two halves
+
+```
+ keyboard / mouse / bot            src/input, src/sim/ai
+          |  Intent (small integers)
+          v
+   +--------------+   events, state    +----------------+
+   |  src/sim     | -----------------> |  src/render    |
+   |  (the game)  |   (read only)      |  (the picture) |
+   +--------------+                    +----------------+
+          ^
+          |  data only
+     src/data  (heroes, maps)
+```
+
+- **`src/sim` is the game.** It is pure TypeScript. It never imports three.js or any browser API. It is deterministic: the same seed and the same inputs always give the same result.
+- **`src/render` is the picture.** It reads sim state and sim events. It never writes to the sim.
+- **`src/data` is content.** One file per hero, one file per map. Plain data.
+- **`src/dev` holds the lab pages** (movement, animation, characters). **`src/input`** turns keys and mouse into an `Intent`.
+
+Why: online play (planned) needs the server and every client to compute the same result. Bots and tests also run the sim without a browser.
+
+### The determinism rules (do not break them)
+1. No `Math.random`, no `Date`, no `performance.now` in `src/sim`. Use `world.rng` (`src/sim/rng.ts`).
+2. Use `src/sim/dmath.ts` for sin, cos, atan2 and exp. Do not use `**`. Native trig can differ between machines.
+3. Do not loop over a `Set` or object keys in an order that changes the result. Sort first.
+4. Render code must never change sim state.
+5. A test (`tests/sim-rules.test.ts`) scans `src/sim` for banned calls.
+
+The **golden hash** (`tests/golden.json`, test `tests/determinism.test.ts`) hashes a scripted match. If you change sim behaviour on purpose, the hash changes. Update it on purpose, and write one line in `docs/DECISIONS.md`. If it changes and you did not expect it, you have a bug. The hash must also be the same in Chromium, Firefox and WebKit (`npm run test:e2e`).
+
+## 2. The tick loop
+
+`src/render/app.ts` runs the sim at a fixed 60 Hz (`STEP_HZ` in `src/sim/world.ts`). It draws every frame and interpolates between ticks.
+
+`step(world, intents)` in `src/sim/world.ts` does this each tick:
+1. Clear `world.events`.
+2. For each fighter: take the bot intent or the player intent. Skip dead fighters (respawn timer) and fighters in hit stop.
+3. `combatPre` (mask buttons during attacks) -> `stepFighter` (movement) -> `combatPost` (attacks, hits).
+4. `stepWorldCombat` (projectiles, orbs) -> `stepAbilitiesWorld` (shots, zones, clones, beams) -> `stepLiving` (hazards, props, fire, walls) -> `resolveLiving` (explosions, queued deaths).
+5. `world.tick += 1`.
+
+**Events** (`src/sim/events.ts`) are things that happened this tick (`hit`, `land`, `break`, `cast` ...). Render and sound read them. They are not hashed.
+
+## 3. Folder map
+
+| Path | What it holds |
+|---|---|
+| `src/sim/world.ts` | `World` type, `createWorld`, `step`, snapshot hash |
+| `src/sim/fighter.ts` | `Fighter` state (position, velocity, act, hp, cooldowns ...) |
+| `src/sim/input.ts` | `Intent` and the `BTN` bit flags |
+| `src/sim/movement/flow.ts` | The movement state machine: ground, slide, air, wall run, wall kick, Shift moves |
+| `src/sim/movement/tuning.ts` | Movement numbers per hero, from `docs/specs/movement-tuning.json` |
+| `src/sim/physics/controller.ts`, `geom.ts` | Capsule character controller, heightfield and box (OBB) collision, raycasts |
+| `src/sim/combat/combat.ts` | Light string, heavy bolt, guard, poise, form layers, orbs, KO, respawn, teams |
+| `src/sim/combat/tuning.ts` | Combat numbers, from `docs/specs/combat-tuning.json` |
+| `src/sim/abilities/engine.ts` | The ability engine: runs hero moves built from library patterns |
+| `src/sim/abilities/forms.ts` | Form levels and their multipliers |
+| `src/sim/level/living.ts` | Living terrain: hazards, props, breakable walls, fire, craters, element objects |
+| `src/sim/level/registry.ts`, `greybox.ts` | Map lookup and the grey-box arena |
+| `src/sim/ai/wander.ts` | The bot brain (movement, melee, moves, orbs) |
+| `src/data/heroes/*.ts` | One file per hero (`HeroDef`). Auto-registered. |
+| `src/data/maps/test-arena.ts` | The test map |
+| `src/render/app.ts` | Main loop, scene, camera, HUD wiring |
+| `src/render/char/*` | Characters: rig, body, hero looks, animation (see section 7) |
+| `src/render/living.ts` | Draws walls, props, fire, craters, debris |
+| `src/render/hud.ts`, `train.ts`, `menu.ts` | HUD, training panel, start menu |
+| `src/dev/*` | Lab pages |
+| `tests/`, `e2e/` | Unit tests (Vitest) and browser tests (Playwright) |
+| `tools/` | Build and check scripts: mocap baking, body export, frame gaps, bundle size, balance survey |
+| `public/anims`, `public/bodies` | Baked animation clips and exported base bodies |
+
+## 4. Heroes are data
+
+A hero is one file `src/data/heroes/<id>.ts` that exports a `HeroDef` (`src/data/heroes/types.ts`). The registry (`src/data/heroes/index.ts`) loads every file in that folder. A new hero needs no change in sim or render code.
+
+A `HeroDef` has:
+- `stats`: hp, attack speed, damage, reach, knockback, poise, speed, form layer size, flies.
+- `shift`: the Shift move. `{ kind: 'element', element }` is only for EMBER, TIDE, BOULDER and GALE. Anime heroes use `flight`, `blink` or `dash`.
+- `look`: colours and shapes for the code-built body (`src/data/heroes/look.ts`). `model` (optional) points to a `.glb` file.
+- `kit`: moves `e` (E), `f` (F), `q` (V), `ult` (R, one per form level), `forms`.
+
+A move is an `Ability`: cooldown, windup, recovery, animation name, colours, and `do: Pattern[]`. A pattern is one piece of the **ability library**: `projectile`, `dash`, `blast`, `beam`, `blink`, `stretch`, `flurry`, `strikes`, `buff`, `summon`, `transform`, `object`. The engine runs the patterns in order. Units: 1 px of the 2D game = 0.1 m (`px()`), 2D damage x 0.6 (`dm()`).
+
+To add a hero: copy a similar hero file, change the data, run `npm test`. `tests/roster.test.ts` checks that every hero loads and casts every move.
+
+## 5. Combat in one page
+
+- Numbers live in `docs/specs/combat-tuning.json`. Heroes scale them with `stats`.
+- Melee hits are **distance and arc checks in front of the fighter** at the active frame (`hitMelee`). They are not weapon or bone hitboxes.
+- `deal()` applies a hit: guard, armour (poise), form layers, stagger, hit stop, then `pushBack()` sets a short horizontal push (`kbX`, `kbZ`, `kbT`) and an optional upward speed.
+- Form layers are extra health that drains before HP. Power orbs add a layer. Each form adds 12% damage.
+- Teams have no friendly fire. A fall into the void credits the last attacker if the hit was under 4 s ago.
+
+## 6. Living terrain in one page
+
+- `Level` (map data) has static geometry (`geo`: a heightfield plus oriented boxes) and a `living` block: hazards, props and breakable walls.
+- At runtime `world.living` holds the state: wall HP, prop HP and fuses, raised objects (stone wall, pillar, ice wall, frost pool, ward), fires, craters.
+- Attacks call `hurtWorld(...)` with a point, a radius, damage and an element. Walls, props and objects take damage. Fire spreads on flammable walls. Fire melts ice. Craters dig the heightfield.
+- Destruction is **sim state**. A wall is whole or gone. The renderer adds debris as particles. Debris does not affect the sim.
+
+## 7. Characters and animation (render only)
+
+1. **Body:** `src/render/char/body.ts` builds a code-made body on a 22-bone rig (`rig.ts`) in three builds (slim, normal, heavy). `look.ts` and `heroes.ts` add hair, clothes and face from the hero's `look` data. Optional `.glb` models load through `model.ts` and `retarget.ts`.
+2. **Clips:** CMU motion capture is baked by `tools/anim/bake.mjs` into `public/anims`. `clipmeta.ts` measures them (natural speed, stride).
+3. **State machine:** `machine.ts` maps the sim state (`ground`, `slide`, `air`, `icesurf`, attack, stagger ...) to one of about 55 animation states.
+4. **Animator:** `animator.ts` samples the clip for the state, cross-fades, then applies layers (`layers.ts`): lean, look-at, foot IK, springs for hair and cloth, crouch and slide poses (`poses.ts`).
+5. Status of every state: `docs/ANIMATION-STATUS.md`. Lab: `/?lab=anim`.
+
+Animation never changes the sim. Hit boxes do not follow the animation. They are sim volumes, timed to match.
+
+## 8. Dev tools
+
+URL flags (full list at the top of `src/main.ts`): `?hero=`, `?mode=`, `?map=`, `?foe=`, `?lab=`, `?quality=`, `?webgl`, `?seed=`, `?capture` (manual clock, for tests only).
+
+`window.__brawlkai` is the test hook: `ready`, `backend`, `frames`, `tick`, `hash()`, `fighter()`, `advance()`.
+
+## 9. Tests and gates
+
+| Command | What it checks |
+|---|---|
+| `npm run typecheck` | TypeScript |
+| `npm test` | Unit tests in `tests/` |
+| `npm run test:e2e` | Browser tests (golden hash in 3 browsers, training room, menu) |
+| `npm run check:determinism` | Same seed twice gives the same hash |
+| `npm run survey` | Bot balance survey (win rate per hero) |
+| `npm run check:frames` | No frame over 30 ms in a lab scene |
+| `npm run check:size` | Bundle size budget (1500 KB gzip) |
+| `npm run gates` | All of the above in order |
+
+## 10. Known limits (honest list)
+
+- Physics: the sim has a capsule controller and static collision only. A hit gives a short push and an upward kick. There is no launch physics, no tumbling, no impact damage, and no moving debris in the sim.
+- Destruction: walls and props break as one piece. Chunks and debris are render particles.
+- Moves: every hero uses the same light string and heavy bolt. Only E, F, R and V differ by hero.
+- Animation: about half of the 55 states are procedural poses on top of 10 baked clips. See `docs/ANIMATION-STATUS.md`.
+- Characters: the generic code-built body is the default. Real hero models are possible through the `.glb` pipeline but none are installed.
+- Many 2D mechanics are not built yet (giant avatars, grabs, weapons, extra modes). See `docs/ROSTER.md`.

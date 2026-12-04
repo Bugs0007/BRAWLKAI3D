@@ -1,0 +1,144 @@
+{
+ "fps": 30,
+ "bones": [
+  "pelvis",
+  "spine_01",
+  "spine_02",
+  "spine_03",
+  "neck_01",
+  "head",
+  "clavicle_l",
+  "upperarm_l",
+  "lowerarm_l",
+  "hand_l",
+  "clavicle_r",
+  "upperarm_r",
+  "lowerarm_r",
+  "hand_r",
+  "thigh_l",
+  "calf_l",
+  "foot_l",
+  "ball_l",
+  "thigh_r",
+  "calf_r",
+  "foot_r",
+  "ball_r"
+ ],
+ "clips": {
+  "idle": {
+   "frames": 290,
+   "loop": true,
+   "source": "CMU 77_02"
+  },
+  "run": {
+   "frames": 22,
+   "loop": true,
+   "source": "CMU 35_17"
+  },
+  "sprint": {
+   "frames": 22,
+   "loop": true,
+   "source": "CMU 09_01"
+  },
+  "jump": {
+   "frames": 22,
+   "loop": false,
+   "source": "CMU 16_01"
+  },
+  "land": {
+   "frames": 19,
+   "loop": false,
+   "source": "CMU 16_01"
+  },
+  "jump_fwd": {
+   "frames": 38,
+   "loop": false,
+   "source": "CMU 13_11"
+  },
+  "kick": {
+   "frames": 25,
+   "loop": false,
+   "source": "CMU 143_24"
+  },
+  "spin_kick": {
+   "frames": 75,
+   "loop": false,
+   "source": "CMU 88_06"
+  },
+  "cartwheel": {
+   "frames": 78,
+   "loop": false,
+   "source": "CMU 49_06"
+  },
+  "backflip": {
+   "frames": 65,
+   "loop": false,
+   "source": "CMU 87_03"
+  },
+  "walk": {
+   "frames": 35,
+   "loop": true,
+   "source": "CMU 16_15"
+  },
+  "crouch_idle": {
+   "frames": 27,
+   "loop": true,
+   "source": "CMU 136_09"
+  },
+  "crouch_walk": {
+   "frames": 39,
+   "loop": true,
+   "source": "CMU 136_09"
+  },
+  "fall": {
+   "frames": 12,
+   "loop": false,
+   "source": "CMU 82_02"
+  },
+  "getup": {
+   "frames": 93,
+   "loop": false,
+   "source": "CMU 139_16"
+  },
+  "hit": {
+   "frames": 40,
+   "loop": false,
+   "source": "CMU 76_03"
+  },
+  "ko": {
+   "frames": 60,
+   "loop": false,
+   "source": "CMU 90_18"
+  },
+  "victory": {
+   "frames": 70,
+   "loop": false,
+   "source": "CMU 79_69"
+  },
+  "punch1": {
+   "frames": 19,
+   "loop": false,
+   "source": "CMU 143_23"
+  },
+  "punch2": {
+   "frames": 20,
+   "loop": false,
+   "source": "CMU 143_23"
+  },
+  "guard": {
+   "frames": 45,
+   "loop": false,
+   "source": "CMU 76_04"
+  },
+  "roll": {
+   "frames": 63,
+   "loop": false,
+   "source": "CMU 128_10"
+  },
+  "hard_land": {
+   "frames": 40,
+   "loop": false,
+   "source": "CMU 82_02"
+  }
+ }
+}

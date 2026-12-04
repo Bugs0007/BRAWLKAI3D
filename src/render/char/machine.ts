@@ -1,0 +1,253 @@
+// Animation state machine. Input: a plain snapshot of the sim fighter (AnimIn).
+// Output: one named state and the seconds spent in it. No three.js, so it runs
+// in tests. Render only: it reads the sim and never writes it.
+export const ANIM_STATES = [
+  'idle', 'walk', 'run', 'sprint', 'flowsprint',
+  'crouch_enter', 'crouch_idle', 'crouch_walk', 'crouch_exit', 'slide_in', 'slide', 'slide_out',
+  'jump', 'jump2', 'fall', 'land_soft', 'land_hard', 'land_roll', 'airdash', 'pound_start', 'pound_fall', 'pound_impact',
+  'wall_cling', 'wall_run', 'wall_run_up', 'wall_kick', 'ledge',
+  'hover', 'fly', 'fly_fast', 'fly_boost', 'fly_stop', 'fly_land',
+  'firedash', 'icesurf', 'earthride', 'airball', 'rush', 'blinkstep',
+  'light1', 'light2', 'light3', 'charge', 'release',
+  'guard_in', 'guard', 'guard_break', 'stagger', 'knock_fly', 'knocked_down', 'getup', 'ko', 'respawn', 'victory',
+  'cast_wind', 'cast', 'cast_recover',
+] as const
+export type AnimState = (typeof ANIM_STATES)[number]
+
+/** What the animation needs from one sim fighter. */
+export type AnimIn = {
+  move: string // sim MoveState
+  st: number // seconds in the sim move state
+  grounded: boolean
+  vx: number
+  vy: number
+  vz: number
+  facing: number
+  yawRate: number // rad/s, set by the caller
+  act: number // ACT.*
+  actT: number // seconds in the act
+  actDur: number // seconds the current light hit lasts
+  combo: number
+  charge: number // 0..1
+  guardHp: number
+  stagger: number // seconds left
+  kbT: number // seconds of knockback left
+  landLag: number // seconds
+  airJumps: number
+  fly: boolean
+  crouch: boolean // crouch held (previous tick)
+  wallMode: number
+  castSlot: number // 0 = none
+  castI: number // -1 windup, 0.. pattern index, >=len recovery
+  castLen: number // pattern count
+  castKind: string // pattern kind at castI (or the first, in windup)
+  castT: number // seconds since the cast began
+  castWind: number // windup seconds
+}
+
+export const ACTN = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7 } as const
+
+export type Tuning = { walk: number; run: number; sprint: number } // natural speeds m/s (from clipMeta)
+export const DEFAULT_SPEEDS: Tuning = { walk: 1.5, run: 4.5, sprint: 7.5 }
+
+/** Seconds a state holds before it may end (one-shots). 0 = no fixed length. */
+export const HOLD: Partial<Record<AnimState, number>> = {
+  crouch_enter: 0.18, crouch_exit: 0.2, slide_in: 0.14, slide_out: 0.22, jump2: 0.4, land_soft: 0.16, land_hard: 0.42, land_roll: 0.5,
+  pound_start: 0.18, pound_impact: 0.42, wall_kick: 0.38, fly_stop: 0.3, fly_land: 0.32, knocked_down: 0.5, getup: 0.85, respawn: 0.7,
+}
+
+export class Machine {
+  state: AnimState = 'idle'
+  t = 0
+  prev: AnimState = 'idle'
+  force: AnimState | null = null
+  // memory
+  private airT = 0
+  private fallV = 0
+  private lastAirJumps = 0
+  private launched = false
+  private wasDead = false
+  private lastMove = 'ground'
+  private lastAct = 0
+  private lastFly = false
+  private lastHs = 0
+  private guardBroke = false
+  /** set when the clips are known: walk/run/sprint natural speeds */
+  speeds: Tuning = DEFAULT_SPEEDS
+  /** event hook for the animator: landed with this downward speed */
+  landed = 0
+
+  update(i: AnimIn, dt: number): AnimState {
+    const next = this.force ?? this.pick(i)
+    if (next !== this.state) {
+      this.prev = this.state
+      this.state = next
+      this.t = 0
+    } else this.t += dt
+    this.lastMove = i.move
+    this.lastAct = i.act
+    this.lastFly = i.fly
+    this.lastHs = Math.hypot(i.vx, i.vz)
+    this.lastAirJumps = i.airJumps
+    return this.state
+  }
+
+  private sticky(s: AnimState): boolean {
+    const h = HOLD[s]
+    return h !== undefined && this.state === s && this.t < h
+  }
+
+  private pick(i: AnimIn): AnimState {
+    const hs = Math.hypot(i.vx, i.vz)
+    const cur = this.state
+    // --- death and respawn
+    if (i.act === ACTN.DEAD) {
+      this.wasDead = true
+      return 'ko'
+    }
+    if (this.wasDead) {
+      this.wasDead = false
+      this.launched = false
+      return 'respawn'
+    }
+    if (cur === 'respawn' && this.sticky('respawn')) return 'respawn'
+    // --- sticky one-shots that nothing may cut short (but a hit or an attack)
+    const busy = i.act !== ACTN.NONE
+    if (!busy) {
+      for (const s of ['knocked_down', 'getup'] as const) {
+        if (cur === s && this.sticky(s) && hs < 2.5 && !i.fly) return s
+      }
+      if (cur === 'knocked_down' && !this.sticky('knocked_down')) return 'getup'
+    }
+    // --- combat
+    switch (i.act) {
+      case ACTN.STAGGER:
+        if (cur === 'guard' || cur === 'guard_in' || cur === 'guard_break') {
+          this.guardBroke = true
+        }
+        if (this.guardBroke && i.guardHp <= 1) return 'guard_break'
+        this.guardBroke = false
+        if (i.kbT > 0 && Math.hypot(i.vx, i.vz, i.vy) > 6) {
+          this.launched = true
+          return 'knock_fly'
+        }
+        if (cur === 'knock_fly' && !i.grounded) return 'knock_fly'
+        return 'stagger'
+      case ACTN.GUARD:
+        this.guardBroke = false
+        return cur === 'guard' || (cur === 'guard_in' && this.t > 0.12) ? 'guard' : 'guard_in'
+      case ACTN.CHARGE:
+        return 'charge'
+      case ACTN.RELEASE:
+        return 'release'
+      case ACTN.LIGHT:
+        return i.combo === 0 ? 'light1' : i.combo === 1 ? 'light2' : 'light3'
+      case ACTN.CAST:
+        if (i.castI < 0) return 'cast_wind'
+        if (i.castI >= i.castLen) return 'cast_recover'
+        return 'cast'
+    }
+    this.guardBroke = false
+    // after a knock fly: lie, then get up
+    if (this.launched && i.grounded && (cur === 'knock_fly' || cur === 'stagger')) {
+      this.launched = false
+      return 'knocked_down'
+    }
+    if (cur === 'knock_fly' && i.grounded) return 'knocked_down'
+    // --- movement
+    const m = i.move
+    // landing memory
+    if (!i.grounded && m !== 'wallrun' && m !== 'ledge') {
+      this.airT += 1 / 60
+      if (i.vy < 0) this.fallV = Math.max(this.fallV, -i.vy)
+    }
+    const justLanded = i.grounded && (this.lastMove === 'air' || this.lastMove === 'pound' || this.lastMove === 'airdash' || this.lastMove === 'wallrun')
+    if (justLanded) {
+      const fv = this.fallV
+      const wasFly = this.lastFly
+      const wasPound = this.lastMove === 'pound'
+      this.fallV = 0
+      this.airT = 0
+      this.landed = fv
+      if (wasPound) return 'pound_impact'
+      if (wasFly) return 'fly_land'
+      if (m === 'roll') return 'land_roll'
+      if (i.landLag > 0 || fv > 9) return 'land_hard'
+      if (hs < 3.5 && fv > 2.5) return 'land_soft'
+    }
+    if (i.grounded) {
+      this.airT = 0
+      this.fallV = 0
+    }
+    if (this.sticky('land_hard') && hs < 4) return 'land_hard'
+    if (this.sticky('land_soft') && hs < 3.5) return 'land_soft'
+    if (this.sticky('land_roll')) return 'land_roll'
+    if (this.sticky('pound_impact')) return 'pound_impact'
+    if (this.sticky('fly_land') && hs < 4) return 'fly_land'
+    if (this.sticky('wall_kick') && !i.grounded) return 'wall_kick'
+
+    switch (m) {
+      case 'wallrun':
+        if (i.wallMode === 2) return 'wall_run_up'
+        return hs < 2.2 ? 'wall_cling' : 'wall_run'
+      case 'ledge':
+        return 'ledge'
+      case 'pound':
+        return cur === 'pound_start' && this.t < (HOLD.pound_start ?? 0.18) ? 'pound_start' : cur === 'pound_fall' || this.t >= 0.18 ? 'pound_fall' : 'pound_start'
+      case 'firedash':
+      case 'icesurf':
+      case 'earthride':
+      case 'airball':
+      case 'rush':
+      case 'blinkstep':
+        return m
+      case 'roll':
+        return 'land_roll'
+      case 'slide':
+        return this.sticky('slide_in') ? 'slide_in' : cur === 'slide' || cur === 'slide_in' ? 'slide' : 'slide_in'
+      case 'airdash':
+        return i.fly ? 'fly_boost' : 'airdash'
+      case 'air': {
+        if (i.fly) {
+          const bs = this.lastHs
+          if (cur !== 'fly_stop' && bs > 6 && hs < bs * 0.5 && cur !== 'hover') return 'fly_stop'
+          if (cur === 'fly_stop' && this.sticky('fly_stop') && hs < 6) return 'fly_stop'
+          if (hs < 1.6 && Math.abs(i.vy) < 1.6) return 'hover'
+          return hs > 11 ? 'fly_fast' : 'fly'
+        }
+        // double jump: the air jump count dropped
+        if (i.airJumps < this.lastAirJumps && i.vy > 0) return 'jump2'
+        if (cur === 'jump2' && this.sticky('jump2') && i.vy > -2) return 'jump2'
+        if (i.vy > 0.5 && this.airT < 0.9) return 'jump'
+        return i.vy < -1 || this.airT > 0.4 ? 'fall' : 'jump'
+      }
+    }
+    // --- ground
+    if (this.sticky('slide_out') && hs < 6) return 'slide_out'
+    if (cur === 'slide' || cur === 'slide_in') return 'slide_out'
+    if (i.crouch) {
+      if (cur !== 'crouch_idle' && cur !== 'crouch_walk' && cur !== 'crouch_enter') return 'crouch_enter'
+      if (cur === 'crouch_enter' && this.sticky('crouch_enter')) return 'crouch_enter'
+      return hs > 0.6 ? 'crouch_walk' : 'crouch_idle'
+    }
+    if (cur === 'crouch_idle' || cur === 'crouch_walk' || (cur === 'crouch_enter' && !this.sticky('crouch_enter'))) return 'crouch_exit'
+    if (cur === 'crouch_exit' && this.sticky('crouch_exit') && hs < 2) return 'crouch_exit'
+    return this.loco(hs, cur)
+  }
+
+  /** Locomotion by speed, with a little hysteresis so it does not flicker. */
+  private loco(hs: number, cur: AnimState): AnimState {
+    // gameplay speeds (docs/specs/movement-tuning.json: run 8.5, sprint 11.5 m/s)
+    const E_WALK = 3.5
+    const E_RUN = 8
+    const E_FLOW = 11.8
+    const up = (a: AnimState, edge: number): boolean => hs > edge * (cur === a ? 1.0 : 1.0)
+    void up
+    const hy = (below: AnimState[], edge: number): boolean => (below.includes(cur) ? hs > edge * 1.06 : hs > edge * 0.94)
+    if (hs < 0.35 && !(cur === 'walk' && hs > 0.25)) return 'idle'
+    if (!hy(['idle', 'walk'], E_WALK)) return 'walk'
+    if (!hy(['idle', 'walk', 'run'], E_RUN)) return 'run'
+    if (!hy(['idle', 'walk', 'run', 'sprint'], E_FLOW)) return 'sprint'
+    return 'flowsprint'
+  }
+}

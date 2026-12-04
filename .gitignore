@@ -1,0 +1,18 @@
+node_modules/
+dist/
+third_party/small-magic-mit/
+third_party/three-avbd-src/
+references/**/*.mp4
+references/**/*.png
+references/**/*.jpg
+references/**/*.webp
+test-results/
+playwright-report/
+*.log
+.env*
+tools/mocap/
+# original Elementalist concept sheets are ours and stay in the repo
+!references/heroes/**/*.png
+.claude/settings.local.json
+.vite/
+coverage/

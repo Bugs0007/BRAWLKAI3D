@@ -1,0 +1,131 @@
+{
+  "_note": "Starting numbers only. Units: metres, seconds, m/s. Capsule height 1.7 m, radius 0.35 m. Tune in ?lab=move. Flowbound reference: fire ground dash is a fixed 11.5 m (Build 33).",
+  "gravity": 28,
+  "fall_gravity_mult": 1.35,
+  "controller": {
+    "radius": 0.35,
+    "height": 1.7,
+    "step_up": 0.35,
+    "slope_limit_deg": 50,
+    "ground_snap": 0.3,
+    "kill_y": -25
+  },
+  "base": {
+    "run_speed": 8.5,
+    "sprint_speed": 11.5,
+    "ground_accel": 70,
+    "ground_decel": 55,
+    "air_accel": 30,
+    "air_control": 0.75,
+    "turn_rate_deg_s": 900,
+    "jump_vel": 10.5,
+    "double_jump_vel": 9.5,
+    "air_jumps": 1,
+    "jump_cut": 0.45,
+    "coyote_time": 0.1,
+    "jump_buffer": 0.12,
+    "momentum_keep_on_land": 0.85,
+    "max_momentum_speed": 20,
+    "momentum_decay": 6,
+    "sprint_after": 0.6,
+    "slide_friction": 4,
+    "min_jump_height": 1.0,
+    "shift_buffer": 0.25
+  },
+  "flow": {
+    "wall_kick_out": 8,
+    "wall_kick_up": 10,
+    "wall_kick_refresh_air_jump": true,
+    "wall_run_time": 0.6,
+    "wall_run_speed": 10,
+    "wall_run_up_speed": 7,
+    "ledge_grab_reach": 0.5,
+    "vault_max_height": 1.1,
+    "slide_min_speed": 7,
+    "slide_time": 0.6,
+    "slide_jump_bonus": 3,
+    "air_dash_speed": 18,
+    "air_dash_time": 0.16,
+    "air_dashes": 1,
+    "ground_pound_speed": 30,
+    "ground_pound_shock_radius": 3,
+    "landing_roll_min_fall": 6
+  },
+  "element_jump": {
+    "_note": "Element flavour on the ground jump. Earth: jump while sprinting forward = long leap. Air: jump while moving sideways = side flip.",
+    "earth_leap_speed": 16,
+    "earth_leap_up": 12,
+    "air_sideflip_speed": 11,
+    "air_sideflip_up": 9.5
+  },
+  "shift": {
+    "fire_dash": {
+      "length": 11.5,
+      "time": 0.18,
+      "cooldown": 1.2,
+      "aimed": true,
+      "trail_burns_grass": true,
+      "end_burst_radius": 2,
+      "pitch_min": -0.6,
+      "pitch_max": 1.2
+    },
+    "earth_ride": {
+      "speed": 16,
+      "max_time": 1.6,
+      "step_up": 0.8,
+      "jump_out_keeps_speed": true,
+      "cooldown": 2,
+      "ramp_max_deg": 25,
+      "ramp_time": 0.5,
+      "ramp_life": 3,
+      "steer_deg_s": 160
+    },
+    "ice_surf": {
+      "speed": 15,
+      "road_life": 3,
+      "road_width": 1.2,
+      "friction": 0.1,
+      "wall_ride": 2,
+      "cooldown": 1.0,
+      "max_time": 2.5,
+      "ramp_max_deg": 35,
+      "steer_deg_s": 200
+    },
+    "air_ball": {
+      "air_control": 1.8,
+      "gravity_scale": 0.4,
+      "max_time": 1.4,
+      "wall_bounce": 0.8,
+      "cooldown": 1.8,
+      "launch_speed": 12
+    },
+    "_note": "Shift moves follow the camera aim. Pitch inside +-0.15 rad counts as level. A Shift press during cooldown is buffered for base.shift_buffer s. Shift does not cancel a running Shift move: Jump leaves it, C drops out, max_time ends it."
+  },
+  "camera": {
+    "distance": 4.5,
+    "height": 1.6,
+    "shoulder_offset": 0.7,
+    "fov": 70,
+    "fov_sprint_add": 8,
+    "zoom_min": 2.5,
+    "zoom_max": 8,
+    "follow_lerp": 14,
+    "mouse_sens_default": 1
+  },
+  "juice": {
+    "squash_land": [
+      1.2,
+      0.8
+    ],
+    "stretch_jump": [
+      0.88,
+      1.15
+    ],
+    "afterimages": 4,
+    "afterimage_fade": 0.2,
+    "speed_lines_above": 14,
+    "hit_stop_frames_big": 4,
+    "ko_slowmo": 0.15,
+    "camera_shake_per_force": 0.02
+  }
+}

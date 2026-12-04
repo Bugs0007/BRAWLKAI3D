@@ -1,0 +1,15 @@
+ASSET LICENSE (copy this file to assets/heroes/<id>/ASSET-LICENSE.txt and fill every line)
+Every line below must have a real value. The test tests/asset-license.test.ts fails while any <FILL IN> is left.
+
+Model file:     public/heroes/<id>/model.glb
+Author:         <FILL IN>
+Source URL:     <FILL IN>
+Licence:        <FILL IN>   (for example CC0 1.0, CC-BY 4.0 with the credit line below)
+Licence URL:    <FILL IN>
+Date obtained:  <FILL IN>   (YYYY-MM-DD)
+Credit line:    <FILL IN>   (or "none needed" for CC0)
+Modifications:  <FILL IN>   (for example "none", or "scaled, bones renamed in Blender")
+
+Rules (CLAUDE.md): the only allowed outside character assets are CC0 MakeHuman / MPFB
+bodies and CMU motion capture. A model from any other source needs written approval from Bhagath
+and must never be a fan model or a ripped game model.

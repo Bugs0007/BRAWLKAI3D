@@ -1,0 +1,39 @@
+import { expect, test, type Page } from '@playwright/test'
+
+type Probe = { frames: number; error?: string }
+function watchErrors(page: Page): string[] {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(String(e)))
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()))
+  return errors
+}
+async function open(page: Page, url: string): Promise<void> {
+  await page.goto(url)
+  await page.waitForFunction(() => ((window as unknown as { __brawlkai?: Probe }).__brawlkai?.frames ?? 0) > 10, null, { timeout: 20_000 })
+}
+
+for (const q of ['?mode=train&hero=sasuke&foe=naruto', '?mode=1v1&hero=goku', '?mode=2v2&hero=zoro', '?mode=ffa&n=8&hero=yuno', '?mode=train&map=greybox&hero=ash']) {
+  test(`mode page ${q}`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'chromium only')
+    const errors = watchErrors(page)
+    await open(page, '/' + q + '&webgl')
+    const err = await page.evaluate(() => (window as unknown as { __brawlkai: Probe }).__brawlkai.error)
+    expect(err).toBeUndefined()
+    await page.waitForTimeout(1500)
+    expect(errors).toEqual([])
+  })
+}
+
+test('training panel lists moves and switches hero by mouse', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'chromium only')
+  await open(page, '/?mode=train&hero=sasuke&foe=naruto&webgl')
+  await expect(page.getByText('MOVES')).toBeVisible()
+  await page.getByRole('button', { name: 'GOKU', exact: true }).first().click()
+  await expect(page.getByText(/KAMEHAMEHA/i).first()).toBeVisible()
+})
+
+test('start menu has hero and mode buttons', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'chromium only')
+  await page.goto('/')
+  await expect(page.getByText(/TRAINING/i).first()).toBeVisible()
+})

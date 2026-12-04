@@ -1,0 +1,127 @@
+// One round. Fixed 60 Hz step, seeded RNG, plain data. The render layer reads
+// this and never writes it.
+import { botIntent } from './ai/wander'
+import { explodeEnv } from './level/living'
+import { killFighter, combatPost, combatPre, deadTick, makeOrbs, stepWorldCombat, type Orb, type Proj } from './combat/combat'
+import { stepAbilitiesWorld, initAbilities, type Shot, type Zone } from './abilities/engine'
+import { combat as CT, ticks } from './combat/tuning'
+import { ACT } from './fighter'
+import type { SimEvent } from './events'
+import { createFighter, type Fighter } from './fighter'
+import { hashState } from './hash'
+import type { Intent } from './input'
+import { NO_INPUT } from './input'
+import { greybox, type Level } from './level/greybox'
+import { makeLiving, stepLiving, type Living } from './level/living'
+import { loadLevel } from './level/registry'
+import { stepFighter, tk } from './movement/flow'
+import { heroTuning, HERO_IDS, type HeroId, type Tuning } from './movement/tuning'
+import type { Geo } from './physics/geom'
+import { makeRng, type Rng } from './rng'
+
+export const STEP_HZ = 60
+export const DT = 1 / STEP_HZ
+
+/** A road piece: kind 0 = ice (ice surf), 1 = rock (earth ride ramp). pitch = climb angle in radians. */
+export type Road = { x: number; y: number; z: number; yaw: number; pitch: number; kind: number; born: number; owner: number }
+
+export type World = {
+  tick: number
+  /** match end: a team with this many kills wins (0 = never ends) */
+  killLimit: number
+  /** winning team, or -1 while the match runs */
+  winner: number
+  seed: number
+  rng: Rng
+  fighters: Fighter[]
+  roads: Road[]
+  projs: Proj[]
+  nextProj: number
+  orbs: Orb[]
+  orbT: number
+  shots: Shot[]
+  nextShot: number
+  zones: Zone[]
+  /** training: no cooldowns */
+  free: boolean
+  living: Living
+  killQueue: number[]
+  explosions: { x: number; y: number; z: number; r: number; dmg: number; kb: number; fire: number }[]
+  /** training: orbs never run out */
+  infOrbs: boolean
+  profiles: Record<HeroId, Tuning>
+  /** this tick's events (cleared at the start of each step, not hashed) */
+  events: SimEvent[]
+  /** static level geometry (not hashed: it never changes in Phase 1 and 2) */
+  geo: Geo
+  level: Level
+}
+
+export type WorldSetup = { seed: number; map?: string; killLimit?: number; fighters: { hero: HeroId; bot?: number; team?: number; spawn?: number }[] }
+
+export function createWorld(setup: WorldSetup): World {
+  const level = loadLevel(setup.map)
+  const profiles = {} as Record<HeroId, Tuning>
+  for (const h of HERO_IDS) profiles[h] = heroTuning(h)
+  const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, level.spawns[(s.spawn ?? i) % level.spawns.length]!, s.bot ?? 0, s.team ?? i))
+  const w0 = { geo: level.geo }
+  for (const f of fighters) initAbilities(f)
+  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  w.living = makeLiving(w)
+  return w
+}
+
+/** Explosions of props and queued deaths (hazards), after all other steps. */
+function resolveLiving(w: World): void {
+  while (w.explosions.length > 0) {
+    const e = w.explosions.shift()!
+    explodeEnv(w, e)
+  }
+  for (const id of w.killQueue) {
+    const f = w.fighters[id]
+    if (f && f.act !== ACT.DEAD) killFighter(w, f)
+  }
+  w.killQueue.length = 0
+}
+
+/** Advance one fixed step. intents[i] drives fighters[i]; bots ignore it. */
+export function step(w: World, intents: readonly Intent[]): void {
+  w.events.length = 0
+  for (let i = 0; i < w.fighters.length; i++) {
+    const f = w.fighters[i]!
+    const raw = f.bot > 0 ? botIntent(w, f) : (intents[i] ?? NO_INPUT)
+    if (f.act === ACT.DEAD) {
+      deadTick(w, f)
+      f.prevButtons = raw.buttons
+      continue
+    }
+    if (f.hitstop > 0) {
+      f.hitstop -= 1
+      f.prevButtons = raw.buttons
+      continue
+    }
+    const falls = f.falls
+    stepFighter(w, f, combatPre(w, f, raw))
+    f.prevButtons = raw.buttons // combat edges use the unmasked buttons
+    combatPost(w, f, falls)
+  }
+  stepWorldCombat(w)
+  stepAbilitiesWorld(w)
+  stepLiving(w)
+  resolveLiving(w)
+  // ice roads melt
+  let k = 0
+  while (k < w.roads.length) {
+    const r = w.roads[k]!
+    const prof = w.profiles[w.fighters[r.owner]?.hero ?? 'tide']!.shift
+    const life = tk(r.kind === 1 ? prof.earth_ride.ramp_life : prof.ice_surf.road_life)
+    if (w.tick - r.born >= life) w.roads.splice(k, 1)
+    else k++
+  }
+  w.tick += 1
+}
+
+/** Hash of everything that decides the future of the round. */
+export function snapshotHash(w: World): string {
+  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, projs: w.projs, shots: w.shots, zones: w.zones, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
+}

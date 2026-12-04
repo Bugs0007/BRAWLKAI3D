@@ -1,0 +1,60 @@
+{
+  "_note": "Combat numbers. Seconds unless named. Damage in HP. Speeds in m/s. One source of truth: the sim reads this file; hero blocks only scale it. Buffs only (CLAUDE.md rule 1).",
+  "hp": 100,
+  "form_layer_hp": 30,
+  "max_forms": 4,
+  "form_damage_bonus": 0.12,
+  "respawn_time": 3,
+  "respawn_invuln": 1.5,
+  "ringout_credit_time": 4,
+  "move_scale_light": 0.35,
+  "move_scale_charge": 0.4,
+  "move_scale_guard": 0.5,
+  "hit_range_vertical": 1.3,
+  "hit_arc_cos": 0.42,
+  "target_radius": 0.4,
+  "light": [
+    { "startup": 0.1, "active": 0.08, "recovery": 0.18, "damage": 7, "reach": 1.9, "knockback": 4, "up": 1.5, "stagger": 0.3, "lunge": 2.5, "hitstop": 0.05 },
+    { "startup": 0.09, "active": 0.08, "recovery": 0.18, "damage": 8, "reach": 1.9, "knockback": 4.5, "up": 1.5, "stagger": 0.3, "lunge": 2.5, "hitstop": 0.05 },
+    { "startup": 0.14, "active": 0.1, "recovery": 0.35, "damage": 12, "reach": 2.2, "knockback": 9, "up": 4, "stagger": 0.45, "lunge": 4, "hitstop": 0.09 }
+  ],
+  "chain_window": 0.35,
+  "heavy": {
+    "charge_max": 1.2,
+    "windup": 0.15,
+    "recovery": 0.35,
+    "damage_min": 12,
+    "damage_max": 30,
+    "speed": 26,
+    "turn_deg_s": 40,
+    "radius": 0.45,
+    "life": 2.2,
+    "knockback_min": 6,
+    "knockback_max": 14,
+    "up": 5,
+    "stagger": 0.6,
+    "hitstop": 0.1
+  },
+  "guard": { "max": 60, "damage_mult": 0.2, "knockback_mult": 0.25, "arc_cos": 0.5, "regen": 12, "break_stagger": 1.0, "hitstop": 0.04 },
+  "poise_regen": 8,
+  "knockback_decay": 0.94,
+  "knockback_time": 0.45,
+  "orbs": {
+    "target": 2,
+    "first_spawn": 5,
+    "respawn": 12,
+    "radius": 1.3,
+    "spots": [
+      [10, -8],
+      [-12, 8],
+      [24, 24],
+      [-30, -20]
+    ]
+  },
+  "heroes": {
+    "ember": { "attack_speed": 1.2, "damage": 1.1, "reach": 1, "knockback": 1, "poise": 0 },
+    "tide": { "attack_speed": 1.15, "damage": 1.12, "reach": 1.3, "knockback": 1.1, "poise": 0 },
+    "boulder": { "attack_speed": 0.9, "damage": 1.2, "reach": 1, "knockback": 1.1, "poise": 10 },
+    "gale": { "attack_speed": 1.2, "damage": 1.18, "reach": 1.1, "knockback": 1.4, "poise": 0 }
+  }
+}

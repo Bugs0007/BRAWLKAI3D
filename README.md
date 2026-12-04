@@ -1,0 +1,80 @@
+# BRAWLKAI 3D
+
+A 3D third-person arena brawler that runs in the browser. It is the 3D sister of Brawlkai 2D (brawlkai.vercel.app).
+
+- **Movement:** supernatural "flow" movement: slide, double jump, air dash, wall run, wall kick, and element Shift moves for the four original Elementalists.
+- **Combat:** 3-hit light string, charged heavy bolt, guard, power orbs that add form layers, E / F / R / V kits per hero.
+- **Living terrain:** fire that spreads, craters, stone and ice walls, explosive props, a wooden building that burns.
+- **Heroes:** 20 data-driven heroes. 4 original (EMBER, TIDE, BOULDER, GALE) and 16 anime heroes ported from the 2D game.
+- **Tech:** TypeScript, Vite, three.js (WebGPU with a WebGL2 fallback). The game logic is our own deterministic simulation.
+
+Status: playtest build. It is playable, but many parts are approximations. See `docs/PROGRESS.md` and `docs/ROSTER.md`.
+
+## Quick start
+
+You need Node 22 (Node 20.19 or newer also works).
+
+```
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and click the game to lock the mouse. Esc frees the mouse.
+
+| Address | What |
+|---|---|
+| `/` | Start menu (mouse) |
+| `/?mode=train&hero=naruto&foe=sasuke` | Training room: dummy, hero switch, zero cooldowns, hitboxes, slow motion |
+| `/?mode=1v1&hero=goku` | 1v1 against a bot |
+| `/?mode=2v2&hero=zoro` or `3v3` | Team match |
+| `/?mode=ffa&n=8&hero=yuno` | Free for all, 3 to 8 fighters |
+| `/?lab=move&hero=tide` | Movement lab with tuning sliders |
+| `/?lab=anim` | Animation lab: every state and clip |
+| `/?lab=chars` and `/?lab=chars&compare` | Hero looks and a height line-up |
+
+## Controls
+
+| Key | Action |
+|---|---|
+| W A S D | Move. Hold W to sprint. |
+| Mouse | Aim and camera. Wheel zooms. |
+| Space | Jump. Twice: double jump. Next to a wall: wall kick. |
+| Shift | Shift move (element move, flight, blink or rush, by hero) |
+| Q | Air dash |
+| C | Slide, ground pound in the air, drop from a ledge |
+| Left mouse | Light string (3 hits) |
+| Right mouse | Heavy bolt. Hold to charge. |
+| X | Guard |
+| E / F | Hero moves 1 and 2 |
+| R | Ultimate (needs form 1 or higher) |
+| V | Chord special |
+| T | Reset (training room) |
+
+## Where to read next
+
+| File | Read it to learn |
+|---|---|
+| `docs/ONBOARDING.md` | How to work on the project (start here, also for your Claude) |
+| `docs/ARCHITECTURE.md` | How the game works inside |
+| `CLAUDE.md` | Rules that Claude Code reads every session |
+| `docs/PROGRESS.md` | What is done and what is next |
+| `docs/DECISIONS.md` | Why things are the way they are |
+| `docs/ROSTER.md` | Every hero, move and mechanic from the 2D game, with status |
+| `docs/PLAN.md` | The 13-phase plan |
+| `docs/ANIMATION-STATUS.md` | Every animation state and its status |
+| `docs/ADDING-A-HERO-MODEL.md` | How to give a hero its own .glb model |
+| `docs/specs/` | Numbers: movement, combat, element rules |
+| `THIRD-PARTY-NOTICES.md` | Licences of the code and assets we use |
+
+## Check your work
+
+```
+npm run typecheck     # types
+npm test              # unit tests (Vitest)
+npm run test:e2e      # browser tests (Playwright)
+npm run gates         # everything, plus build, bundle size and frame times
+```
+
+## Licence note
+
+This is a non-commercial fan project. Anime character names and designs belong to their owners. Keep the repo private. Third-party code and assets are listed in `THIRD-PARTY-NOTICES.md`.

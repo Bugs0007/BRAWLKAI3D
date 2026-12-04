@@ -1,0 +1,106 @@
+// Placeholder bot (Phase 1, ?bot=0..1): runs between waypoints, jumps at
+// walls, uses its Shift move now and then. Skill scales how often it acts.
+// Real bots (navmesh + utility AI) come in Phase 8.
+import { atan2, TWO_PI } from '../dmath'
+import { ACT } from '../fighter'
+import type { Fighter } from '../fighter'
+import { AIM_UNITS, BTN, type Intent } from '../input'
+import { next } from '../rng'
+import type { World } from '../world'
+import { abilityOf, SLOT_KEYS } from '../abilities/engine'
+import { formLevel } from '../abilities/forms'
+
+const sq = (x: number): number => x * x
+
+const WAYPOINTS: [number, number][] = [
+  [0, 10],
+  [14, 6],
+  [20, -10],
+  [8, -18],
+  [-10, -12],
+  [-26, -6],
+  [-24, 12],
+  [-6, 24],
+  [16, 30],
+]
+
+/** Each bot changes waypoint every 4 s; no extra memory needed. */
+const targetOf = (w: World, f: Fighter): number => Math.floor(w.tick / 240 + f.id * 3) % WAYPOINTS.length
+
+export function botIntent(w: World, f: Fighter): Intent {
+  const skill = f.bot / 100
+  const wp = WAYPOINTS[targetOf(w, f)]!
+  let tx = wp[0]
+  let tz = wp[1]
+  // nearest living enemy
+  let foe: Fighter | null = null
+  let best = 1e9
+  for (const o of w.fighters) {
+    if (o === f || o.team === f.team || o.act === ACT.DEAD) continue
+    const d = sq(o.pos.x - f.pos.x) + sq(o.pos.z - f.pos.z)
+    if (d < best) {
+      best = d
+      foe = o
+    }
+  }
+  const dist = Math.sqrt(best)
+  // a power orb close by is worth a detour
+  let orbGo = false
+  if (f.formHp < 90) {
+    let od = 30 * 30
+    for (const o of w.orbs) {
+      if (!o.on) continue
+      const d = sq(o.x - f.pos.x) + sq(o.z - f.pos.z)
+      if (d < od) {
+        od = d
+        tx = o.x
+        tz = o.z
+        orbGo = true
+      }
+    }
+  }
+  const fighting = foe !== null && dist < 28 && !(orbGo && dist > 6)
+  if (fighting) {
+    tx = foe!.pos.x
+    tz = foe!.pos.z
+  }
+  const dx = tx - f.pos.x
+  const dz = tz - f.pos.z
+  const yawRad = atan2(-dx, -dz)
+  let yaw = Math.round((yawRad / TWO_PI) * AIM_UNITS) % AIM_UNITS
+  if (yaw < 0) yaw += AIM_UNITS
+  let buttons = 0
+  let pitch = 0
+  let mz = 127
+  const r = next(w.rng)
+  if (fighting) {
+    const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)
+    pitch = Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS)
+    if (dist < 2.3) {
+      mz = 20
+      if ((w.tick + f.id * 2) % 6 < 3 && r < 0.3 + 0.7 * skill) buttons |= BTN.LIGHT
+      if (foe!.act === ACT.LIGHT && r < 0.05 * skill + 0.01) buttons |= BTN.GUARD
+    } else if (dist > 5 && dist < 30 && skill > 0.35 && (w.tick + f.id * 23) % 200 < 45) {
+      buttons |= BTN.HEAVY
+      mz = 0
+    }
+    if (f.act === ACT.GUARD && foe!.act === ACT.LIGHT) buttons |= BTN.GUARD
+    // abilities: try one slot now and then when it is ready
+    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && r < 0.05 + 0.1 * skill) {
+      const s0 = Math.floor(next(w.rng) * 4) % 4
+      for (let k = 0; k < 4; k++) {
+        const s = (s0 + k) % 4
+        const ab = abilityOf(f, s)
+        if (!ab || f.ch[s]! <= 0 || (ab.minForm ?? 0) > formLevel(f) || (f.clone > 0 && s !== 0)) continue
+        if (s === 3 && dist > 8) continue
+        buttons |= SLOT_KEYS[s]!
+        break
+      }
+    }
+  }
+  if (f.touchWallX !== 0 || f.touchWallZ !== 0 || r < 0.01 * skill) buttons |= BTN.JUMP
+  if (!fighting && r > 1 - 0.004 * skill) buttons |= BTN.SHIFT
+  // hold jump a few ticks so presses register as edges only sometimes
+  if ((f.prevButtons & BTN.JUMP) !== 0 && f.vel.y > 0) buttons |= BTN.JUMP
+  return { buttons, mx: 0, mz, yaw, pitch }
+}

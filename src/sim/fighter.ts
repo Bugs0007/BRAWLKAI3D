@@ -1,0 +1,238 @@
+// Fighter state. Plain data only (hashed every snapshot).
+import type { Element, HeroId } from './movement/tuning'
+import { heroCombat } from './combat/tuning'
+import { HEROES } from './movement/tuning'
+import { heroDef } from '../data/heroes'
+import type { V3 } from './vec'
+
+/** combat act */
+export const ACT = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7 } as const
+
+export type MoveState =
+  | 'ground'
+  | 'air'
+  | 'slide'
+  | 'roll'
+  | 'airdash'
+  | 'pound'
+  | 'wallrun'
+  | 'ledge'
+  | 'firedash'
+  | 'earthride'
+  | 'icesurf'
+  | 'airball'
+  | 'rush' // dash Shift: charge with a shoulder hit
+  | 'blinkstep' // blink Shift: a short fast step
+  | 'skyflight' // flight Shift: aim-steered flight
+
+export type Fighter = {
+  id: number
+  hero: HeroId
+  element: Element | 'none' // 'none' for anime heroes (they have no element Shift move)
+  shiftKind: 'element' | 'flight' | 'blink' | 'dash'
+  rushHit: number[] // fighters the current rush already hit
+  bot: number // 0 = human, 1..100 = bot skill in percent
+  pos: V3
+  vel: V3
+  facing: number // radians, 0 faces -z
+  aimYaw: number
+  aimPitch: number
+  state: MoveState
+  st: number // ticks in state
+  grounded: boolean
+  gny: number
+  airJumps: number
+  airDashes: number
+  wallRuns: number
+  coyote: number
+  jumpBuf: number
+  jumpCut: boolean // a jump is rising and can still be cut short
+  sprintT: number
+  landLag: number
+  wallLock: number
+  lastWallX: number
+  lastWallZ: number
+  touchWallX: number // wall touched in the last move (0, 0 when none)
+  touchWallZ: number
+  modeX: number // direction of the current dash / ride / surf / slide
+  modeY: number
+  modeZ: number
+  modeSpeed: number
+  wallMode: number // wall run: 1 along, 2 up
+  shiftCd: number
+  shiftBuf: number // ticks left on a Shift press buffered during cooldown
+  rideY: number // ice surf / earth ramp: height of the road under the feet
+  jumpY: number // take-off height of the current jump (minimum jump height)
+  airTopY: number
+  ledgeX: number
+  ledgeZ: number
+  ledgeTop: number
+  roadDist: number
+  prevButtons: number
+  spawn: V3
+  falls: number
+  // combat
+  team: number
+  hp: number
+  formHp: number // layered form health above hp; form = ceil(formHp / layer)
+  act: number // ACT.*
+  actT: number // ticks in the current act
+  combo: number // next light string step 0..2
+  chain: number // ticks left to continue the string
+  lightBuf: boolean
+  charge: number // ticks of heavy charge
+  hitMask: number // bit i = fighter i already hit by this swing
+  hitstop: number
+  invuln: number
+  stagger: number // ticks left
+  kbX: number
+  kbZ: number
+  kbT: number
+  guardHp: number
+  poise: number // armour points left (hero with poise > 0 shrugs off light hits while attacking)
+  lastHitBy: number
+  lastHitT: number
+  respawnT: number
+  kills: number
+  deaths: number
+  // abilities (src/sim/abilities)
+  maxHp: number
+  cd: number[] // cooldown ticks per slot E F R Q
+  ch: number[] // charges left per slot
+  chT: number[] // ticks to the next charge
+  cast: number // slot + 1 while casting, else 0
+  castT: number
+  castI: number // pattern index, -1 = windup
+  castP: number // ticks in the pattern
+  castK: number // charge ticks held
+  castHit: number[]
+  cdx: number // locked aim direction of the cast
+  cdy: number
+  cdz: number
+  mkx: number // marked point
+  mky: number
+  mkz: number
+  bT: number // buff ticks
+  bSpeed: number
+  bDmg: number
+  bKb: number
+  bReduce: number
+  bFly: boolean
+  bReflect: number
+  bDodge: number
+  fly: number // 1 while in flight mode
+  burnT: number
+  giant: number // body scale (giant avatar)
+  giantT: number
+  owner: number // clone: id of the owner, else -1
+  clone: number // clone life ticks (0 = not a clone)
+  cloneDmg: number
+  gravMul: number // map gravity zones
+  slowT: number // ticks slowed (frost pool)
+}
+
+export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team = id): Fighter {
+  return {
+    id,
+    hero,
+    element: HEROES[hero]!.element,
+    shiftKind: heroDef(hero).shift.kind,
+    rushHit: [],
+    bot,
+    pos: { x: spawn.x, y: spawn.y, z: spawn.z },
+    vel: { x: 0, y: 0, z: 0 },
+    facing: 0,
+    aimYaw: 0,
+    aimPitch: 0,
+    state: 'air',
+    st: 0,
+    grounded: false,
+    gny: 1,
+    airJumps: 0,
+    airDashes: 0,
+    wallRuns: 1,
+    coyote: 0,
+    jumpBuf: 0,
+    jumpCut: false,
+    sprintT: 0,
+    landLag: 0,
+    wallLock: 0,
+    lastWallX: 0,
+    lastWallZ: 0,
+    touchWallX: 0,
+    touchWallZ: 0,
+    modeX: 0,
+    modeY: 0,
+    modeZ: 0,
+    modeSpeed: 0,
+    wallMode: 0,
+    shiftCd: 0,
+    shiftBuf: 0,
+    rideY: spawn.y,
+    jumpY: spawn.y,
+    airTopY: spawn.y,
+    ledgeX: 0,
+    ledgeZ: 0,
+    ledgeTop: 0,
+    roadDist: 0,
+    prevButtons: 0,
+    spawn: { x: spawn.x, y: spawn.y, z: spawn.z },
+    falls: 0,
+    team,
+    hp: heroCombat(hero).hp,
+    formHp: 0,
+    act: 0,
+    actT: 0,
+    combo: 0,
+    chain: 0,
+    lightBuf: false,
+    charge: 0,
+    hitMask: 0,
+    hitstop: 0,
+    invuln: 0,
+    stagger: 0,
+    kbX: 0,
+    kbZ: 0,
+    kbT: 0,
+    guardHp: 60,
+    poise: heroCombat(hero).poise,
+    lastHitBy: -1,
+    lastHitT: 0,
+    respawnT: 0,
+    kills: 0,
+    deaths: 0,
+    maxHp: heroCombat(hero).hp,
+    cd: [0, 0, 0, 0],
+    ch: [0, 0, 0, 0],
+    chT: [0, 0, 0, 0],
+    cast: 0,
+    castT: 0,
+    castI: -1,
+    castP: 0,
+    castK: 0,
+    castHit: [],
+    cdx: 0,
+    cdy: 0,
+    cdz: -1,
+    mkx: 0,
+    mky: 0,
+    mkz: 0,
+    bT: 0,
+    bSpeed: 1,
+    bDmg: 1,
+    bKb: 1,
+    bReduce: 0,
+    bFly: false,
+    bReflect: 0,
+    bDodge: 0,
+    fly: 0,
+    burnT: 0,
+    giant: 1,
+    giantT: 0,
+    owner: -1,
+    clone: 0,
+    cloneDmg: 1,
+    gravMul: 1,
+    slowT: 0,
+  }
+}

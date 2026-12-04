@@ -1,0 +1,416 @@
+// Combat core: light string, charged heavy (a homing bolt), guard, hit stop,
+// knockback, stagger, armour, forms (layered form health), orbs, KO, respawn,
+// ring-out credit. Pure and deterministic; the render layer only reads it.
+// Hit volumes are sim volumes in front of the fighter (a short arc and a
+// sphere on the bolt), not render bones, so the sim stays render free.
+import { ACT, type Fighter } from '../fighter'
+import { cos, DEG, sin } from '../dmath'
+import { aimPitchRad, aimYawRad, BTN, type Intent } from '../input'
+import { next } from '../rng'
+import { terrainAt, raycast } from '../physics/geom'
+import type { World } from '../world'
+import { combat as C, heroCombat, ticks } from './tuning'
+import { hurtWorld } from '../level/living'
+import { abilityInput, cancelCast, castTick } from '../abilities/engine'
+import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd } from '../abilities/forms'
+
+export type Proj = { id: number; owner: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; speed: number; born: number; dmg: number; kb: number; charge: number }
+export type Orb = { x: number; y: number; z: number; on: boolean }
+
+export const formOf = formLevel
+export const alive = (f: Fighter): boolean => f.act !== ACT.DEAD
+
+function emit(w: World, kind: Parameters<typeof w.events.push>[0]['kind'], f: Fighter, a = 0): void {
+  w.events.push({ kind, f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a })
+}
+
+export function makeOrbs(w: Pick<World, 'geo'>): Orb[] {
+  return C.orbs.spots.map(([x, z]) => {
+    const h = terrainAt(w.geo.hf, x!, z!)
+    return { x: x!, y: (h?.h ?? 0) + 1, z: z!, on: false }
+  })
+}
+
+const fwd = (yaw: number): [number, number] => [-sin(yaw), -cos(yaw)]
+
+function startSwing(w: World, f: Fighter, yaw: number): void {
+  const hc = heroCombat(f.hero)
+  const s = C.light[f.combo]!
+  f.act = ACT.LIGHT
+  f.actT = 0
+  f.hitMask = 0
+  f.lightBuf = false
+  f.facing = yaw
+  const [fx, fz] = fwd(yaw)
+  if (f.grounded) {
+    f.kbX = fx * s.lunge * hc.attack_speed
+    f.kbZ = fz * s.lunge * hc.attack_speed
+    f.kbT = ticks(0.1)
+  }
+  emit(w, 'swing', f, f.combo)
+}
+
+function endAct(f: Fighter): void {
+  f.act = ACT.NONE
+  f.actT = 0
+}
+
+/** Combat part of one fighter's tick, before movement. Returns the intent movement should see. */
+export function combatPre(w: World, f: Fighter, i: Intent): Intent {
+  const hc = heroCombat(f.hero)
+  const pressed = i.buttons & ~f.prevButtons
+  const yaw = aimYawRad(i)
+  if (f.invuln > 0) f.invuln -= 1
+  if (f.chain > 0) f.chain -= 1
+  else if (f.act === ACT.NONE) f.combo = 0
+  if (f.lastHitT > 0) f.lastHitT -= 1
+  const started = abilityInput(w, f, i, pressed)
+  void started
+  const maxPoise = hc.poise
+  if (maxPoise > 0 && f.poise < maxPoise && f.act !== ACT.STAGGER) f.poise = Math.min(maxPoise, f.poise + C.poise_regen / 60)
+  if (f.act !== ACT.GUARD && f.guardHp < C.guard.max) f.guardHp = Math.min(C.guard.max, f.guardHp + C.guard.regen / 60)
+
+  const canAct = (f.state === 'ground' || f.state === 'air') && f.act !== ACT.STAGGER
+  let mv = 1
+  let mask = i.buttons
+  switch (f.act) {
+    case ACT.NONE: {
+      if (!canAct) break
+      if (i.buttons & BTN.GUARD && f.guardHp > 5) {
+        f.act = ACT.GUARD
+        f.actT = 0
+      } else if (pressed & BTN.LIGHT || (i.buttons & BTN.LIGHT && f.chain > 0)) startSwing(w, f, yaw)
+      else if (i.buttons & BTN.HEAVY) {
+        f.act = ACT.CHARGE
+        f.actT = 0
+        f.charge = 0
+        f.facing = yaw
+        emit(w, 'charge', f)
+      }
+      break
+    }
+    case ACT.LIGHT: {
+      const s = C.light[f.combo]!
+      const sp = hc.attack_speed
+      const startup = Math.round(ticks(s.startup) / sp)
+      const active = Math.round(ticks(s.active) / sp)
+      const recovery = Math.round(ticks(s.recovery) / sp)
+      mv = C.move_scale_light
+      if (pressed & BTN.LIGHT) f.lightBuf = true
+      if (f.actT >= startup && f.actT < startup + active) hitMelee(w, f, yaw, s, hc)
+      const endAt = startup + active + recovery
+      const chainFrom = startup + active + (recovery >> 1)
+      if (f.lightBuf && f.combo < 2 && f.actT >= chainFrom) {
+        f.combo += 1
+        f.chain = ticks(C.chain_window)
+        startSwing(w, f, yaw)
+        break
+      }
+      f.actT += 1
+      if (f.actT >= endAt) {
+        f.combo = f.combo >= 2 ? 0 : f.combo + 1
+        f.chain = f.combo === 0 ? 0 : ticks(C.chain_window)
+        endAct(f)
+      }
+      break
+    }
+    case ACT.CHARGE: {
+      mv = C.move_scale_charge
+      f.facing = yaw
+      f.charge = Math.min(ticks(C.heavy.charge_max), f.charge + 1)
+      f.actT += 1
+      if (!(i.buttons & BTN.HEAVY)) {
+        f.act = ACT.RELEASE
+        f.actT = 0
+      }
+      break
+    }
+    case ACT.RELEASE: {
+      mv = C.move_scale_charge
+      f.facing = yaw
+      const wind = Math.round(ticks(C.heavy.windup) / hc.attack_speed)
+      if (f.actT === wind) shoot(w, f, i)
+      f.actT += 1
+      if (f.actT >= wind + ticks(C.heavy.recovery)) endAct(f)
+      break
+    }
+    case ACT.GUARD: {
+      mv = C.move_scale_guard
+      f.guardHp -= 0.02 // holding costs a little
+      f.actT += 1
+      if (!(i.buttons & BTN.GUARD) || f.guardHp <= 0 || !canAct) endAct(f)
+      break
+    }
+    case ACT.CAST: {
+      mv = castTick(w, f, i)
+      break
+    }
+    case ACT.STAGGER: {
+      mv = 0
+      mask = 0
+      f.stagger -= 1
+      if (f.stagger <= 0) endAct(f)
+      break
+    }
+  }
+  if (mv === 1 && mask === i.buttons) return i
+  return { buttons: mask & ~(BTN.LIGHT | BTN.HEAVY | BTN.GUARD), mx: Math.round(i.mx * mv), mz: Math.round(i.mz * mv), yaw: i.yaw, pitch: i.pitch }
+}
+
+function hitMelee(w: World, f: Fighter, yaw: number, s: (typeof C.light)[number], hc: ReturnType<typeof heroCombat>): void {
+  const [fx, fz] = fwd(yaw)
+  const reach = s.reach * hc.reach + reachAdd(f) + C.target_radius
+  if (f.actT === Math.round(ticks(s.startup) / hc.attack_speed)) hurtWorld(w, f.pos.x + fx * reach * 0.6, f.pos.y + 1, f.pos.z + fz * reach * 0.6, 0.8, s.damage * hc.damage, 0)
+  for (const t of w.fighters) {
+    if (t === f || t.team === f.team || !alive(t) || t.invuln > 0 || f.hitMask & (1 << t.id)) continue
+    const dx = t.pos.x - f.pos.x
+    const dz = t.pos.z - f.pos.z
+    const d = Math.sqrt(dx * dx + dz * dz)
+    if (d > reach || Math.abs(t.pos.y - f.pos.y) > C.hit_range_vertical) continue
+    if (d > 0.3 && (dx * fx + dz * fz) / d < C.hit_arc_cos) continue
+    f.hitMask |= 1 << t.id
+    const kbDir = d > 0.01 ? [dx / d, dz / d] : [fx, fz]
+    deal(w, f, t, s.damage * hc.damage, kbDir[0]!, kbDir[1]!, s.knockback * hc.knockback, s.up, ticks(s.stagger), ticks(s.hitstop), f.combo === 2) // the string's third hit pierces armour
+  }
+}
+
+function shoot(w: World, f: Fighter, i: Intent): void {
+  const hc = heroCombat(f.hero)
+  const k = f.charge / ticks(C.heavy.charge_max)
+  const yaw = aimYawRad(i)
+  const pit = aimPitchRad(i)
+  const cp = cos(pit)
+  const h = C.heavy
+  w.projs.push({
+    id: w.nextProj++,
+    owner: f.id,
+    x: f.pos.x - sin(yaw) * 0.9,
+    y: f.pos.y + 1.2,
+    z: f.pos.z - cos(yaw) * 0.9,
+    dx: -sin(yaw) * cp,
+    dy: sin(pit),
+    dz: -cos(yaw) * cp,
+    speed: h.speed,
+    born: w.tick,
+    dmg: (h.damage_min + (h.damage_max - h.damage_min) * k) * hc.damage,
+    kb: (h.knockback_min + (h.knockback_max - h.knockback_min) * k) * hc.knockback,
+    charge: k,
+  })
+  emit(w, 'shoot', f, k)
+  f.charge = 0
+}
+
+/** Apply a hit. Handles guard, armour, form health, stagger, knockback, hit stop, KO. */
+export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number, kz: number, kb: number, up: number, stagger: number, hitstop: number, heavy: boolean): void {
+  let dmg = dmgIn * dmgMul(a) * (a.clone > 0 ? a.cloneDmg : 1)
+  kb *= kbMul(a)
+  const dodge = dodgeChance(t)
+  if (dodge > 0 && t.act !== ACT.STAGGER && next(w.rng) < dodge) {
+    t.invuln = Math.max(t.invuln, ticks(0.3))
+    emit(w, 'block', t, 0)
+    return
+  }
+  if (t.bT > 0 && t.bReduce > 0) dmg *= 1 - t.bReduce
+  // guard: attacker must be in front of the guarding fighter
+  const [gx, gz] = fwd(t.facing)
+  if (t.act === ACT.GUARD && -(kx * gx + kz * gz) >= C.guard.arc_cos) {
+    dmg *= C.guard.damage_mult
+    kb *= C.guard.knockback_mult
+    up = 0
+    t.guardHp -= dmgIn
+    t.hitstop = a.hitstop = Math.max(a.hitstop, ticks(C.guard.hitstop))
+    if (t.guardHp <= 0) {
+      t.guardHp = 0
+      t.act = ACT.STAGGER
+      t.stagger = ticks(C.guard.break_stagger)
+      emit(w, 'guardbreak', t)
+    } else emit(w, 'block', t, dmg)
+    applyDamage(w, a, t, dmg)
+    pushBack(t, kx, kz, kb, up)
+    return
+  }
+  const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE) && !heavy
+  if (armoured) {
+    t.poise -= dmg // armour wears off; a hit bigger than what is left staggers
+    kb *= 0.3
+    up = 0
+  } else {
+    t.poise = 0
+    cancelCast(t)
+    t.act = ACT.STAGGER
+    t.actT = 0
+    t.stagger = stagger
+    t.charge = 0
+    t.lightBuf = false
+  }
+  a.hitstop = Math.max(a.hitstop, hitstop)
+  t.hitstop = Math.max(t.hitstop, hitstop)
+  applyDamage(w, a, t, dmg)
+  emit(w, 'hit', t, dmg)
+  pushBack(t, kx, kz, kb, up)
+}
+
+function pushBack(t: Fighter, kx: number, kz: number, kb: number, up: number): void {
+  t.kbX = kx * kb
+  t.kbZ = kz * kb
+  t.kbT = ticks(C.knockback_time)
+  if (up > 0) {
+    t.vel.y = up
+    t.grounded = false
+    t.state = 'air'
+    t.st = 0
+  }
+}
+
+function applyDamage(w: World, a: Fighter, t: Fighter, dmg: number): void {
+  const before = formOf(t)
+  const take = Math.min(t.formHp, dmg)
+  t.formHp -= take
+  t.hp -= dmg - take
+  t.lastHitBy = a.id
+  t.lastHitT = ticks(C.ringout_credit_time)
+  if (before > formOf(t)) emit(w, 'formbreak', t, formOf(t))
+  if (t.hp <= 0) ko(w, t, false)
+}
+
+export const killFighter = (w: World, t: Fighter): void => ko(w, t, false)
+
+function ko(w: World, t: Fighter, ringout: boolean): void {
+  if (t.act === ACT.DEAD) return
+  t.hp = 0
+  cancelCast(t)
+  t.fly = 0
+  t.burnT = 0
+  t.giant = 1
+  t.act = ACT.DEAD
+  t.actT = 0
+  t.respawnT = ticks(C.respawn_time)
+  t.deaths += 1
+  t.formHp = 0
+  t.kbT = 0
+  if (t.lastHitBy >= 0 && t.lastHitT > 0) {
+    const k = w.fighters[t.lastHitBy]
+    if (k && k !== t) {
+      k.kills += 1
+      if (w.killLimit > 0 && w.winner < 0) {
+        let tk = 0
+        for (const o of w.fighters) if (o.team === k.team) tk += o.kills
+        if (tk >= w.killLimit) {
+          w.winner = k.team
+          emit(w, 'victory', k)
+        }
+      }
+    }
+  }
+  emit(w, 'ko', t, ringout ? 1 : 0)
+}
+
+/** After movement: ring-out check, respawn timer. Returns true while the fighter is out of play. */
+export function combatPost(w: World, f: Fighter, fallsBefore: number): void {
+  if (f.falls !== fallsBefore && f.act !== ACT.DEAD) {
+    f.invuln = 0
+    ko(w, f, true)
+  }
+}
+
+/** Dead fighters wait here instead of moving. */
+export function deadTick(w: World, f: Fighter): void {
+  f.respawnT -= 1
+  if (f.respawnT > 0) return
+  f.pos.x = f.spawn.x
+  f.pos.y = f.spawn.y
+  f.pos.z = f.spawn.z
+  f.vel.x = f.vel.y = f.vel.z = 0
+  f.kbT = 0
+  f.hp = f.maxHp
+  f.act = ACT.NONE
+  f.state = 'air'
+  f.st = 0
+  f.airTopY = f.pos.y
+  f.invuln = ticks(C.respawn_invuln)
+  f.lastHitBy = -1
+  f.guardHp = C.guard.max
+  f.poise = heroCombat(f.hero).poise
+  emit(w, 'respawn', f)
+}
+
+/** Projectiles and orbs, once per tick after all fighters moved. */
+export function stepWorldCombat(w: World): void {
+  const h = C.heavy
+  let k = 0
+  while (k < w.projs.length) {
+    const p = w.projs[k]!
+    const o = w.fighters[p.owner]!
+    // turn slowly toward where the owner now aims
+    const yaw = o.aimYaw
+    const pit = o.aimPitch
+    const cp = cos(pit)
+    const ax = -sin(yaw) * cp
+    const ay = sin(pit)
+    const az = -cos(yaw) * cp
+    const r = Math.min(1, (h.turn_deg_s * DEG) / 60)
+    let nx = p.dx + (ax - p.dx) * r
+    let ny = p.dy + (ay - p.dy) * r
+    let nz = p.dz + (az - p.dz) * r
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+    nx /= l
+    ny /= l
+    nz /= l
+    p.dx = nx
+    p.dy = ny
+    p.dz = nz
+    const step = p.speed / 60
+    let dead = w.tick - p.born >= ticks(h.life)
+    // static geometry
+    const hit = raycast(w.geo, { x: p.x, y: p.y, z: p.z }, { x: nx, y: ny, z: nz }, step + 0.2)
+    if (hit >= 0 && hit < step + 0.2) dead = true
+    p.x += nx * step
+    p.y += ny * step
+    p.z += nz * step
+    const ter = terrainAt(w.geo.hf, p.x, p.z)
+    if (ter && p.y < ter.h) dead = true
+    if (!dead) {
+      for (const t of w.fighters) {
+        if (t === o || t.team === o.team || !alive(t) || t.invuln > 0) continue
+        const dy = p.y - Math.min(Math.max(p.y, t.pos.y + 0.3), t.pos.y + 1.4)
+        const dx = p.x - t.pos.x
+        const dz = p.z - t.pos.z
+        const rr = h.radius + C.target_radius
+        if (dx * dx + dy * dy + dz * dz <= rr * rr) {
+          const d = Math.sqrt(dx * dx + dz * dz) || 1
+          deal(w, o, t, p.dmg, nx / (Math.sqrt(nx * nx + nz * nz) || 1), nz / (Math.sqrt(nx * nx + nz * nz) || 1), p.kb, h.up, ticks(h.stagger), ticks(h.hitstop), true)
+          void d
+          dead = true
+          break
+        }
+      }
+    }
+    if (dead) w.projs.splice(k, 1)
+    else k++
+  }
+
+  // orbs
+  const active = w.orbs.reduce((n, o) => n + (o.on ? 1 : 0), 0)
+  if (active < C.orbs.target) {
+    w.orbT -= 1
+    if (w.orbT <= 0) {
+      const off = w.orbs.filter(o => !o.on)
+      if (off.length > 0) off[Math.floor(next(w.rng) * off.length) % off.length]!.on = true
+      w.orbT = ticks(C.orbs.respawn)
+    }
+  }
+  for (const o of w.orbs) {
+    if (!o.on) continue
+    for (const f of w.fighters) {
+      if (!alive(f) || f.formHp >= maxFormHp(f.hero)) continue
+      const dx = f.pos.x - o.x
+      const dz = f.pos.z - o.z
+      if (dx * dx + dz * dz <= C.orbs.radius * C.orbs.radius && Math.abs(f.pos.y + 0.9 - o.y) < 2) {
+        f.formHp = Math.min(maxFormHp(f.hero), f.formHp + layerOf(f.hero))
+        if (!w.infOrbs) o.on = false
+        emit(w, 'orb', f, formOf(f))
+        break
+      }
+    }
+  }
+}

@@ -1,0 +1,235 @@
+# Third-party notices
+
+Brawlkai 3D uses or ports code from the projects below. Each ported file also carries a header that names its source file and commit.
+
+## Small Magic (game code at commit 5a8fc4b, v2.2.1), MIT
+
+Source: https://git.patch.gg/blendi/small-magic at commit 5a8fc4bbdfa75313a2bbb36ab4ffc66a2df4c1a7 (27 Nov 2026). Game by @blendi on Patch. Only code at this commit is used, plus vendor/three-avbd/ and src/physics/, which are MIT in every version. No Small Magic art, sound, Mixamo wizard or later code is used.
+
+```
+MIT License
+
+Copyright (c) 2026 Patch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## three-avbd, MIT
+
+Source: https://github.com/sbobyn/three-avbd. Small Magic vendors commit cd3ce901557aa9cf4f7ede489fac385971d383ea (24 Oct 2026) with one changed kernel (see its VENDOR.md). Upstream HEAD checked on 3 Dec 2026: e0595cb1bd6347b98b297047ca5e72f4a4feb747.
+
+```
+MIT License
+
+Copyright (c) 2026 Steven Bobyn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### three-avbd's own third-party notices (copied in full)
+
+#### Third-party notices
+
+This project ports and builds on the following software. Their licences require the notices
+below to accompany copies or substantial portions of it.
+
+#### avbd-demo2d and avbd-demo3d (Chris Giles)
+
+<https://github.com/savant117/avbd-demo2d>, <https://github.com/savant117/avbd-demo3d>: the
+reference C++ implementations of Augmented Vertex Block Descent. `src/avbd2d/ref/` and
+`src/avbd3d/ref/` are TypeScript ports of their solvers, collision and scenes, and the GPU
+solvers follow the same formulation. `tools/cpp-oracle` compiles the unmodified sources, fetched
+into the git-ignored `reference/` directory, to test the ports against.
+
+Repository licence:
+
+```
+MIT License
+
+Copyright (c) 2025 Chris Giles
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Source file notice (avbd-demo2d, © 2025; avbd-demo3d, © 2026):
+
+```
+Copyright (c) 2025 Chris Giles
+Copyright (c) 2026 Chris Giles
+
+Permission to use, copy, modify, distribute and sell this software
+and its documentation for any purpose is hereby granted without fee,
+provided that the above copyright notice appear in all copies.
+Chris Giles makes no representations about the suitability
+of this software for any purpose.
+It is provided "as is" without express or implied warranty.
+```
+
+#### box2d-lite (Erin Catto)
+
+<https://github.com/erincatto/box2d-lite>: avbd-demo2d's box-box collision was copied and
+modified from it, and `src/avbd2d/ref/collide.ts` (with the SoA and GPU versions derived from
+it) ports that code.
+
+```
+MIT License
+
+Copyright (c) 2019 Erin Catto
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+#### three.js
+
+<https://threejs.org>: rendering, bundled into the demo pages.
+
+```
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+#### The paper
+
+Chris Giles, Elie Diaz, Cem Yuksel. *Augmented Vertex Block Descent.* ACM Transactions on
+Graphics 44(4), Article 90 (SIGGRAPH 2025). <https://doi.org/10.1145/3731195>. The paper is
+published under the Creative Commons Attribution 4.0 International License; this project
+implements its method and compares against the times it reports, but reproduces none of its
+text or figures.
+
+#### SDF collision oracle and CPU reference
+
+The CPU port in `src/avbd3d/ref/sdf/` derives from the same source and preserves
+its per-file permissive notices. The fixtures in `tests/fixtures/oracle-sdf/` and
+`tests/fixtures/oracle-sdf-grids/` are generated by the unmodified
+[savant117/sdf-dcd-demo](https://github.com/savant117/sdf-dcd-demo) at
+`1dcdf1e7fa07d16fda15826ad8c2e6697075a76e`. Its source and assets are fetched
+separately, not bundled in the npm package. Preserve upstream file headers when
+porting code. Repository license:
+
+```text
+MIT License
+
+Copyright (c) 2026 Chris Giles
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+The experimental released-scene web viewer also bundles the captured SDF grids
+and derived triangle surfaces from the pinned sdf-dcd-demo source described above.
+These fixture assets are not included in the npm library bundle.
+
+## three.js, MIT
+
+Copyright (c) 2010-2026 three.js authors. Installed from npm (three 0.187.0); its LICENSE ships in node_modules/three/LICENSE.
+
+## CMU Graphics Lab Motion Capture Database
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Terms: "The motion capture data may be copied, modified, or redistributed without permission." Clips used are listed in tools/mocap/SOURCES.md; the game ships only retargeted, baked clips (public/anims/).
+
+## MakeHuman / MPFB 2 base bodies, CC0
+
+Base body meshes exported with MPFB 2 (MakeHuman for Blender). MakeHuman base mesh and assets are CC0 1.0 (public domain dedication). The MPFB extension itself is a tool and is not shipped.
+
+## Test fixture models for the per-hero model pipeline, CC0
+
+public/heroes/_fixture/model.glb and public/heroes/_fixture_long/model.glb are skinned humanoid test bodies made from the MakeHuman base mesh and the MPFB 2 "game_engine" rig and weights (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). They were exported with tools/export-fixture.py (Blender 5.3). The second one has changed proportions (longer legs, shorter arms, bigger head). They are not heroes and are only used by ?lab=chars&model=_fixture and by tests. Details: assets/heroes/_fixture/ASSET-LICENSE.txt and assets/heroes/_fixture_long/ASSET-LICENSE.txt. three.js addons (GLTFLoader, SkeletonUtils) come from the three package (MIT, see above).
