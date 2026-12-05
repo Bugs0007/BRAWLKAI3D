@@ -144,3 +144,10 @@ URL flags (full list at the top of `src/main.ts`): `?hero=`, `?mode=`, `?map=`, 
 
 ## Moves (M4)
 `HeroDef.moves` (src/data/heroes/moves.ts) is a MoveSet of timelines. `src/sim/combat/moves.ts` runs them as ACT.ATTACK: each tick every active hit sweeps a capsule (fighter space, scaled by the reach stat) against target body capsules; `deal()` applies guard, armour, launch. Input buffer, cancel windows, juggle decay, knockdown and wake-up live there too. Render: `attack`/`attack_b` states with key pose pairs (src/render/char/attacks.ts); HITBOXES view draws the same capsules. Frame data and docs/MOVESETS.md are computed from the data.
+
+## Wall walk (M5)
+- Sim: `state 'wallrun'` is standing on a wall. `wnx,wny,wnz` is the surface normal (the fighter's up). `wallUp(f)` is world up with the normal part removed (the climb direction). The aim yaw is read in the wall frame: virtual axes X = up x n, Y = n, Z = -up, so yaw 0 climbs. Jump kicks off. Crouch drops. An attack press steps off into the air. A ledge on top is vaulted. The normal follows corners and slopes each tick.
+- Render: `CameraRig.update(..., wall)` slerps a frame quaternion to that basis, so the wall looks like flat ground. `app.ts` remaps `km.yaw` on enter (0) and exit (world heading) and gives the rig a fading yaw offset so the view does not jump. `fighters.ts` stands the body on the wall (up = n, forward = move direction in the plane) and `toAnimIn` feeds the normal ground poses.
+
+## Body proportions (M6)
+- `src/render/char/rig.ts` BUILDS: about 7.2 heads tall. Torso shapes and look data are authored in old units; `torsoK`, `OLD_ARMS` and `HEAD_FIT` map them to the new body (see `addPart` in look.ts). Look data of a hero is checked with `node tools/body-sheets.mjs <url> <hero,...>`.

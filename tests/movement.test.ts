@@ -230,6 +230,29 @@ describe('walls', () => {
     expect(ran).toBe(true)
   })
 
+  it('wall walk: running into a tall wall stands the fighter on it; forward climbs; the wall normal is the new up', () => {
+    const sc = scene('ember', 5, 34)
+    let onWall = false
+    let maxY = 0
+    for (let t = 0; t < 150; t++) {
+      tick(sc, mk(0, 0, 127, 0)) // yaw 0: look down -z, into the wall at z = 20
+      if (sc.f.state === 'wallrun') onWall = true
+      maxY = Math.max(maxY, sc.f.pos.y)
+    }
+    noNaN(sc.f)
+    expect(onWall).toBe(true)
+    expect(maxY).toBeGreaterThan(3)
+    expect(Math.abs(sc.f.wnz)).toBeGreaterThan(0.9)
+  })
+
+  it('wall walk: an attack press steps off the wall', () => {
+    const sc = scene('ember', 5, 34)
+    for (let t = 0; t < 150 && sc.f.state !== 'wallrun'; t++) tick(sc, mk(0, 0, 127, 0))
+    expect(sc.f.state).toBe('wallrun')
+    tick(sc, mk(BTN.LIGHT, 0, 127, 0))
+    expect(sc.f.state).not.toBe('wallrun')
+  })
+
   it.each(HEROES)('%s wall kick in the corridor fires wallkick', hero => {
     // corridor inner faces at x = -20.5 and -17; centre -18.75
     const sc = scene(hero, -18.75, 8)

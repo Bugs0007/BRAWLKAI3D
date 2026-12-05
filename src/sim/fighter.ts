@@ -64,7 +64,14 @@ export type Fighter = {
   modeY: number
   modeZ: number
   modeSpeed: number
-  wallMode: number // wall run: 1 along, 2 up
+  wallMode: number // wall walk: 1 along, 2 up, 3 free (stand on the wall)
+  wnx: number // wall walk: surface normal (unit, points out of the wall)
+  wny: number
+  wnz: number
+  wfx: number // wall walk: facing direction in the wall plane (unit)
+  wfy: number
+  wfz: number
+  wmiss: number // wall walk: ticks without wall contact
   shiftCd: number
   shiftBuf: number // ticks left on a Shift press buffered during cooldown
   rideY: number // ice surf / earth ramp: height of the road under the feet
@@ -188,6 +195,13 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     modeZ: 0,
     modeSpeed: 0,
     wallMode: 0,
+    wnx: 0,
+    wny: 0,
+    wnz: 1,
+    wfx: 0,
+    wfy: 1,
+    wfz: 0,
+    wmiss: 0,
     shiftCd: 0,
     shiftBuf: 0,
     rideY: spawn.y,

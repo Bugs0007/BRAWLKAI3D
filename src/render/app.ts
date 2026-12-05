@@ -11,6 +11,7 @@ import { NO_INPUT, quantYaw as quantYawOf, type Intent } from '../sim/input'
 import { DT, snapshotHash, step, type World } from '../sim/world'
 import { buildArena } from './arena'
 import { CameraRig } from './camera'
+import { wallUp } from '../sim/movement/flow'
 import { FighterViews, type Prev } from './fighters'
 import { LivingView } from './living'
 import { ChunkView } from './chunks'
@@ -92,6 +93,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const cview = new ChunkView()
   let hitKick = 0 // camera kick from hit events (M4)
   const kickDir = new THREE.Vector3()
+  let wasWall = false
+  const wallN = new THREE.Vector3()
+  const wallU = new THREE.Vector3()
+  const wallFwd = new THREE.Vector3(0, 0, -1)
   scene.add(cview.group)
   const hb = new HitboxView()
   scene.add(hb.group)
@@ -274,9 +279,36 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       target.set(p.x + (me.pos.x - p.x) * alpha, p.y + (me.pos.y - p.y) * alpha, p.z + (me.pos.z - p.z) * alpha)
       const prof = world.profiles[me.hero]!.base
       const speed = Math.sqrt(me.vel.x * me.vel.x + me.vel.z * me.vel.z)
-      const yaw = opts.capture || opts.script ? me.facing : km.yaw
+      // wall walk: the camera frame turns with the wall; the aim yaw is then read in the wall frame (yaw 0 climbs)
+      const onWall = me.state === 'wallrun'
+      if (onWall !== wasWall) {
+        if (onWall) {
+          rig.addYawOffset(km.yaw)
+          km.yaw = 0
+        } else {
+          const nyaw = Math.atan2(-wallFwd.x, -wallFwd.z)
+          rig.addYawOffset(km.yaw - nyaw)
+          km.yaw = nyaw
+        }
+        wasWall = onWall
+      }
+      let wall: { n: THREE.Vector3; u: THREE.Vector3 } | null = null
+      if (onWall) {
+        const [ux, uy, uz] = wallUp(me)
+        wallN.set(me.wnx, me.wny, me.wnz)
+        wallU.set(ux, uy, uz)
+        wall = { n: wallN, u: wallU }
+        target.x -= me.wnx * 0.35
+        target.y += 0.9 - me.wny * 0.35
+        target.z -= me.wnz * 0.35
+        wallFwd.set(me.wfx, me.wfy, me.wfz)
+        // forward in the world, for the exit yaw
+        wallFwd.y = 0
+        if (wallFwd.lengthSq() < 0.01) wallFwd.set(-me.wnx, 0, -me.wnz)
+      }
+      const yaw = opts.capture || opts.script ? (onWall ? 0 : me.facing) : km.yaw
       const pitch = opts.capture || opts.script ? -0.2 : km.pitch
-      rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, arena.collidables)
+      rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, arena.collidables, wall)
       if (hitKick > 0.01) {
         rig.camera.getWorldDirection(kickDir)
         rig.camera.position.addScaledVector(kickDir, -0.22 * hitKick) // push back along the view, then settle

@@ -57,18 +57,24 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
       atkKind: f.atkK,
     }
   }
+  // wall walk plays the normal ground poses: the body stands on the wall (fighters.ts turns it)
+  const wall = f.state === 'wallrun'
+  const wvx = f.vel.x - f.wnx * (f.vel.x * f.wnx + f.vel.y * f.wny + f.vel.z * f.wnz)
+  const wvy = f.vel.y - f.wny * (f.vel.x * f.wnx + f.vel.y * f.wny + f.vel.z * f.wnz)
+  const wvz = f.vel.z - f.wnz * (f.vel.x * f.wnx + f.vel.y * f.wny + f.vel.z * f.wnz)
+  const wsp = Math.sqrt(wvx * wvx + wvy * wvy + wvz * wvz)
   return {
     ...atk,
     reactDir: f.reactDir,
     reactH: f.reactH,
     reactT: f.reactT,
-    move: f.state === 'skyflight' ? 'air' : f.state, // sky flight plays the flight states
+    move: wall ? 'ground' : f.state === 'skyflight' ? 'air' : f.state, // sky flight plays the flight states
     st: f.st / 60,
-    grounded: f.grounded,
-    vx: f.vel.x,
-    vy: f.vel.y,
-    vz: f.vel.z,
-    facing: f.facing,
+    grounded: wall || f.grounded,
+    vx: wall ? 0 : f.vel.x,
+    vy: wall ? 0 : f.vel.y,
+    vz: wall ? -wsp : f.vel.z,
+    facing: wall ? 0 : f.facing,
     yawRate,
     act: f.act,
     actT: f.actT / 60,
@@ -82,7 +88,7 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     airJumps: f.airJumps,
     fly: f.fly === 1 || f.state === 'skyflight',
     crouch: (f.prevButtons & 2) !== 0,
-    wallMode: f.wallMode,
+    wallMode: wall ? 0 : f.wallMode,
     castSlot: f.cast,
     castI: f.castI,
     castLen,
@@ -297,6 +303,12 @@ export class Animator {
     if (stride > 1.02) strideLegs(this.a, stride)
     const dl = def.fallbackOnly && clipBaked ? undefined : def.layers?.(p)
     if (dl) applyLayers(this.a, dl)
+    // sprint arm pump: elbows near 90 degrees, the arm opposite the forward leg swings forward (driven by the gait phase)
+    if (this.gaitW > 0.01 && (state === 'run' || state === 'sprint' || state === 'flowsprint')) {
+      const k = this.gaitW * (state === 'run' ? 0.6 : 1) * sat((hs - 5) / 3)
+      const c = Math.cos(this.phase * Math.PI * 2)
+      applyLayers(this.a, [swing('upperarm_l', -0.55 * k * c), swing('upperarm_r', 0.55 * k * c), swing('lowerarm_l', 0.5 * k), swing('lowerarm_r', 0.5 * k), fwd('spine_02', 0.06 * k)])
+    }
     // limp body: loose limbs on hits, launches and falls over (render only)
     {
       const want = state === 'stagger' || state === 'knock_fly' ? 1 : state === 'knocked_down' || state === 'ko' || state === 'guard_break' ? 0.7 : 0
@@ -382,7 +394,7 @@ export class Animator {
   private gait(v: number): { T: number; a: number; d: number; L: number; hgt: number } {
     const L0 = this.ch.rig.legLen || refLegLen()
     const L = L0
-    const hgt = 0.8 * L
+    const hgt = 0.82 * L
     const a = 0.9 * Math.sqrt(Math.max(0.01, L * L - hgt * hgt))
     const d = 0.28 - 0.13 * sat((v - 6) / 6.5)
     const T = (2 * a) / (Math.max(v, 4) * d)

@@ -34,6 +34,8 @@ type Ctx = {
   wz: number
   fwdX: number // aim forward (horizontal)
   fwdZ: number
+  ax: number // raw strafe and forward input -1..1
+  az: number
   hs: number // horizontal speed at the start of the tick
   noGrav: boolean // set by a state handler: skip gravity this tick
 }
@@ -229,7 +231,14 @@ function onGround(c: Ctx): void {
     return
   }
   groundMove(c)
-  tryAutoVault(c)
+  if (tryAutoVault(c)) return
+  // running into a wall too high to vault: stand on it and keep going up
+  if ((f.touchWallX !== 0 || f.touchWallZ !== 0) && c.mag > 0.5 && f.st > 3 && f.wallLock === 0) {
+    const into = -(c.wx * f.touchWallX + c.wz * f.touchWallZ)
+    if (into > 0.9 && wallProbe(c.w.geo, f.pos, c.p, 0.3)) {
+      enterWall(c, f.touchWallX, 0, f.touchWallZ)
+    }
+  }
 }
 
 function onSlide(c: Ctx): void {
@@ -344,10 +353,7 @@ function onAir(c: Ctx): void {
       }
       if (f.wallMode) {
         f.wallRuns -= 1
-        f.lastWallX = wall.x
-        f.lastWallZ = wall.z
-        setState(f, 'wallrun')
-        emit(c, 'wallrun', f.wallMode)
+        enterWall(c, wall.x, 0, wall.z)
         return
       }
     }
@@ -371,33 +377,120 @@ function onAirDash(c: Ctx): void {
   f.vel.y = 0
 }
 
+/** Start standing on a wall: the surface normal n (unit, out of the wall) is the new "up" for the fighter. */
+function enterWall(c: Ctx, nx: number, ny: number, nz: number): void {
+  const f = c.f
+  const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+  f.wnx = nx / l
+  f.wny = ny / l
+  f.wnz = nz / l
+  f.wallMode = 3
+  f.wmiss = 0
+  f.lastWallX = f.wnx
+  f.lastWallZ = f.wnz
+  const [ux, uy, uz] = wallUp(f)
+  f.wfx = ux
+  f.wfy = uy
+  f.wfz = uz
+  setState(f, 'wallrun')
+  emit(c, 'wallrun', 3)
+}
+
+/** Direction up the wall: world up with the normal part removed. */
+export function wallUp(f: { wnx: number; wny: number; wnz: number; wfx: number; wfy: number; wfz: number }): [number, number, number] {
+  let ux = -f.wny * f.wnx
+  let uy = 1 - f.wny * f.wny
+  let uz = -f.wny * f.wnz
+  const l = Math.sqrt(ux * ux + uy * uy + uz * uz)
+  if (l < 0.2) return [f.wfx, f.wfy, f.wfz]
+  ux /= l
+  uy /= l
+  uz /= l
+  return [ux, uy, uz]
+}
+
+/**
+ * Wall walk (Naruto Storm style): the wall is the floor. Input is read in the wall's own frame: the camera yaw
+ * turns about the wall normal, yaw 0 climbs. No time limit. Jump kicks off, crouch drops, a ledge on top is vaulted.
+ * X axis = cross(up, n), Y axis = n, Z axis = -up.
+ */
 function onWallRun(c: Ctx): void {
   const f = c.f
   const fl = c.t.flow
-  const dur = tk(fl.wall_run_time)
-  const wall = wallProbe(c.w.geo, f.pos, c.p, 0.35)
-  if (!wall || f.st >= dur || (c.pressed & BTN.CROUCH) !== 0) {
+  if ((c.pressed & BTN.CROUCH) !== 0) {
     f.wallMode = 0
     f.wallLock = 12
     setState(f, 'air')
     return
   }
+  if ((c.pressed & (BTN.LIGHT | BTN.HEAVY)) !== 0) {
+    // an attack on the wall: step off into the air, the move starts from the buffered press
+    f.wallMode = 0
+    f.wallLock = 12
+    setState(f, 'air')
+    return
+  }
+  const hl = Math.sqrt(f.wnx * f.wnx + f.wnz * f.wnz)
   if (f.jumpBuf > 0) {
     f.wallMode = 0
-    return wallKick(c, wall.x, wall.z)
+    return wallKick(c, hl > 0.05 ? f.wnx / hl : -c.fwdX, hl > 0.05 ? f.wnz / hl : -c.fwdZ)
   }
-  const k = f.st / dur
-  if (f.wallMode === 1) {
-    f.vel.x = f.modeX * fl.wall_run_speed - wall.x * 1.5
-    f.vel.z = f.modeZ * fl.wall_run_speed - wall.z * 1.5
-    f.vel.y = lerp(2.5, -2, k)
-    faceToward(f, f.modeX, f.modeZ, c.t.base.turn_rate_deg_s * DEG)
-  } else {
-    f.vel.x = -wall.x * 1.5
-    f.vel.z = -wall.z * 1.5
-    f.vel.y = fl.wall_run_up_speed * (1 - k)
-    f.facing = atan2(wall.x, wall.z)
+  if (f.wmiss >= 5) {
+    // the wall ended: a ledge on top is vaulted, else drop
+    f.wallMode = 0
+    const hx = -f.wnx
+    const hz = -f.wnz
+    const l = Math.sqrt(hx * hx + hz * hz)
+    if (l > 0.3 && f.vel.y > 1) {
+      const ledge = ledgeProbe(c.w.geo, f.pos, c.p, hx / l, hz / l, c.p.height + fl.ledge_grab_reach)
+      if (ledge && ledge.top - f.pos.y >= 0.3) {
+        f.ledgeX = ledge.x
+        f.ledgeZ = ledge.z
+        f.ledgeTop = ledge.top
+        f.vel.x = f.vel.y = f.vel.z = 0
+        f.facing = atan2(-hx, -hz)
+        setState(f, 'ledge')
+        emit(c, 'ledge')
+        return
+      }
+    }
+    f.wallLock = 10
+    setState(f, 'air')
+    return
   }
+  const [ux, uy, uz] = wallUp(f)
+  // X axis = up x n
+  const rx = uy * f.wnz - uz * f.wny
+  const ry = uz * f.wnx - ux * f.wnz
+  const rz = ux * f.wny - uy * f.wnx
+  // wish direction in the wall frame: world formula with the aim yaw, virtual x -> X axis, virtual z -> -up
+  const dx = rx * c.wx + -ux * c.wz
+  const dy = ry * c.wx + -uy * c.wz
+  const dz = rz * c.wx + -uz * c.wz
+  const speed = fl.wall_run_speed * 0.9
+  const tx = dx * c.mag * speed
+  const ty = dy * c.mag * speed
+  const tz = dz * c.mag * speed
+  // velocity in the plane
+  const vn = f.vel.x * f.wnx + f.vel.y * f.wny + f.vel.z * f.wnz
+  let px = f.vel.x - f.wnx * vn
+  let py = f.vel.y - f.wny * vn
+  let pz = f.vel.z - f.wnz * vn
+  const a = (c.mag > 0.05 ? 70 : 90) * DT
+  px = approach(px, tx, a)
+  py = approach(py, ty, a)
+  pz = approach(pz, tz, a)
+  f.vel.x = px - f.wnx * 2
+  f.vel.y = py - f.wny * 2
+  f.vel.z = pz - f.wnz * 2
+  if (c.mag > 0.1) {
+    f.wfx = dx
+    f.wfy = dy
+    f.wfz = dz
+    const h = Math.sqrt(dx * dx + dz * dz)
+    if (h > 0.05) f.facing = atan2(-dx, -dz)
+  }
+  f.airTopY = f.pos.y
 }
 
 function onLedge(c: Ctx): void {
@@ -917,7 +1010,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.tech > 0) f.tech -= 1
 
   const stepUp = f.state === 'earthride' ? t.shift.earth_ride.step_up : undefined
-  const c: Ctx = { w, f, t, p: ctrlParams(t, stepUp), pressed, held: i.buttons, mag, wx, wz, fwdX, fwdZ, hs: hspeed(f), noGrav: false }
+  const c: Ctx = { w, f, t, p: ctrlParams(t, stepUp), pressed, held: i.buttons, mag, wx, wz, fwdX, fwdZ, ax, az, hs: hspeed(f), noGrav: false }
 
   // Shift during cooldown: buffer it when the cooldown ends soon, else say "not ready".
   // A press during a running Shift move does nothing (it does not cancel).
@@ -999,6 +1092,19 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   }
 
   // after the move
+  if (f.state === 'wallrun' && res) {
+    if (res.wall) {
+      // follow the surface: corners and slopes turn the wall frame
+      const nx = f.wnx * 0.5 + res.wall.x * 0.5
+      const ny = f.wny * 0.5 + res.wall.y * 0.5
+      const nz = f.wnz * 0.5 + res.wall.z * 0.5
+      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+      f.wnx = nx / l
+      f.wny = ny / l
+      f.wnz = nz / l
+      f.wmiss = 0
+    } else f.wmiss += 1
+  }
   if (f.state === 'launched' && res) launchContact(c, { x: pvx, y: pvy, z: pvz }, res)
   if (f.state === 'airball') {
     if (f.touchWallX !== 0 || f.touchWallZ !== 0) {
@@ -1017,7 +1123,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
     }
   }
   const airborneStates = f.state === 'air' || f.state === 'airdash' || f.state === 'pound' || f.state === 'wallrun'
-  if (f.grounded && airborneStates && f.vel.y <= 0.01) land(c)
+  if (f.grounded && airborneStates && f.vel.y <= 0.01 && !(f.state === 'wallrun' && f.st < 6 && f.vel.y > -0.5)) land(c)
   else if (!f.grounded && (f.state === 'ground' || f.state === 'slide' || f.state === 'roll')) {
     setState(f, 'air')
     f.airTopY = f.pos.y

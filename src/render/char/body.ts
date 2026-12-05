@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Look } from '../../data/heroes/look'
 import { alongDir, attach, ellipsoid, faceTexture, FACE_H, FACE_TOP, FACE_W, loft, rbox, toon, type Ring } from './parts'
-import type { BoneName, Build, Rig } from './rig'
+import { torsoK, type BoneName, type Build, type Rig } from './rig'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const ZERO = new THREE.Vector3()
@@ -21,8 +21,8 @@ const OL = 0.009
 const OL_FINE = 0.006
 
 /** Head (bone-local, the head bone sits at the chin). Old look data was made for a head of radius 0.155 around y 0.15. */
-export const HEAD = { rx: 0.13, ry: 0.138, rz: 0.132, cy: 0.125 }
-export const HEAD_FIT = 0.84
+export const HEAD = { rx: 0.118, ry: 0.126, rz: 0.12, cy: 0.115 }
+export const HEAD_FIT = 0.76
 export const OLD_HEAD_CY = 0.15
 
 const taper = (ny: number): number => (ny < 0 ? 1 - 0.3 * Math.pow(-ny, 1.4) : 1)
@@ -85,7 +85,7 @@ function torsoRings(rig: Rig, bone: BoneName, lo: number, hi: number, grow: (y: 
     const y = lo + ((hi - lo) * i) / n
     const p = prof(y)
     const g = grow(y)
-    rings.push({ y: y - by, rx: p.rx + g, rz: p.rz + g, cz: p.cz })
+    rings.push({ y: y * torsoK(rig.build) - by, rx: p.rx + g, rz: p.rz + g, cz: p.cz })
   }
   return rings
 }
@@ -110,7 +110,7 @@ export function beltRing(rig: Rig, mat: THREE.Material, yRel: number, h: number,
   for (const dy of [-h / 2, -h / 2 + h * 0.15, h / 2 - h * 0.15, h / 2]) {
     const p = prof(yRel + dy)
     const g = hemGrow(yRel + dy) + 0.008 + extra - (Math.abs(dy) > h * 0.4 ? 0.003 : 0)
-    rings.push({ y: yRel + dy, rx: p.rx + g, rz: p.rz + g, cz: p.cz })
+    rings.push({ y: (yRel + dy) * torsoK(rig.build), rx: p.rx + g, rz: p.rz + g, cz: p.cz })
   }
   attach(rig, 'pelvis', loft(rings, { seg: 12, power: 2.4, start: 'flat', end: 'flat' }), mat, ZERO, { skin: true, outline: OL_FINE })
 }
@@ -312,7 +312,7 @@ export function buildBody(rig: Rig, L: Look, o: BodyOpts = {}): void {
   // neck: flares into the shoulders
   const ts = Math.sqrt(b.torso)
   const nb = rig.rest.head.y - rig.rest.neck_01.y
-  attach(rig, 'neck_01', loft([{ y: -0.05, rx: 0.062 * ts, rz: 0.06 * ts }, { y: 0.02, rx: 0.05 * ts, rz: 0.05 * ts }, { y: nb + 0.03, rx: 0.047 * ts, rz: 0.049 * ts }], { seg: 8 }), skin, ZERO, { skin: true, outline: OL })
+  attach(rig, 'neck_01', loft([{ y: -0.05, rx: 0.07 * ts, rz: 0.066 * ts }, { y: 0.02, rx: 0.058 * ts, rz: 0.056 * ts }, { y: nb + 0.03, rx: 0.054 * ts, rz: 0.054 * ts }], { seg: 8 }), skin, ZERO, { skin: true, outline: OL })
   // torso under the clothes
   torsoShell(rig, skin, o.garment !== undefined ? 0.31 : 0.07, 0.44, () => 0, { startCap: 'none', endCap: 'flat', outline: o.garment !== undefined ? OL : OL })
   // arms: shoulder cap blends into the torso, elbow ball hides the bend
@@ -336,7 +336,7 @@ const hemGrow = (y: number): number => 0.009 + 0.012 * (1 - ss(0.04, 0.1, y))
 export function buildLegs(rig: Rig, L: Look): void {
   const b = rig.build
   const lt = b.limb
-  const baggy = L.pantsBaggy ?? 1.2
+  const baggy = 1 + ((L.pantsBaggy ?? 1.2) - 1) * 0.55 // M6: less sack, more leg
   const pants = toon(L.pants)
   const shoeCol = L.bare ? L.skin : L.shoes
   const upper = toon(shoeCol)

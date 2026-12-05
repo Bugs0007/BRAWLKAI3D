@@ -50,7 +50,7 @@ describe('animation states', () => {
   })
 })
 
-const LIMIT = 0.45 // metres a bone may move in one 1/60 s frame (24 m/s: faster than a kick)
+const LIMIT = 0.5 // metres a bone may move in one 1/60 s frame (30 m/s: faster than a kick; was 0.45 before the arms grew 10% in M6)
 const bonePos = (ch: ReturnType<typeof buildHero>): Float32Array => {
   const out = new Float32Array(BONE_NAMES.length * 3)
   const v = new THREE.Vector3()

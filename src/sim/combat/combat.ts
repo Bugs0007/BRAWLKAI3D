@@ -4,7 +4,7 @@
 // Hit volumes are sim volumes in front of the fighter (a short arc and a
 // sphere on the bolt), not render bones, so the sim stays render free.
 import { ACT, type Fighter } from '../fighter'
-import { cos, DEG, sin } from '../dmath'
+import { atan2, cos, DEG, sin, TWO_PI } from '../dmath'
 import { aimPitchRad, aimYawRad, BTN, type Intent } from '../input'
 import { next } from '../rng'
 import { terrainAt, raycast } from '../physics/geom'
@@ -58,10 +58,37 @@ function endAct(f: Fighter): void {
 }
 
 /** Combat part of one fighter's tick, before movement. Returns the intent movement should see. */
+/** Idle fighters turn toward the nearest living enemy, so a front hit reads as a front hit. */
+function autoFace(w: World, f: Fighter, i: Intent): void {
+  if (!f.grounded || (f.act !== ACT.NONE && f.act !== ACT.GUARD) || (f.state !== 'ground') || i.mx !== 0 || i.mz !== 0) return
+  let best = 81
+  let tx = 0
+  let tz = 0
+  for (const o of w.fighters) {
+    if (o === f || o.team === f.team || o.act === ACT.DEAD) continue
+    const dx = o.pos.x - f.pos.x
+    const dz = o.pos.z - f.pos.z
+    const d = dx * dx + dz * dz
+    if (d < best) {
+      best = d
+      tx = dx
+      tz = dz
+    }
+  }
+  if (best >= 81) return
+  const want = atan2(-tx, -tz)
+  let df = want - f.facing
+  while (df > Math.PI) df -= TWO_PI
+  while (df < -Math.PI) df += TWO_PI
+  const step = 0.2
+  f.facing += df > step ? step : df < -step ? -step : df
+}
+
 export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   const hc = heroCombat(f.hero)
   const pressed = i.buttons & ~f.prevButtons
   const yaw = aimYawRad(i)
+  autoFace(w, f, i)
   if (f.invuln > 0) f.invuln -= 1
   if (f.chain > 0) f.chain -= 1
   else if (f.act === ACT.NONE) f.combo = 0

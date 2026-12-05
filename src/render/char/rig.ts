@@ -38,19 +38,26 @@ export type Build = {
 }
 
 export const BUILDS: Record<'slim' | 'normal' | 'heavy', Build> = {
-  slim: { hip: 0.82, hipW: 0.085, shoulderW: 0.17, chest: 0.3, neck: 0.42, arm: 0.24, fore: 0.21, hand: 0.09, foot: 0.07, toe: 0.13, limb: 0.9, torso: 0.9 },
-  normal: { hip: 0.84, hipW: 0.09, shoulderW: 0.19, chest: 0.31, neck: 0.43, arm: 0.25, fore: 0.22, hand: 0.09, foot: 0.07, toe: 0.14, limb: 1, torso: 1 },
-  heavy: { hip: 0.84, hipW: 0.11, shoulderW: 0.24, chest: 0.33, neck: 0.44, arm: 0.26, fore: 0.23, hand: 0.1, foot: 0.075, toe: 0.15, limb: 1.3, torso: 1.25 },
+  // 2026-12-04 (M6): 7 to 7.3 heads tall, torso half the height above the crotch, wrist at mid-thigh.
+  slim: { hip: 0.8, hipW: 0.085, shoulderW: 0.17, chest: 0.4, neck: 0.51, arm: 0.27, fore: 0.24, hand: 0.09, foot: 0.07, toe: 0.13, limb: 0.9, torso: 0.9 },
+  normal: { hip: 0.82, hipW: 0.09, shoulderW: 0.19, chest: 0.41, neck: 0.52, arm: 0.28, fore: 0.25, hand: 0.09, foot: 0.07, toe: 0.14, limb: 1, torso: 1 },
+  heavy: { hip: 0.82, hipW: 0.11, shoulderW: 0.25, chest: 0.43, neck: 0.53, arm: 0.29, fore: 0.26, hand: 0.1, foot: 0.075, toe: 0.15, limb: 1.3, torso: 1.25 },
 }
+
+/** Arm lengths of the old builds (look data was authored for these): upper arm, forearm. */
+export const OLD_ARMS: Record<'slim' | 'normal' | 'heavy', [number, number]> = { slim: [0.24, 0.21], normal: [0.25, 0.22], heavy: [0.26, 0.23] }
+
+/** Torso stretch: torso shapes and look data are authored for a torso 0.43 m to the neck; this maps them to the build. */
+export const torsoK = (b: Build): number => b.neck / 0.43
 
 /** Rest world positions of every bone for a build. */
 export function restPositions(b: Build): Record<BoneName, THREE.Vector3> {
   const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z)
-  const sh = b.hip + b.chest + 0.06
+  const sh = b.hip + b.chest + 0.02
   const p: Record<string, THREE.Vector3> = {
     pelvis: V(0, b.hip),
-    spine_01: V(0, b.hip + 0.08),
-    spine_02: V(0, b.hip + 0.19),
+    spine_01: V(0, b.hip + 0.08 * torsoK(b)),
+    spine_02: V(0, b.hip + 0.19 * torsoK(b)),
     spine_03: V(0, b.hip + b.chest),
     neck_01: V(0, b.hip + b.neck),
     head: V(0, b.hip + b.neck + 0.07),

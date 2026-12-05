@@ -282,3 +282,20 @@ describe('combat: modes and bots', () => {
     expect(friendly).toBe(0)
   })
 })
+
+describe('auto-face', () => {
+  it('an idle fighter turns toward the nearest enemy, so a front hit reads as a front hit', () => {
+    const w = createWorld({ seed: 7, fighters: [{ hero: 'ember', team: 0 }, { hero: 'tide', team: 1 }] })
+    const a = w.fighters[0]!
+    const b = w.fighters[1]!
+    for (const [f, x, z] of [[a, 0, 0], [b, 4, 0]] as const) {
+      f.pos.x = x
+      f.pos.y = 0.2
+      f.pos.z = z
+    }
+    for (let i = 0; i < 60; i++) step(w, [NO_INPUT, NO_INPUT])
+    // b is at +x: facing pi/2 turned to the right looks down +x? forward = (-sin f, -cos f), so f = -pi/2
+    expect(Math.abs(Math.sin(a.facing) + 1)).toBeLessThan(0.05)
+    expect(Math.abs(Math.sin(b.facing) - 1)).toBeLessThan(0.05)
+  })
+})

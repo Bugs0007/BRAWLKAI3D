@@ -109,9 +109,9 @@ export const zoro: HeroDef = {
       { k: 'box', bone: 'pelvis', size: [0.04, 0.04, 0.05], at: [-0.17, 0.1, -0.12], c: 0xe1b35f, outline: 0 },
       { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.05, rb: 0.05, h: 0.06, seg: 7, at: [0.19, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
       { k: 'cyl', bone: 'calf_{s}', rt: 0.065, rb: 0.07, h: 0.1, seg: 7, at: [0, -0.3, 0], c: 'shoes', outline: 0.005 },
-      { k: 'blob', bone: 'head', r: 0.015, detail: 0, at: [0.17, 0.0, 0.0], c: 0xe7bf60 },
-      { k: 'blob', bone: 'head', r: 0.015, detail: 0, at: [0.17, -0.04, 0.0], c: 0xe7bf60 },
-      { k: 'blob', bone: 'head', r: 0.015, detail: 0, at: [0.17, -0.08, 0.0], c: 0xe7bf60 },
+      { k: 'blob', bone: 'head', r: 0.015, detail: 0, at: [-0.135, 0.1, 0.0], c: 0xe7bf60 },
+      { k: 'blob', bone: 'head', r: 0.015, detail: 0, at: [-0.135, 0.07, 0.0], c: 0xe7bf60 },
+      { k: 'blob', bone: 'head', r: 0.015, detail: 0, at: [-0.135, 0.04, 0.0], c: 0xe7bf60 },
     ],
   },
 }

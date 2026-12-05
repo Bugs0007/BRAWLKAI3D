@@ -19,6 +19,8 @@ import { abilityOf, SHAPES } from '../sim/abilities/engine'
 
 const ELEMENT_COLOR: Record<string, number> = { fire: 0xe0603a, water: 0x3a8fe0, earth: 0xa07a4a, air: 0xbfe3ee }
 
+const ease3 = (x: number): number => x * x * (3 - 2 * x)
+
 type View = {
   hero: string
   anim: Animator
@@ -29,6 +31,8 @@ type View = {
   spin: THREE.Group // pivot at the body centre, for rolls and flips
   flip: number // side flip progress 0..1, 0 = none
   flipDir: number
+  wq: THREE.Quaternion
+  wall: number // wall walk blend 0..1 (0 = upright on the ground)
   slab: THREE.Mesh
   ball: THREE.Mesh
   squash: number // > 0 squash, < 0 stretch, decays to 0
@@ -76,6 +80,9 @@ export class FighterViews {
   private q = new THREE.Quaternion()
   private s = new THREE.Vector3()
   private p = new THREE.Vector3()
+  private wn = new THREE.Vector3()
+  private wx = new THREE.Vector3()
+  private wz = new THREE.Vector3()
 
   constructor(world: World) {
     for (const f of world.fighters) this.views.push(this.make(f))
@@ -160,7 +167,7 @@ export class FighterViews {
     ball.visible = false
     root.add(ball)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), element: f.element, color, root, body, spin, flip: 0, flipDir: 1, slab, ball, squash: 0, bar, hpFill, formFill, aura, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), slab, ball, squash: 0, bar, hpFill, formFill, aura, heroScale: ch.heroScale ?? 1 }
     // per-hero .glb model: the generic body shows first, the model replaces it when loaded
     if (heroDef(f.hero).model?.glb) {
       void import('./char/model').then(m => m.loadHeroModel(f.hero)).then(mc => {
@@ -214,11 +221,31 @@ export class FighterViews {
       if (df > Math.PI) df -= Math.PI * 2
       if (df < -Math.PI) df += Math.PI * 2
       v.root.rotation.y = p.facing + df * alpha
+      // wall walk: the wall is the floor. The body stands on the wall: up = wall normal, forward = move direction in the plane.
+      const onWall = f.state === 'wallrun'
+      v.wall += ((onWall ? 1 : 0) - v.wall) * (1 - Math.exp(-dt * 10))
+      if (v.wall < 0.004) v.wall = 0
+      if (v.wall > 0) {
+        const k = ease3(v.wall)
+        // feet on the wall surface: the capsule centre is one radius off the wall
+        v.root.position.x -= f.wnx * 0.35 * k
+        v.root.position.y += (0.9 - f.wny * 0.35) * k
+        v.root.position.z -= f.wnz * 0.35 * k
+        if (onWall) {
+          this.wn.set(f.wnx, f.wny, f.wnz)
+          this.wz.set(-f.wfx, -f.wfy, -f.wfz)
+          this.wx.crossVectors(this.wn, this.wz)
+          this.m.makeBasis(this.wx, this.wn, this.wz)
+          v.wq.setFromRotationMatrix(this.m)
+        }
+        this.q.setFromEuler(this.e.set(0, v.root.rotation.y, 0))
+        v.root.quaternion.copy(this.q).slerp(v.wq, ease3(v.wall))
+      }
       // squash (+) / stretch (-), volume kept
       v.root.visible = f.act !== ACT.DEAD || (v.anim.state === 'ko' && v.anim.machine.t < 2.2)
       if (!v.anim.groundAt) {
         const prof = world.profiles[f.hero]!
-        v.anim.groundAt = (x, z) => groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y
+        v.anim.groundAt = (x, z) => v.wall > 0 ? v.root.position.y : groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y
       }
       v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : null)
       if (this.clips) v.anim.update(f, this.clips, dt)

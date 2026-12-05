@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Col, Look, PartSpec } from '../../data/heroes/look'
 import { beltRing, buildBody, buildHair, buildLegs, HEAD, HEAD_FIT, OLD_HEAD_CY, torsoProfile } from './body'
 import { attach, blob, flushSkin, limb, spike, strip, toon } from './parts'
-import { buildRig, BUILDS, type BoneName, type Rig } from './rig'
+import { buildRig, BUILDS, OLD_ARMS, torsoK, type BoneName, type Rig } from './rig'
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const E = (x: number, y: number, z: number) => new THREE.Euler(x, y, z)
@@ -81,6 +81,16 @@ function addPart(ch: Character, p0: PartSpec): void {
       const pr = torsoProfile(ch.rig.build)(at.y)
       at.z = at.z < 0 ? Math.max(at.z, pr.cz - pr.rz - 0.016) : Math.min(at.z, pr.cz + pr.rz + 0.016)
       at.x = Math.sign(at.x) * Math.min(Math.abs(at.x), pr.rx + 0.01)
+    }
+    {
+      // look data is in old units: map it to the new body
+      const b = ch.rig.build
+      const K = torsoK(b)
+      if (bone === 'spine_03') at.y = (0.31 + at.y) * K - b.chest
+      else if (bone === 'pelvis' || bone.startsWith('spine_')) at.y *= K
+      const ob = OLD_ARMS[L.build]
+      if (bone.startsWith('upperarm')) at.x *= b.arm / ob[0]
+      else if (bone.startsWith('lowerarm')) at.x *= b.fore / ob[1]
     }
     const rot = p.rot ? E(p.rot[0], p.rot[1], p.rot[2]) : undefined
     const outline = p.outline
