@@ -6,12 +6,19 @@
 3. `npm install`
 4. `npm run dev` and open http://localhost:5173/?mode=train&hero=ember
 5. Click the game. Move with W A S D. Esc frees the mouse.
-6. Run `npm run gates` once. If it passes, your machine is ready.
+6. Run `npx playwright install` once (browsers for the e2e and frame-gap checks).
+7. Run `npm run gates` once. If it passes, your machine is ready.
 
 Some files are not in the repo on purpose (they are large or have unclear rights):
 - `references/` pictures and clips: ask Bhagath for the folder. The text files are in the repo.
 - `third_party/small-magic-mit/` and `third_party/three-avbd-src/`: reference clones. Only needed if you work on a port from them. See `third_party/README.md`.
-- `tools/mocap/`: raw CMU motion capture. Only needed to re-bake animation clips (`tools/anim/bake.mjs`).
+- `tools/mocap/`: raw CMU motion capture (a download cache). Only needed to re-bake animation clips. Get it with `node tools/anim/fetch-mocap.mjs`.
+- `graphify-out/`: an optional local code graph (the `graphify` tool). Each person builds their own. Not needed.
+
+Generated files ARE in the repo, so you do not need Blender or mocap to run or change the game:
+- `public/anims/*.json`: baked animation clips (from `tools/anim/bake.mjs`).
+- `public/bodies/*.bin` + `bodies.json`: the MakeHuman bodies (from `tools/export-bodies.py`).
+Change them only with their tool. Never edit them by hand.
 
 ## 2. If you use Claude Code
 Open Claude Code in the repo folder. Paste this first:
@@ -70,6 +77,19 @@ The full text is in `CLAUDE.md`.
 - Procedural poses: `src/render/char/poses.ts`. State mapping: `src/render/char/machine.ts`. Blending and layers: `animator.ts`, `layers.ts`.
 - New baked clips come from CMU data through `tools/anim/bake.mjs`.
 
+### Change the character bodies (MakeHuman)
+Every hero stands on a CC0 MakeHuman body: `male_slim`, `male_normal`, `male_heavy`, `female_slim`, `female_normal`. A hero's `look.build` and `look.sex` pick the body (`src/render/char/mhbody.ts`, `bodyFor`). Hair, clothes, eyes and brows are built in code on top (`look.ts`, `buildMakeHuman`); clothes are shells cut from the body mesh, so they always fit.
+- To change body shapes you need Blender 5.3 and the MPFB 2 extension (Blender: Edit > Preferences > Get Extensions > search "MPFB" > Install).
+- Change the sliders in `BODIES` in `tools/export-bodies.py`, then run `/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/export-bodies.py` (Windows: `blender.exe -b -P tools/export-bodies.py`). Do not add `--factory-startup`: it turns MPFB off.
+- The script prints `sym 0.0` per body. `tests/mhbody.test.ts` checks symmetry, the T-pose and that every hero builds.
+- `?body=code` in the URL shows the old code-built bodies, for comparison.
+- Only CC0 MakeHuman/MPFB bodies are allowed (CLAUDE.md rule 5). No downloaded clothes, hair or skins.
+
+### Re-bake animation clips (CMU mocap)
+1. `node tools/anim/fetch-mocap.mjs` (downloads only the trials `bake.mjs` uses).
+2. Change `CLIPS` in `tools/anim/bake.mjs`. `node tools/anim/survey.mjs 09_09` shows gait cycles and speed of a trial.
+3. `node tools/anim/bake.mjs`, then `npx vitest run tests/anim.test.ts tests/smooth.test.ts tests/sprint.test.ts`.
+
 ### Check performance
 `npm run check:frames` (no frame over 30 ms) and `npm run check:size` (bundle budget).
 
@@ -80,3 +100,4 @@ The full text is in `CLAUDE.md`.
 - [ ] `docs/PROGRESS.md` has one new log line.
 - [ ] No hero got weaker.
 - [ ] No new asset without a licence entry in `THIRD-PARTY-NOTICES.md`.
+- [ ] Generated files (`public/anims`, `public/bodies`) changed only through their tool, and the tool change is in the same pull request.

@@ -276,7 +276,45 @@ function hairClump(yaw: number, pitch: number, len: number, r: number, tipFrac: 
   return g
 }
 
-export function buildHair(rig: Rig, L: Look): void {
+/**
+ * Where hair may go, in the head space the hair is authored in (HEAD units, before the MakeHuman head fit).
+ * hairline: hair in front of the face stops at this height (the forehead stays visible).
+ * hat: hair inside the hat volume is pulled under the crown, so no lock pokes through the hat.
+ */
+export type HairFit = {
+  hairline?: number
+  hat?: { bottom: number; top: number; cx: number; cz: number; radius: (y: number) => number }
+}
+
+/** Squash hair vertices into the allowed space. Front bangs end at the hairline; nothing leaves the hat. */
+export function fitHair(g: THREE.BufferGeometry, fit: HairFit): void {
+  const pos = g.getAttribute('position') as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    if (fit.hairline !== undefined && y < fit.hairline && z < 0) {
+      // front of the face (z < 0); temples and sides keep their length
+      const w = ss(-0.15 * HEAD.rz, -0.55 * HEAD.rz, z) * (1 - ss(0.55 * HEAD.rx, 0.72 * HEAD.rx, Math.abs(x))) // full strength over both eyes
+      y += (fit.hairline - (fit.hairline - y) * 0.12 - y) * w
+    }
+    const h = fit.hat
+    if (h && y > h.bottom) {
+      const yy = Math.min(y, h.top - 0.004)
+      const R = h.radius(yy) * (y > h.top - 0.004 ? 0.8 : 0.88) // inside the faceted hat sides (8 sides: cos(pi/8) = 0.92)
+      const dx = x - h.cx, dz = z - h.cz
+      const r = Math.hypot(dx, dz)
+      if (r > R) {
+        x = h.cx + (dx * R) / r
+        z = h.cz + (dz * R) / r
+      }
+      y = yy
+    }
+    pos.setXYZ(i, x, y, z)
+  }
+  pos.needsUpdate = true
+  g.computeVertexNormals()
+}
+
+export function buildHair(rig: Rig, L: Look, fit: HairFit = {}): void {
   const mat = toon(0xffffff, { vertexColors: true })
   const hair = hex(L.hair)
   const tip0 = hex(L.hairTip)
@@ -284,9 +322,12 @@ export function buildHair(rig: Rig, L: Look): void {
   // when tip and base colour match, still lighten the tips a little
   const tip = tip0.getHex() === hair.getHex() ? tip0.clone().lerp(new THREE.Color(0xffffff), 0.12) : tip0
   const cap = hairCap(shade(hair, 1.04), root)
+  fitHair(cap, fit)
   attach(rig, 'head', cap, mat, ZERO, { skin: true, outline: OL_FINE })
   for (const [yaw, pitch, len, r, tf] of L.hairLocks ?? []) {
-    attach(rig, 'head', hairClump(yaw, pitch, len * 0.95, r, tf, root, hair, tip), mat, ZERO, { skin: true, outline: 0.005 })
+    const g = hairClump(yaw, pitch, len * 0.95, r, tf, root, hair, tip)
+    fitHair(g, fit)
+    attach(rig, 'head', g, mat, ZERO, { skin: true, outline: 0.005 })
   }
 }
 

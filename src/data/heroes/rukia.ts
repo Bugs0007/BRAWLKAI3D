@@ -103,6 +103,7 @@ export const rukia: HeroDef = {
   look: {
     build: 'slim',
     skin: 0xf0ccba, hair: 0x23243d, hairTip: 0x3a3d63, top: 0x2c2a42, top2: 0xf0eff7, pants: 0x24283b, shoes: 0xb6abb6, wrap: 0xf0eff7, sash: 0xf0eff7, glow: 0xbfeaff,
+    sex: 'female',
     eyes: { iris: 0x524d83, pupil: 0x1a1830, brow: 0x23243d, angry: 0.35, lash: true },
     pantsBaggy: 1.2,
     hairLocks: [
@@ -112,15 +113,16 @@ export const rukia: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.1, sy: 1.1, sz: 0.8, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.05, 0.18, 0.01], at: [0.03, 0.0, 0.11], rot: [0, 0, 0.5], c: 'top2', outline: 0 },
-      { k: 'box', bone: 'spine_03', size: [0.05, 0.18, 0.01], at: [-0.03, 0.0, 0.11], rot: [0, 0, -0.5], c: 'top2', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.05, 0.18, 0.01], at: [0.03, 0.0, -0.11], rot: [0, 0, 0.5], c: 'top2', outline: 0 }, // collar V at the front (was +z: on the back)
+      { k: 'box', bone: 'spine_03', size: [0.05, 0.18, 0.01], at: [-0.03, 0.0, -0.11], rot: [0, 0, -0.5], c: 'top2', outline: 0 },
       { k: 'torus', bone: 'neck_01', r: 0.07, tube: 0.025, at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], c: 'top2' },
       { k: 'cyl', bone: 'pelvis', rt: 0.14, rb: 0.15, h: 0.07, at: [0, 0.08, 0], c: 'sash' },
       { k: 'tail', bone: 'pelvis', at: [0, 0.05, -0.15], w: 0.12, len: 0.32, rot: [0.05, 0, 0], c: 'sash', stiff: 40, segs: 2 },
       { k: 'box', bone: 'lowerarm_{s}', size: [0.07, 0.07, 0.07], at: [0.19, 0, 0], c: 'top2', outline: 0 },
       { k: 'box', bone: 'hand_{s}', size: [0.04, 0.02, 0.04], at: [0.1, 0, 0], c: 'wrap', outline: 0 },
-      { k: 'box', bone: 'pelvis', size: [0.02, 0.5, 0.03], at: [0.17, 0.1, 0.0], rot: [0, 0, 1.45], c: 'wrap' },
-      { k: 'tail', bone: 'pelvis', at: [0.28, 0.1, 0.0], w: 0.05, len: 0.35, rot: [0, 0, 0], c: 'glow', stiff: 14, segs: 3, glow: true },
+      // Sode no Shirayuki sheathed at the left hip: hilt forward and up, resting on the hip (was a bar sticking out sideways); ribbon from the pommel
+      { k: 'sword', bone: 'pelvis', at: [-0.19, 0.06, -0.02], rot: [-1.12, 0, 0], len: 0.92, w: 0.032, c: 'wrap', guard: 0xc8c8d4, hilt: 0x3a3550, rest: [-1, 0, 0], group: 'sword' },
+      { k: 'tail', bone: 'pelvis', group: 'sword', at: [-0.2, 0.27, -0.42], w: 0.05, len: 0.35, rot: [0, 0, 0], c: 'glow', stiff: 14, segs: 3, glow: true },
     ],
   },
 }

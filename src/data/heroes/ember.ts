@@ -33,9 +33,13 @@ export const ember: HeroDef = {
   },
   look: {
     build: 'normal',
+    idle: 'stand',
+    walk: 'clean',
+    sprint: 'mocap',
     skin: 0xd99a6c, hair: 0x9c1f1f, hairTip: 0xe0502a, top: 0xb3261e, top2: 0x5a1a1d, pants: 0x3a2628, shoes: 0x2b1d1f, wrap: 0xd8c3a5, sash: 0xe0702a, glow: 0xffa53a,
     eyes: { iris: 0xd0631d, brow: 0x6b1414, angry: 0.45 },
     pantsBaggy: 1.25,
+    topShoulder: 0.75,
     hairLocks: [
       [0, 0.2, 0.17, 0.05, 0.3], [0.6, 0.5, 0.16, 0.05, 0.3], [-0.6, 0.5, 0.16, 0.05, 0.3], [1.3, 0.9, 0.15, 0.05, 0.3], [-1.3, 0.9, 0.15, 0.05, 0.3],
       [2.2, 1.0, 0.14, 0.05, 0.3], [-2.2, 1.0, 0.14, 0.05, 0.3], [3.1, 0.8, 0.16, 0.055, 0.3], [0, -0.3, 0.13, 0.045, 0.35], [0.4, -0.6, 0.12, 0.04, 0.35],
@@ -53,10 +57,13 @@ export const ember: HeroDef = {
       { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.043, rb: 0.043, h: 0.06, seg: 7, at: [0.19, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
       { k: 'box', bone: 'lowerarm_{s}', size: [0.06, 0.012, 0.012], at: [0.1, 0.02, -0.035], rot: [0, 0, 0.6], c: 'glow', glow: true, outline: 0 },
       { k: 'box', bone: 'upperarm_{s}', size: [0.05, 0.012, 0.012], at: [0.14, 0.03, -0.04], rot: [0, 0, -0.6], c: 'glow', glow: true, outline: 0 },
-      { k: 'tail', bone: 'pelvis', at: [0.06, 0.05, -0.15], w: 0.12, len: 0.3, rot: [0.05, 0, 0], c: 'sash', stiff: 40, segs: 1 },
-      { k: 'tail', bone: 'pelvis', at: [-0.06, 0.05, -0.15], w: 0.1, len: 0.26, rot: [0.05, 0, 0], c: 0x5a1a1d, stiff: 40, segs: 1 },
-      { k: 'tail', bone: 'pelvis', at: [0, 0.05, 0.15], w: 0.16, len: 0.3, rot: [-0.05, 0, 0], c: 0x8a1d1a, stiff: 40, segs: 1 },
-      { k: 'tail', bone: 'neck_01', at: [0.05, 0, 0.07], w: 0.07, len: 0.42, rot: [-1.1, 0.3, 0], c: 'top2', stiff: 18, segs: 3 },
+      // loincloth: three soft cloth flaps (4 segments: the 40 draw-call budget; low stiffness), the front two near the middle
+      // (over a thigh they wrapped round it when walking), hanging free with almost no curl; collide keeps them out of the legs
+      { k: 'tail', bone: 'pelvis', at: [0.03, 0.05, -0.15], w: 0.12, len: 0.3, rot: [0, 0, 0], c: 'sash', stiff: 12, segs: 4, curl: 0.02, collide: true },
+      { k: 'tail', bone: 'pelvis', at: [-0.035, 0.05, -0.145], w: 0.1, len: 0.26, rot: [0, 0, 0], c: 0x5a1a1d, stiff: 13, segs: 4, curl: 0.02, collide: true },
+      { k: 'tail', bone: 'pelvis', at: [0, 0.05, 0.15], w: 0.16, len: 0.3, rot: [0, 0, 0], c: 0x8a1d1a, stiff: 12, segs: 4, curl: -0.02, collide: true },
+      // scarf tail: falls back over the shoulder at rest (was -1.1: stuck out like a rod); motion swings it out behind
+      { k: 'tail', bone: 'neck_01', at: [0.05, 0, 0.07], w: 0.07, len: 0.42, rot: [-0.55, 0.3, 0], c: 'top2', stiff: 18, segs: 3 },
     ],
   },
 }

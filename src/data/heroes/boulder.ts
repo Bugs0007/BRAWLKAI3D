@@ -34,28 +34,46 @@ export const boulder: HeroDef = {
     build: 'heavy',
     skin: 0xc98458, hair: 0x4a2c1a, hairTip: 0x5e3a22, top: 0x55702c, top2: 0x3e5420, pants: 0xb08a5a, shoes: 0x3a2a1e, wrap: 0x4a3426, sash: 0x5d7a30, glow: 0xb8ff4a,
     eyes: { iris: 0x6a3f1f, brow: 0x3a2214, angry: 0.5 },
-    pantsBaggy: 1.2,
+    pantsBaggy: 1.45,
     bare: true,
+    // references/heroes/boulder: messy brown hair, green headband with tails, green sleeveless top with a glowing
+    // rune, wide leather belt with a big buckle, ragged green cloth panels over the baggy tan trousers, rock plates
+    // on the right shoulder, the knees and the shins, dark forearm and ankle wraps, bare feet
     hairLocks: [
-      [0, 0.3, 0.11, 0.055, 0], [0.8, 0.7, 0.1, 0.055, 0], [-0.8, 0.7, 0.1, 0.055, 0], [1.8, 1.0, 0.1, 0.055, 0], [-1.8, 1.0, 0.1, 0.055, 0],
-      [2.8, 0.7, 0.11, 0.06, 0], [-2.8, 0.7, 0.11, 0.06, 0], [3.14, 0.3, 0.1, 0.06, 0], [0.4, -0.2, 0.1, 0.05, 0], [-0.4, -0.2, 0.1, 0.05, 0],
+      [0, 0.3, 0.11, 0.055, 0], [0.8, 0.65, 0.105, 0.055, 0], [-0.8, 0.7, 0.1, 0.055, 0], [1.8, 1.0, 0.1, 0.055, 0], [-1.8, 0.95, 0.105, 0.055, 0],
+      [2.8, 0.7, 0.11, 0.06, 0], [-2.8, 0.75, 0.1, 0.06, 0], [3.14, 0.3, 0.1, 0.06, 0], [0.4, -0.2, 0.1, 0.05, 0], [-0.4, -0.15, 0.095, 0.05, 0],
+      [1.3, 0.35, 0.09, 0.05, 0], [-1.3, 0.4, 0.095, 0.05, 0], [0, 1.3, 0.1, 0.055, 0], [0.7, 1.4, 0.09, 0.05, 0], [-0.7, 1.35, 0.09, 0.05, 0],
+      [2.3, 1.2, 0.085, 0.05, 0], [-2.3, 1.25, 0.085, 0.05, 0],
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.625, sy: 1.15, sz: 1.0625, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.06, 0.06, 0.01], at: [0, -0.04, -0.1625], rot: [0, 0, Math.PI / 4], c: 'glow', glow: true, outline: 0 },
-      { k: 'cyl', bone: 'pelvis', rt: 0.2125, rb: 0.225, h: 0.06, at: [0, 0.07, 0], c: 0x6b4a2a },
-      { k: 'box', bone: 'pelvis', size: [0.06, 0.05, 0.02], at: [0, 0.07, -0.225], c: 0xc9a24a, outline: 0.005 },
-      { k: 'blob', bone: 'upperarm_l', r: 0.085, detail: 0, sx: 1.1, sy: 0.9, jit: 0.025, seed: 3, at: [-0.02, 0.06, 0], c: 0x8a7d74 },
-      { k: 'blob', bone: 'upperarm_l', r: 0.075, detail: 0, sx: 1.1, sy: 0.9, jit: 0.025, seed: 4, at: [-0.08, 0.02, 0.06], c: 0x8a7d74 },
-      { k: 'blob', bone: 'upperarm_l', r: 0.065, detail: 0, sx: 1.1, sy: 0.9, jit: 0.025, seed: 5, at: [-0.05, 0.03, -0.07], c: 0x8a7d74 },
-      { k: 'blob', bone: 'calf_{s}', r: 0.1, detail: 0, sx: 0.9, sy: 1.2, sz: 0.8, jit: 0.03, seed: 7, at: [0, -0.08, -0.04], c: 0x8a7d74 },
-      { k: 'blob', bone: 'calf_{s}', r: 0.08, detail: 0, sx: 0.9, sy: 1.1, sz: 0.8, jit: 0.025, seed: 11, at: [0, -0.24, -0.04], c: 0x8a7d74 },
+      // glowing earth rune on the chest
+      { k: 'box', bone: 'spine_03', size: [0.08, 0.08, 0.008], at: [0, -0.05, -0.2], rot: [0, 0, Math.PI / 4], c: 'glow', glow: true, outline: 0 },
+      // wide leather belt and a big buckle
+      { k: 'cyl', bone: 'pelvis', rt: 0.2125, rb: 0.225, h: 0.085, at: [0, 0.07, 0], c: 0x6b4a2a },
+      { k: 'box', bone: 'pelvis', size: [0.1, 0.075, 0.025], at: [0, 0.07, -0.2], c: 0xc9a24a, outline: 0.005 },
+      { k: 'box', bone: 'pelvis', size: [0.06, 0.04, 0.028], at: [0, 0.07, -0.202], c: 0x6b4a2a, outline: 0 },
+      // cloth panels: green front and back over a wider dark under-layer; segmented, they swing and stay off the legs
+      // (3 panels, 8 segments: each segment is a draw call, the hero budget is 40)
+      { k: 'tail', bone: 'pelvis', at: [0, 0.03, -0.2], w: 0.17, len: 0.36, rot: [0.05, 0, 0], c: 'sash', stiff: 12, segs: 3, curl: 0.08, collide: true },
+      { k: 'tail', bone: 'pelvis', at: [0.02, 0.035, -0.19], w: 0.28, len: 0.3, rot: [0.04, 0, 0], c: 0x4a3426, stiff: 12, segs: 2, curl: 0.08, collide: true },
+      { k: 'tail', bone: 'pelvis', at: [0, 0.03, 0.2], w: 0.22, len: 0.36, rot: [-0.16, 0, 0], c: 'sash', stiff: 12, segs: 3, curl: 0.02, collide: true }, // tilted out over the seat (close in, the trousers showed through)
+      // rock plates on the right shoulder
+      { k: 'blob', bone: 'upperarm_r', r: 0.09, detail: 0, sx: 1.1, sy: 0.9, jit: 0.025, seed: 3, at: [0.02, 0.07, 0], c: 0x8a7d74 },
+      { k: 'blob', bone: 'upperarm_r', r: 0.08, detail: 0, sx: 1.1, sy: 0.9, jit: 0.025, seed: 4, at: [0.08, 0.04, 0.06], c: 0x8a7d74 },
+      { k: 'blob', bone: 'upperarm_r', r: 0.07, detail: 0, sx: 1.1, sy: 0.9, jit: 0.025, seed: 5, at: [0.06, 0.04, -0.07], c: 0x8a7d74 },
+      { k: 'blob', bone: 'upperarm_r', r: 0.065, detail: 0, sx: 1.1, sy: 0.9, jit: 0.025, seed: 6, at: [0.13, 0.05, 0], c: 0x7a6e66 },
+      // rock knee and shin plates
+      { k: 'blob', bone: 'calf_{s}', r: 0.095, detail: 0, sx: 1.0, sy: 0.9, sz: 0.8, jit: 0.03, seed: 7, at: [0, 0.0, -0.06], c: 0x8a7d74 },
+      { k: 'blob', bone: 'calf_{s}', r: 0.09, detail: 0, sx: 0.95, sy: 1.15, sz: 0.75, jit: 0.03, seed: 11, at: [0, -0.15, -0.05], c: 0x8a7d74 },
+      { k: 'blob', bone: 'calf_{s}', r: 0.075, detail: 0, sx: 0.95, sy: 1.1, sz: 0.75, jit: 0.025, seed: 13, at: [0, -0.27, -0.045], c: 0x7a6e66 },
+      // dark forearm bracers and ankle wraps
       { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.0754, rb: 0.0715, h: 0.1, seg: 7, at: [0.15, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
-      { k: 'tail', bone: 'pelvis', at: [0, 0.04, -0.18], w: 0.18, len: 0.32, rot: [0.05, 0, 0], c: 'sash', stiff: 40, segs: 1 },
-      { k: 'tail', bone: 'pelvis', at: [0, 0.04, 0.18], w: 0.2, len: 0.3, rot: [-0.05, 0, 0], c: 'top2', stiff: 40, segs: 1 },
+      { k: 'cyl', bone: 'calf_{s}', rt: 0.062, rb: 0.066, h: 0.07, seg: 8, at: [0, -0.37, 0], c: 'wrap', outline: 0.005 },
+      // headband with two tails
       { k: 'cyl', bone: 'head', rt: 0.168, rb: 0.168, h: 0.04, seg: 9, open: true, at: [0, 0.2, 0], c: 'sash', outline: 0.006 },
-      { k: 'tail', bone: 'head', at: [0.05, 0.2, 0.16], w: 0.04, len: 0.26, rot: [-0.9, 0.3, 0], c: 'sash', stiff: 16, segs: 2 },
-      { k: 'tail', bone: 'head', at: [-0.03, 0.2, 0.16], w: 0.04, len: 0.22, rot: [-0.7, -0.2, 0], c: 'sash', stiff: 16, segs: 2 },
+      { k: 'tail', bone: 'head', at: [0.05, 0.2, 0.16], w: 0.04, len: 0.28, rot: [-0.9, 0.3, 0], c: 'sash', stiff: 14, segs: 2 },
+      { k: 'tail', bone: 'head', at: [-0.03, 0.2, 0.16], w: 0.04, len: 0.24, rot: [-0.7, -0.2, 0], c: 'sash', stiff: 14, segs: 2 },
     ],
   },
 }

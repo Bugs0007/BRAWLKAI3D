@@ -109,18 +109,19 @@ export const law: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.2, sy: 1.15, sz: 0.9, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.14, 0.02, 0.01], at: [0, 0.0, 0.115], rot: [0, 0, 0], c: 'top2', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.14, 0.02, 0.01], at: [0, 0.0, -0.115], rot: [0, 0, 0], c: 'top2', outline: 0 }, // front (was +z: on the back)
       { k: 'torus', bone: 'neck_01', r: 0.08, tube: 0.04, at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], c: 'wrap' },
       { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.07, at: [0, 0.08, 0], c: 'sash' },
-      { k: 'cyl', bone: 'head', rt: 0.175, rb: 0.18, h: 0.12, seg: 12, at: [0, 0.2, 0], c: 'wrap' },
-      { k: 'torus', bone: 'head', r: 0.18, tube: 0.02, at: [0, 0.14, 0], rot: [Math.PI / 2, 0, 0], c: 'top2' },
-      { k: 'blob', bone: 'head', r: 0.025, at: [0.07, 0.24, 0.15], c: 'top2', outline: 0 },
-      { k: 'blob', bone: 'head', r: 0.025, at: [-0.08, 0.22, 0.15], c: 'top2', outline: 0 },
-      { k: 'blob', bone: 'head', r: 0.025, at: [0.0, 0.27, 0.12], c: 'top2', outline: 0 },
+      // fluffy hat: raised 0.05 so it covers the crown of the real skull (it sat low and the hair stood out of it)
+      { k: 'cyl', bone: 'head', rt: 0.175, rb: 0.18, h: 0.12, seg: 12, at: [0, 0.25, 0], c: 'wrap' },
+      { k: 'torus', bone: 'head', r: 0.18, tube: 0.02, at: [0, 0.19, 0], rot: [Math.PI / 2, 0, 0], c: 'top2' },
+      { k: 'blob', bone: 'head', r: 0.025, at: [0.07, 0.29, 0.15], c: 'top2', outline: 0 },
+      { k: 'blob', bone: 'head', r: 0.025, at: [-0.08, 0.27, 0.15], c: 'top2', outline: 0 },
+      { k: 'blob', bone: 'head', r: 0.025, at: [0.0, 0.32, 0.12], c: 'top2', outline: 0 },
       { k: 'blob', bone: 'head', r: 0.04, sx: 0.8, sy: 1.2, sz: 0.7, at: [0, 0.0, 0.17], c: 'hair', outline: 0 },
       { k: 'box', bone: 'lowerarm_{s}', size: [0.075, 0.075, 0.075], at: [0.19, 0, 0], c: 'top2', outline: 0 },
-      { k: 'box', bone: 'spine_03', size: [0.035, 0.95, 0.035], at: [0.1, 0.05, -0.14], rot: [0, 0, -0.75], c: 0x2b2b33 },
-      { k: 'box', bone: 'spine_03', size: [0.04, 0.16, 0.04], at: [-0.1, 0.22, -0.14], rot: [0, 0, -0.75], c: 0xd2a044, outline: 0 },
+      // Kikoku slung on the back, hilt over the left shoulder, resting on the back (was across the chest at -z)
+      { k: 'sword', bone: 'spine_03', at: [0, -0.1, 0.15], rot: [0, 0, 0.75], len: 1.3, w: 0.036, c: 0x2b2b33, guard: 0xd2a044, hilt: 0x2b2b33, rest: [0, 0, 1] },
       { k: 'tail', bone: 'pelvis', at: [0, 0.05, -0.15], w: 0.1, len: 0.2, rot: [0.05, 0, 0], c: 'top2', stiff: 40, segs: 1 },
     ],
   },

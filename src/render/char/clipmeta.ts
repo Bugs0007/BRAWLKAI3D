@@ -83,8 +83,9 @@ function measure(rig: Rig, c: Clip): ClipMeta {
     }
   }
   const stance = cnt ? sum / cnt : 0
-  // wrap-around only counts when the clip loops
-  const speed = c.loop && cnt > N * 0.2 && stance > 0 ? stance : 0
+  // Gait clips carry the true speed of the mocap actor (root travel), scaled here to this rig's legs.
+  // The planted-foot estimate is only a fallback: it under-reads runs by about 3x.
+  const speed = c.speed && c.legLen ? c.speed * (rig.legLen / c.legLen) : c.loop && cnt > N * 0.2 && stance > 0 ? stance : 0
   let cz = Infinity
   let ck = 0
   for (let k = 0; k < N; k++) {
@@ -101,5 +102,6 @@ function measure(rig: Rig, c: Clip): ClipMeta {
       pk = k
     }
   }
-  return { len, speed, contact: ck / N, peakT: (pk / N) * len, peakReach: pr }
+  // gait clips start at a left-foot strike
+  return { len, speed, contact: c.speed ? 0 : ck / N, peakT: (pk / N) * len, peakReach: pr }
 }

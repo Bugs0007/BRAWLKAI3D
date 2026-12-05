@@ -11,6 +11,7 @@
 //   ?capture                        manual clock: window.__brawlkai.advance(n, intent)
 //   ?script=golden                  drive all fighters with the golden input script
 //   ?golden                         also compute the golden hash into __brawlkai.golden
+//   ?body=code                      old code-built bodies instead of the MakeHuman bodies
 import { startApp, type Probe } from './render/app'
 import { showMenu } from './render/menu'
 import { initialTier } from './render/quality'
@@ -70,6 +71,11 @@ function setup(): WorldSetup {
 
 async function main(): Promise<void> {
   if (params.has('golden')) probe.golden = goldenHash()
+  // MakeHuman bodies (render only). ?body=code keeps the old code-built bodies, for comparison.
+  if (params.get('body') !== 'code') {
+    const { loadBodies } = await import('./render/char/mhbody')
+    await loadBodies().catch(e => console.warn('[brawlkai] MakeHuman bodies did not load; using the code-built bodies.', e))
+  }
   if (params.get('lab') === 'chars') {
     const { startCharsLab } = await import('./dev/chars-lab')
     return startCharsLab(probe, params.has('webgl'))

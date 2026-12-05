@@ -121,18 +121,18 @@ export const byakuya: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.1, sy: 1.1, sz: 0.8, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [0.04, 0.0, 0.11], rot: [0, 0, 0.45], c: 'top2', outline: 0 },
-      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [-0.04, 0.0, 0.11], rot: [0, 0, -0.45], c: 'top2', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [0.04, 0.0, -0.11], rot: [0, 0, 0.45], c: 'top2', outline: 0 }, // collar V at the front (was +z: on the back)
+      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [-0.04, 0.0, -0.11], rot: [0, 0, -0.45], c: 'top2', outline: 0 },
       { k: 'torus', bone: 'neck_01', r: 0.09, tube: 0.05, at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], c: 'wrap' },
-      { k: 'tail', bone: 'neck_01', at: [0.05, 0, 0.08], w: 0.09, len: 0.5, rot: [-1.1, 0.3, 0], c: 'wrap', stiff: 14, segs: 3 },
+      { k: 'tail', bone: 'neck_01', at: [0.05, 0, 0.08], w: 0.09, len: 0.5, rot: [-0.2, 0.3, 0], c: 'wrap', stiff: 14, segs: 3 }, // scarf tail falls down the back (was -1.1: stuck out)
       { k: 'cyl', bone: 'pelvis', rt: 0.14, rb: 0.15, h: 0.07, at: [0, 0.08, 0], c: 'sash' },
       { k: 'cyl', bone: 'head', rt: 0.115, rb: 0.115, h: 0.05, seg: 10, at: [0, 0.19, 0.02], c: 0xdad9e4 },
       { k: 'box', bone: 'head', size: [0.04, 0.06, 0.04], at: [0.1, 0.2, 0.1], c: 0xdad9e4, outline: 0 },
       { k: 'box', bone: 'head', size: [0.04, 0.06, 0.04], at: [-0.1, 0.2, 0.1], c: 0xdad9e4, outline: 0 },
       { k: 'box', bone: 'head', size: [0.04, 0.05, 0.04], at: [0.0, 0.22, 0.14], c: 0xdad9e4, outline: 0 },
       { k: 'box', bone: 'lowerarm_{s}', size: [0.07, 0.07, 0.07], at: [0.19, 0, 0], c: 'top2', outline: 0 },
-      { k: 'box', bone: 'pelvis', size: [0.025, 0.55, 0.03], at: [0.17, 0.08, 0.0], rot: [0, 0, 1.45], c: 0xc3bbc9 },
-      { k: 'box', bone: 'pelvis', size: [0.04, 0.1, 0.045], at: [0.1, 0.08, 0.0], rot: [0, 0, 1.45], c: 0x54556b, outline: 0 },
+      // Senbonzakura sheathed at the left hip, through the sash: hilt forward and up, resting on the hip (was a bar sticking out sideways)
+      { k: 'sword', bone: 'pelvis', at: [-0.19, 0.05, -0.02], rot: [-1.12, 0, 0], len: 0.98, w: 0.034, c: 0xc3bbc9, guard: 0x9a8f6a, hilt: 0x54556b, rest: [-1, 0, 0] },
     ],
   },
 }

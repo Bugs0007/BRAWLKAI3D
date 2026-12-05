@@ -105,8 +105,8 @@ export const luffy: HeroDef = {
       { k: 'cyl', bone: 'head', rt: 0.3, rb: 0.3, h: 0.02, seg: 12, at: [0, 0.2, 0], c: 'wrap', outline: 0.006 },
       { k: 'cyl', bone: 'head', rt: 0.15, rb: 0.2, h: 0.11, seg: 12, at: [0, 0.27, 0], c: 'wrap', outline: 0.006 },
       { k: 'cyl', bone: 'head', rt: 0.202, rb: 0.205, h: 0.03, seg: 12, at: [0, 0.225, 0], c: 'top', outline: 0.004 },
-      // scar under the left eye
-      { k: 'box', bone: 'head', size: [0.04, 0.012, 0.008], at: [0.07, 0.06, -0.17], c: 0x9a4a40, outline: 0 },
+      // scar under his left eye (the character's left is -x; it was on the right)
+      { k: 'box', bone: 'head', size: [0.04, 0.012, 0.008], at: [-0.07, 0.06, -0.17], c: 0x9a4a40, outline: 0 },
       // short pants hems and sandals
       { k: 'cyl', bone: 'calf_{s}', rt: 0.07, rb: 0.07, h: 0.03, seg: 7, at: [0, 0.05, 0], c: 'pants', outline: 0.004 },
       { k: 'blob', bone: 'hand_{s}', r: 0.05, detail: 0, at: [0.04, 0, 0], c: 'skin' },

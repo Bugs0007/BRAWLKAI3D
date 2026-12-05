@@ -101,9 +101,9 @@ export const yuno: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.15, sy: 1.1, sz: 0.8, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.03, 0.2, 0.01], at: [0, 0, 0.11], c: 'sash', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.03, 0.2, 0.01], at: [0, 0, -0.11], c: 'sash', outline: 0 }, // front (was +z: on the back)
       { k: 'torus', bone: 'neck_01', r: 0.085, tube: 0.04, at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], c: 'top2' },
-      { k: 'tail', bone: 'spine_03', at: [0, 0.1, -0.12], w: 0.3, len: 0.55, rot: [0.05, 0, 0], c: 'top2', stiff: 30, segs: 2 },
+      { k: 'tail', bone: 'spine_03', at: [0, 0.1, 0.12], w: 0.3, len: 0.55, rot: [-0.05, 0, 0], c: 'top2', stiff: 30, segs: 2 }, // robe on the back (was -z: hung in front)
       { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.07, at: [0, 0.08, 0], c: 'sash' },
       { k: 'box', bone: 'upperarm_{s}', size: [0.04, 0.06, 0.02], at: [0.12, 0.03, 0], c: 'top2', outline: 0 },
       { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.045, rb: 0.045, h: 0.05, seg: 7, at: [0.18, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },

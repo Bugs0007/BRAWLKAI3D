@@ -125,10 +125,13 @@ export type Rig = {
   build: Build
   legLen: number
   rest: Record<BoneName, THREE.Vector3>
+  /** maps head parts authored for the code-built head onto the real skull (head-bone space); MakeHuman bodies only */
+  headXf?: THREE.Matrix4
 }
 
-export function buildRig(build: Build): Rig {
-  const rest = restPositions(build)
+/** A rig for a build. rest: bone positions from a body (MakeHuman skeleton); default: the code-built proportions. */
+export function buildRig(build: Build, rest0?: Record<BoneName, THREE.Vector3>): Rig {
+  const rest = rest0 ?? restPositions(build)
   const dirs = restDirections(rest, build)
   const root = new THREE.Group()
   const bones = {} as Record<BoneName, THREE.Object3D>

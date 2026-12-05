@@ -6,7 +6,16 @@
 import * as THREE from 'three/webgpu'
 import { BONE_NAMES, type Rig } from './rig'
 
-export type Clip = { name: string; loop: boolean; fps: number; frames: Float32Array[]; hip: Float32Array }
+export type Clip = {
+  name: string
+  loop: boolean
+  fps: number
+  frames: Float32Array[]
+  hip: Float32Array
+  /** gait loops: ground speed of the mocap actor (m/s) and the actor's leg length (m). The cycle starts at a left-foot strike. */
+  speed?: number
+  legLen?: number
+}
 
 export const CLIP_NAMES = ['idle', 'run', 'sprint', 'jump', 'land', 'jump_fwd', 'kick', 'spin_kick', 'cartwheel', 'backflip', 'walk', 'crouch_idle', 'crouch_walk', 'fall', 'getup', 'hit', 'ko', 'victory', 'punch1', 'punch2', 'guard', 'roll', 'hard_land'] as const
 export type ClipName = (typeof CLIP_NAMES)[number]
@@ -19,7 +28,7 @@ export async function loadClips(base = '/anims/'): Promise<Clips> {
   await Promise.all(
     CLIP_NAMES.map(async n => {
       const r = await fetch(`${base}${n}.json`)
-      const j = (await r.json()) as { name: string; loop: boolean; fps: number; bones: string[]; frames: number[][]; hip: number[] }
+      const j = (await r.json()) as { name: string; loop: boolean; fps: number; bones: string[]; frames: number[][]; hip: number[]; speed?: number; legLen?: number }
       // remap bone order defensively
       const idx = BONE_NAMES.map(b => j.bones.indexOf(b))
       const frames = j.frames.map(f => {
@@ -34,7 +43,7 @@ export async function loadClips(base = '/anims/'): Promise<Clips> {
         }
         return a
       })
-      out[n] = { name: n, loop: j.loop, fps: j.fps, frames, hip: new Float32Array(j.hip) }
+      out[n] = { name: n, loop: j.loop, fps: j.fps, frames, hip: new Float32Array(j.hip), speed: j.speed, legLen: j.legLen }
     }),
   )
   return out

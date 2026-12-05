@@ -1,4 +1,5 @@
 // TIDE: water, control (references/heroes/tide).
+import type { Look } from './look'
 import type { HeroDef } from './types'
 import { hit, mv, type MoveSet } from './moves'
 
@@ -32,26 +33,65 @@ export const tide: HeroDef = {
     f: { name: 'FROST POOL', cd: 8, windup: 0.2, recover: 0.3, anim: 'kick', tint: { main: 0x8fd6ff, accent: 0xffffff }, do: [{ kind: 'object', what: 'frost-pool', at: 'aim', range: 6, size: 1, life: 10 }], note: 'A pool that slows everyone inside and puts out fire.', status: 'ported' },
     ult: [{ name: 'KRAKEN', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0x2a7ac0, accent: 0xbfe9ff }, do: [{ kind: 'blast', at: 'foe', range: 14, radius: 5, damage: 6, dpf: 2, pulses: 6, every: 0.25, pull: 7, up: 1, stun: 0.5, elem: 'water' }], note: 'Water arms grab and hold foes (pulls, stuns).', status: 'approximated' }],
   },
+  // wrap-jacket look (user brief, 2026-12-05). The look before it is TIDE_ORIGINAL_LOOK (lab outfit "Original").
+  // Hair: high ponytail in curved strands + soft side locks, all springs; ponytail and sash tails collide with the body.
+  // Face: same eyes, softer brows, mouth, lip tint and nose marks ('soft'). Fitted navy wrap jacket with teal trim and
+  // elbow sleeves; wide teal sash with two short tails; slate trousers tucked into shin wraps; snug ice forearm guards.
+  // Removed: the floating wrist rings, the flat sleeve slabs and the long panel skirt.
   look: {
     build: 'slim',
-    skin: 0xf0c7a5, hair: 0x1f4a4f, hairTip: 0xc9f1f5, top: 0x1d2647, top2: 0xdfe8ee, pants: 0x55606e, shoes: 0x6c7480, wrap: 0xbfeaf5, sash: 0x1d2647, glow: 0x9fe8ff,
-    eyes: { iris: 0x2a9a9a, brow: 0x1f4a4f, angry: 0.2, lash: true },
-    pantsBaggy: 1.1,
+    skin: 0xf0c7a5, hair: 0x1f4a4f, hairTip: 0xc9f1f5, top: 0x1d2647, top2: 0x33a39d, pants: 0x56616f, shoes: 0x7a828c, wrap: 0xbfeaf5, sash: 0x22706d, glow: 0x9fe8ff,
+    sex: 'female',
+    eyes: { iris: 0x2a9a9a, brow: 0x2a4f53, angry: 0.05, lash: true },
+    face: 'soft',
+    pantsBaggy: 1.35,
+    jacket: { c: 'top', sleeve: 0.5, hem: 0.1, open: 0, trim: 'top2', fit: true },
+    boots: { h: 0.2, wraps: true },
     hairLocks: [[0.25, 0.25, 0.1, 0.06, 0], [-0.25, 0.25, 0.1, 0.06, 0], [0.6, 0.9, 0.08, 0.06, 0], [-0.6, 0.9, 0.08, 0.06, 0]],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.15, sy: 1.15, sz: 0.85, at: [0, 0.07, 0], c: 'top' },
-      { k: 'cyl', bone: 'neck_01', rt: 0.07, rb: 0.08, h: 0.07, open: true, at: [0, 0.02, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.015, 0.28, 0.01], at: [0.03, -0.12, -0.12], rot: [0, 0, 0.15], c: 'top2', outline: 0 },
-      { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.24, h: 0.5, open: true, at: [0, -0.17, 0], c: 'top' },
-      { k: 'cyl', bone: 'pelvis', rt: 0.242, rb: 0.242, h: 0.025, open: true, at: [0, -0.41, 0], c: 'top2', outline: 0 },
-      { k: 'limb', bone: 'upperarm_{s}', to: 'lowerarm_{s}', r0: 0.058, r1: 0.052, at: [0, 0, 0], c: 'top' },
-      { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.06, rb: 0.055, h: 0.13, seg: 7, at: [0.13, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', alpha: 0.75, outline: 0.004 },
-      { k: 'torus', bone: 'lowerarm_{s}', r: 0.075, tube: 0.005, seg: 12, at: [0.16, 0, 0], rot: [0, Math.PI / 2, 0], c: 'glow', glow: true, outline: 0 },
-      { k: 'cyl', bone: 'calf_{s}', rt: 0.06, rb: 0.055, h: 0.18, seg: 7, at: [0, -0.27, 0], c: 'shoes', outline: 0.005 },
-      { k: 'spike', bone: 'head', r: 0.04, len: 0.2, at: [0.09, 0.2, -0.13], rot: [-2.7, 0, 0.25], c: 'hairTip', outline: 0.006 },
-      { k: 'spike', bone: 'head', r: 0.045, len: 0.22, at: [-0.1, 0.2, -0.12], rot: [-2.7, 0, -0.25], c: 'hair' },
+      // wide cloth sash and two short tails at the right hip
+      { k: 'cyl', bone: 'pelvis', rt: 0.155, rb: 0.165, h: 0.09, at: [0, 0.07, 0], c: 'sash', outline: 0.005 },
+      { k: 'tail', bone: 'pelvis', at: [0.08, 0.04, -0.15], w: 0.06, len: 0.22, rot: [0.05, 0, 0], c: 'sash', stiff: 26, segs: 2, collide: true },
+      { k: 'tail', bone: 'pelvis', at: [0.12, 0.04, -0.12], w: 0.05, len: 0.18, rot: [0.05, 0, 0.1], c: 'sash', stiff: 30, segs: 2, collide: true },
+      // snug ice forearm guards (no rings)
+      { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.06, rb: 0.055, h: 0.13, seg: 7, at: [0.15, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', alpha: 0.8, outline: 0.004 },
+      // soft side locks beside the face (springs): one light, one dark
+      { k: 'tail', bone: 'head', at: [0.14, 0.2, -0.06], w: 0.045, len: 0.21, rot: [0.29, 0, -0.12], c: 'hairTip', stiff: 40, segs: 2, curl: -0.08, strand: true },
+      { k: 'tail', bone: 'head', at: [-0.14, 0.2, -0.06], w: 0.045, len: 0.22, rot: [0.29, 0, 0.12], c: 'hair', stiff: 40, segs: 2, curl: -0.08, strand: true },
+      // hair tie and a high ponytail in four curved strands
       { k: 'blob', bone: 'head', r: 0.045, detail: 0, at: [0, 0.31, 0.08], c: 'hair' },
-      { k: 'tail', bone: 'head', at: [0, 0.32, 0.1], w: 0.09, len: 0.42, rot: [0.4, 0, 0], c: 'hair', stiff: 14, segs: 3 },
+      { k: 'tail', bone: 'head', at: [0, 0.33, 0.1], w: 0.09, len: 0.44, rot: [-0.55, 0, 0], c: 'hair', stiff: 14, segs: 3, curl: 0.14, collide: true, strand: true },
+      { k: 'tail', bone: 'head', at: [0.02, 0.32, 0.1], w: 0.065, len: 0.4, rot: [-0.5, 0, -0.16], c: 'hair', stiff: 15, segs: 3, curl: 0.18, collide: true, strand: true },
+      { k: 'tail', bone: 'head', at: [-0.02, 0.32, 0.1], w: 0.065, len: 0.4, rot: [-0.5, 0, 0.16], c: 'hair', stiff: 15, segs: 3, curl: 0.18, collide: true, strand: true },
+      { k: 'tail', bone: 'head', at: [0, 0.31, 0.11], w: 0.06, len: 0.34, rot: [-0.7, 0, 0.04], c: 'hair', stiff: 16, segs: 3, curl: 0.24, collide: true, strand: true },
     ],
   },
+}
+
+/** Tide's look before the wrap-jacket redesign: kept as a selectable variant (lab outfit "Original"). */
+export const TIDE_ORIGINAL_LOOK: Look = {
+  build: 'slim',
+  skin: 0xf0c7a5, hair: 0x1f4a4f, hairTip: 0xc9f1f5, top: 0x1d2647, top2: 0xdfe8ee, pants: 0x55606e, shoes: 0x6c7480, wrap: 0xbfeaf5, sash: 0x1d2647, glow: 0x9fe8ff,
+  sex: 'female',
+  eyes: { iris: 0x2a9a9a, brow: 0x1f4a4f, angry: 0.2, lash: true },
+  pantsBaggy: 1.1,
+  hairLocks: [[0.25, 0.25, 0.1, 0.06, 0], [-0.25, 0.25, 0.1, 0.06, 0], [0.6, 0.9, 0.08, 0.06, 0], [-0.6, 0.9, 0.08, 0.06, 0]],
+  parts: [
+    { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.15, sy: 1.15, sz: 0.85, at: [0, 0.07, 0], c: 'top' },
+    { k: 'cyl', bone: 'neck_01', rt: 0.07, rb: 0.08, h: 0.07, open: true, at: [0, 0.02, 0], c: 'top' },
+    { k: 'box', bone: 'spine_03', size: [0.015, 0.28, 0.01], at: [0.03, -0.12, -0.12], rot: [0, 0, 0.15], c: 'top2', outline: 0 },
+    { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.24, h: 0.5, open: true, at: [0, -0.17, 0], c: 'top' },
+    { k: 'cyl', bone: 'pelvis', rt: 0.242, rb: 0.242, h: 0.025, open: true, at: [0, -0.41, 0], c: 'top2', outline: 0 },
+    { k: 'limb', bone: 'upperarm_{s}', to: 'lowerarm_{s}', r0: 0.058, r1: 0.052, at: [0, 0, 0], c: 'top' },
+    { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.06, rb: 0.055, h: 0.13, seg: 7, at: [0.13, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', alpha: 0.75, outline: 0.004 },
+    { k: 'torus', bone: 'lowerarm_{s}', r: 0.075, tube: 0.005, seg: 12, at: [0.16, 0, 0], rot: [0, Math.PI / 2, 0], c: 'glow', glow: true, outline: 0 },
+    { k: 'cyl', bone: 'calf_{s}', rt: 0.06, rb: 0.055, h: 0.18, seg: 7, at: [0, -0.27, 0], c: 'shoes', outline: 0.005 },
+    // front locks hang beside the face to the jaw (reference), not over the eyes: one light, one dark
+    { k: 'spike', bone: 'head', r: 0.032, len: 0.21, at: [0.14, 0.2, -0.06], rot: [-2.85, 0, 0.12], c: 'hairTip', outline: 0.006 },
+    { k: 'spike', bone: 'head', r: 0.036, len: 0.22, at: [-0.14, 0.2, -0.06], rot: [-2.85, 0, -0.12], c: 'hair' },
+    { k: 'blob', bone: 'head', r: 0.045, detail: 0, at: [0, 0.31, 0.08], c: 'hair' },
+    // ponytail from the crown, falling behind (rest angle was +0.4: it hung down her front)
+    { k: 'tail', bone: 'head', at: [0, 0.32, 0.1], w: 0.09, len: 0.42, rot: [-0.5, 0, 0], c: 'hair', stiff: 14, segs: 3 },
+  ],
 }

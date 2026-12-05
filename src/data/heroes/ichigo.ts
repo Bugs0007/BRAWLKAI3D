@@ -130,15 +130,15 @@ export const ichigo: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.25, sy: 1.15, sz: 0.88, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [0.04, 0.0, 0.115], rot: [0, 0, 0.5], c: 'top2', outline: 0 },
-      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [-0.04, 0.0, 0.115], rot: [0, 0, -0.5], c: 'top2', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [0.04, 0.0, -0.115], rot: [0, 0, 0.5], c: 'top2', outline: 0 }, // collar V at the front (was +z: on the back)
+      { k: 'box', bone: 'spine_03', size: [0.05, 0.2, 0.01], at: [-0.04, 0.0, -0.115], rot: [0, 0, -0.5], c: 'top2', outline: 0 },
       { k: 'torus', bone: 'neck_01', r: 0.075, tube: 0.03, at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], c: 'top2' },
       { k: 'cyl', bone: 'pelvis', rt: 0.155, rb: 0.165, h: 0.06, at: [0, 0.08, 0], c: 'sash' },
       { k: 'box', bone: 'lowerarm_{s}', size: [0.085, 0.085, 0.085], at: [0.19, 0, 0], c: 'wrap', outline: 0 },
       { k: 'blob', bone: 'hand_{s}', r: 0.05, detail: 0, at: [0.045, 0, 0], c: 'skin' },
       { k: 'cyl', bone: 'calf_{s}', rt: 0.065, rb: 0.065, h: 0.04, seg: 7, at: [0, -0.3, 0], c: 'sash', outline: 0.005 },
-      { k: 'box', bone: 'spine_03', size: [0.08, 1.05, 0.02], at: [0.0, 0.1, -0.15], rot: [0, 0, 0.55], c: 0x2a2a30 },
-      { k: 'box', bone: 'spine_03', size: [0.045, 0.2, 0.045], at: [-0.17, -0.12, -0.15], rot: [0, 0, 0.55], c: 'wrap', outline: 0 },
+      // Zangetsu on the back, hilt over the right shoulder, resting on the back (was across the chest at -z)
+      { k: 'sword', bone: 'spine_03', at: [0, -0.14, 0.16], rot: [0, 0, -0.55], len: 1.2, w: 0.11, t: 0.02, tip: 'flat', hiltLen: 0.22, c: 0x2a2a30, hilt: 'wrap', rest: [0, 0, 1] },
       { k: 'tail', bone: 'spine_03', at: [-0.2, -0.2, -0.15], w: 0.05, len: 0.3, rot: [0.2, 0, 0], c: 'wrap', stiff: 20, segs: 2 },
     ],
   },

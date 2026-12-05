@@ -99,14 +99,14 @@ export const zoro: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.2, sy: 1.1, sz: 0.85, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.1, 0.2, 0.01], at: [0, 0.0, 0.12], c: 'skin', outline: 0 },
-      { k: 'box', bone: 'spine_03', size: [0.03, 0.12, 0.012], at: [0.02, 0.0, 0.126], rot: [0, 0, 0.5], c: 'top2', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.1, 0.2, 0.01], at: [0, 0.0, -0.12], c: 'skin', outline: 0 }, // open neck at the front (was +z: on the back)
+      { k: 'box', bone: 'spine_03', size: [0.03, 0.12, 0.012], at: [0.02, 0.0, -0.126], rot: [0, 0, 0.5], c: 'top2', outline: 0 },
       { k: 'cyl', bone: 'pelvis', rt: 0.155, rb: 0.165, h: 0.07, at: [0, 0.08, 0], c: 'sash' },
       { k: 'tail', bone: 'pelvis', at: [0.12, 0.05, 0.1], w: 0.08, len: 0.3, rot: [-0.05, 0, 0], c: 'sash', stiff: 40, segs: 1 },
-      { k: 'box', bone: 'pelvis', size: [0.035, 0.035, 0.5], at: [-0.17, 0.1, 0.08], rot: [0.9, 0.25, 0], c: 0xe8ddd4, outline: 0.005 },
-      { k: 'box', bone: 'pelvis', size: [0.035, 0.035, 0.5], at: [-0.17, 0.08, 0.08], rot: [0.8, 0.25, 0], c: 0xaf4338, outline: 0.005 },
-      { k: 'box', bone: 'pelvis', size: [0.035, 0.035, 0.5], at: [-0.17, 0.06, 0.08], rot: [0.7, 0.25, 0], c: 0x494559, outline: 0.005 },
-      { k: 'box', bone: 'pelvis', size: [0.04, 0.04, 0.05], at: [-0.17, 0.1, -0.12], c: 0xe1b35f, outline: 0 },
+      // three swords at the left hip, fanned, hilts forward and up, resting on the hip one over the other (were bars floating off the hip)
+      { k: 'sword', bone: 'pelvis', at: [-0.19, 0.08, -0.02], rot: [-1.0, 0, 0], len: 0.98, w: 0.032, c: 0xe8ddd4, guard: 0xe1b35f, hilt: 0xf2ece6, rest: [-1, 0, 0] },
+      { k: 'sword', bone: 'pelvis', at: [-0.19, 0.06, 0.0], rot: [-1.16, 0, 0], len: 0.98, w: 0.032, c: 0xaf4338, guard: 0xe1b35f, hilt: 0x3b2428, rest: [-1, 0, 0], restGap: 0.068 },
+      { k: 'sword', bone: 'pelvis', at: [-0.19, 0.04, 0.02], rot: [-1.32, 0, 0], len: 0.98, w: 0.032, c: 0x2a2630, guard: 0xe1b35f, hilt: 0x6a1a24, rest: [-1, 0, 0], restGap: 0.1 },
       { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.05, rb: 0.05, h: 0.06, seg: 7, at: [0.19, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
       { k: 'cyl', bone: 'calf_{s}', rt: 0.065, rb: 0.07, h: 0.1, seg: 7, at: [0, -0.3, 0], c: 'shoes', outline: 0.005 },
       { k: 'blob', bone: 'head', r: 0.015, detail: 0, at: [-0.135, 0.1, 0.0], c: 0xe7bf60 },

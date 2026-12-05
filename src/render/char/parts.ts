@@ -59,6 +59,7 @@ export function attach(rig: Rig, bone: BoneName, geo: THREE.BufferGeometry, mat:
   const w = opts.outline ?? 0.012
   if (opts.skin) {
     const m = new THREE.Matrix4().compose(at, opts.quat ?? new THREE.Quaternion().setFromEuler(opts.rot ?? new THREE.Euler()), new THREE.Vector3(1, 1, 1))
+    if (bone === 'head' && rig.headXf) m.premultiply(rig.headXf)
     const rest = rig.rest[bone]
     const add = (g: THREE.BufferGeometry, mt: THREE.Material): void => {
       const wg = g.clone().applyMatrix4(m).translate(rest.x, rest.y, rest.z)
@@ -91,6 +92,7 @@ export function attach(rig: Rig, bone: BoneName, geo: THREE.BufferGeometry, mat:
   if (opts.quat) mesh.quaternion.copy(opts.quat)
   else if (opts.rot) mesh.rotation.copy(opts.rot)
   mesh.castShadow = true
+  if (bone === 'head' && rig.headXf) mesh.applyMatrix4(rig.headXf)
   rig.bones[bone].add(mesh)
   let outline: THREE.Mesh | null = null
   if (w > 0) {
@@ -103,13 +105,26 @@ export function attach(rig: Rig, bone: BoneName, geo: THREE.BufferGeometry, mat:
 type SkinItem = { geo: THREE.BufferGeometry; mat: THREE.Material }
 const batches = new WeakMap<Rig, SkinItem[]>()
 
+/** Add a geometry that already has rest-space positions, normals, skinIndex and skinWeight (MakeHuman body, clothes). */
+export function addSkinned(rig: Rig, geo: THREE.BufferGeometry, mat: THREE.Material, outline = 0): void {
+  let list = batches.get(rig)
+  if (!list) batches.set(rig, (list = []))
+  list.push({ geo, mat })
+  if (outline > 0) {
+    const o = inflateSmooth(geo, outline)
+    o.setAttribute('skinIndex', geo.getAttribute('skinIndex'))
+    o.setAttribute('skinWeight', geo.getAttribute('skinWeight'))
+    list.push({ geo: o, mat: outlineMat })
+  }
+}
+
 /** Merge the skinned parts of a rig into one SkinnedMesh per material (outlines share one). Returns the meshes. */
 export function flushSkin(rig: Rig): THREE.SkinnedMesh[] {
   const items = batches.get(rig) ?? []
   batches.delete(rig)
   const groups = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>()
   for (const it of items) {
-    const key = `${it.mat.uuid}|${Object.keys(it.geo.attributes).sort().join(',')}`
+    const key = `${it.mat.uuid}|${Object.keys(it.geo.attributes).sort().join(',')}|${Object.keys(it.geo.morphAttributes).sort().join(',')}`
     let g = groups.get(key)
     if (!g) groups.set(key, (g = { mat: it.mat, geos: [] }))
     g.geos.push(it.geo)
@@ -140,6 +155,18 @@ function inflateSmooth(geo: THREE.BufferGeometry, w: number): THREE.BufferGeomet
   g.setAttribute('position', pos)
   g.setAttribute('normal', nor)
   g.setIndex(geo.index)
+  // morph targets (the fist): the hull follows, its offset turning with the normal
+  const mp = geo.morphAttributes.position as THREE.BufferAttribute[] | undefined
+  const mn = geo.morphAttributes.normal as THREE.BufferAttribute[] | undefined
+  if (mp && mn) {
+    g.morphAttributes.position = mp.map((a, t) => {
+      const o = a.clone()
+      for (let i = 0; i < o.count; i++) o.setXYZ(i, a.getX(i) + mn[t]!.getX(i) * w, a.getY(i) + mn[t]!.getY(i) * w, a.getZ(i) + mn[t]!.getZ(i) * w)
+      return o
+    })
+    g.morphAttributes.normal = mn
+    g.morphTargetsRelative = geo.morphTargetsRelative
+  }
   return g
 }
 
@@ -241,9 +268,17 @@ export function spike(r: number, len: number, sides = 4): THREE.BufferGeometry {
 }
 
 /** A flat cloth strip (scarf tail, sash, headband tail) hanging down -y. */
-export function strip(w: number, len: number, thick = 0.015): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, len, thick)
-  g.translate(0, -len / 2, 0)
+export function strip(w: number, len: number, thick = 0.015, wBottom = w): THREE.BufferGeometry {
+  // a trapezoid slab: width w at the top (y = 0), wBottom at the bottom (y = -len); a little overlap above the
+  // top so the segments of a tail stay joined when they bend
+  const g = new THREE.BoxGeometry(1, len + 0.004, thick)
+  g.translate(0, -len / 2 + 0.002, 0)
+  const p = g.getAttribute('position') as THREE.BufferAttribute
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.max(0, -p.getY(i) / len))
+    p.setX(i, p.getX(i) * (w + (wBottom - w) * t))
+  }
+  g.computeVertexNormals()
   return g
 }
 

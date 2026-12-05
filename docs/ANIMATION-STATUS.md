@@ -5,20 +5,22 @@ Lab: `/?lab=anim`. Contact sheets: `node tools/anim-sheets.mjs` writes test-resu
 
 Totals: 27 done, 28 approximated, 0 todo (55 states).
 
+Clips: 60 fps, smoothed, gait loops start at a left-foot strike and carry their true speed (tools/anim/bake.mjs, survey.mjs). Smoothness limits: tests/smooth.test.ts.
+
 ## Known gaps
-- Foot slide: matched up to about 8 m/s. Above it the CMU clips have a short natural stride, so some slide stays (test limit 1.0 above 8 m/s).
+- CMU has no run faster than about 4 m/s. From 6 m/s the legs follow a sprinter IK gait under the mocap upper body.
+- No turn-in-place, start or stop clips yet.
 - Hair spikes are rigid. Cloth tails use springs.
 - Victory pose is lab only (the sim has no victory event).
-- Old clips idle, backflip, spin_kick may play at double speed (60 fps source baked as 120).
 - Foot IK on slopes and the wall poses are checked only in the lab, not by tests.
 
 ## States
 | State | Clip | Status | Note |
 |---|---|---|---|
 | idle | idle | done | CMU standing. Breath and weight shift come from the clip. |
-| walk | walk / run | done | CMU walk, speed matched to the planted foot, phase locked to run and sprint. |
-| run | run | done | CMU run. Lean into turns and acceleration. |
-| sprint | sprint | done | CMU sprint. |
+| walk | walk / run | done | CMU 16_21 brisk walk (1.72 m/s), blended with run on one phase by speed. |
+| run | run | done | CMU 35_22 run (3.55 m/s). Faster: cadence and stride rise equally. Lean into turns and acceleration. |
+| sprint | sprint | done | CMU 09_09 upper body, sprinter IK legs (high hip, forefoot strike, heel lift, flight), arms pump. |
 | flowsprint | sprint | done | Sprint clip with a deeper forward lean and arms swept back above the flow speed. |
 | crouch_enter | crouch_idle / idle | approximated | Idle clip with crouch layers ramped in. |
 | crouch_idle | crouch_idle / idle | approximated | Idle clip with crouch layers (breath from the clip). |

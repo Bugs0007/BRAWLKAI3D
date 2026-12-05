@@ -1,5 +1,5 @@
 {
- "fps": 30,
+ "fps": 60,
  "bones": [
   "pelvis",
   "spine_01",
@@ -26,117 +26,125 @@
  ],
  "clips": {
   "idle": {
-   "frames": 290,
+   "frames": 580,
    "loop": true,
    "source": "CMU 77_02"
   },
   "run": {
-   "frames": 22,
+   "frames": 43,
    "loop": true,
-   "source": "CMU 35_17"
+   "source": "CMU 35_22",
+   "speed": 3.5542,
+   "legLen": 0.8656
   },
   "sprint": {
-   "frames": 22,
+   "frames": 44,
    "loop": true,
-   "source": "CMU 09_01"
+   "source": "CMU 09_09",
+   "speed": 3.4898,
+   "legLen": 0.8614
   },
   "jump": {
-   "frames": 22,
+   "frames": 43,
    "loop": false,
    "source": "CMU 16_01"
   },
   "land": {
-   "frames": 19,
+   "frames": 38,
    "loop": false,
    "source": "CMU 16_01"
   },
   "jump_fwd": {
-   "frames": 38,
+   "frames": 75,
    "loop": false,
    "source": "CMU 13_11"
   },
   "kick": {
-   "frames": 25,
+   "frames": 50,
    "loop": false,
    "source": "CMU 143_24"
   },
   "spin_kick": {
-   "frames": 75,
+   "frames": 150,
    "loop": false,
    "source": "CMU 88_06"
   },
   "cartwheel": {
-   "frames": 78,
+   "frames": 155,
    "loop": false,
    "source": "CMU 49_06"
   },
   "backflip": {
-   "frames": 65,
+   "frames": 130,
    "loop": false,
    "source": "CMU 87_03"
   },
   "walk": {
-   "frames": 35,
+   "frames": 57,
    "loop": true,
-   "source": "CMU 16_15"
+   "source": "CMU 16_21",
+   "speed": 1.7206,
+   "legLen": 0.8363
   },
   "crouch_idle": {
-   "frames": 27,
+   "frames": 54,
    "loop": true,
    "source": "CMU 136_09"
   },
   "crouch_walk": {
-   "frames": 39,
+   "frames": 72,
    "loop": true,
-   "source": "CMU 136_09"
+   "source": "CMU 136_09",
+   "speed": 0.9072,
+   "legLen": 0.8125
   },
   "fall": {
-   "frames": 12,
+   "frames": 24,
    "loop": false,
    "source": "CMU 82_02"
   },
   "getup": {
-   "frames": 93,
+   "frames": 185,
    "loop": false,
    "source": "CMU 139_16"
   },
   "hit": {
-   "frames": 40,
+   "frames": 80,
    "loop": false,
    "source": "CMU 76_03"
   },
   "ko": {
-   "frames": 60,
+   "frames": 120,
    "loop": false,
    "source": "CMU 90_18"
   },
   "victory": {
-   "frames": 70,
+   "frames": 140,
    "loop": false,
    "source": "CMU 79_69"
   },
   "punch1": {
-   "frames": 19,
+   "frames": 38,
    "loop": false,
    "source": "CMU 143_23"
   },
   "punch2": {
-   "frames": 20,
+   "frames": 39,
    "loop": false,
    "source": "CMU 143_23"
   },
   "guard": {
-   "frames": 45,
+   "frames": 90,
    "loop": false,
    "source": "CMU 76_04"
   },
   "roll": {
-   "frames": 63,
+   "frames": 125,
    "loop": false,
    "source": "CMU 128_10"
   },
   "hard_land": {
-   "frames": 40,
+   "frames": 80,
    "loop": false,
    "source": "CMU 82_02"
   }

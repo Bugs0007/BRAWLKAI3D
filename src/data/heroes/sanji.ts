@@ -110,14 +110,13 @@ export const sanji: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.1, sy: 1.1, sz: 0.8, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.1, 0.22, 0.01], at: [0, 0.0, 0.11], c: 'wrap', outline: 0 },
-      { k: 'box', bone: 'spine_03', size: [0.025, 0.2, 0.012], at: [0, -0.02, 0.118], c: 'sash', outline: 0 },
-      { k: 'tail', bone: 'neck_01', at: [0, -0.02, 0.07], w: 0.05, len: 0.2, rot: [0.1, 0, 0], c: 0x2a2a3a, stiff: 30, segs: 1 },
+      { k: 'box', bone: 'spine_03', size: [0.1, 0.22, 0.01], at: [0, 0.0, -0.11], c: 'wrap', outline: 0 }, // shirt front and tie at the front (were +z: on the back)
+      { k: 'box', bone: 'spine_03', size: [0.025, 0.2, 0.012], at: [0, -0.02, -0.118], c: 'sash', outline: 0 },
+      { k: 'tail', bone: 'neck_01', at: [0, -0.02, -0.07], w: 0.05, len: 0.2, rot: [-0.1, 0, 0], c: 0x2a2a3a, stiff: 30, segs: 1 },
       { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.05, at: [0, 0.08, 0], c: 'pants' },
       { k: 'blob', bone: 'hand_{s}', r: 0.05, detail: 0, at: [0.045, 0, 0], c: 'wrap' },
       { k: 'cyl', bone: 'calf_{s}', rt: 0.062, rb: 0.07, h: 0.14, seg: 8, at: [0, -0.3, 0], c: 'shoes', outline: 0.005 },
-      { k: 'box', bone: 'calf_{s}', size: [0.09, 0.05, 0.16], at: [0, -0.41, 0.06], c: 'shoes', outline: 0.005 },
-      { k: 'box', bone: 'head', size: [0.07, 0.015, 0.012], at: [0.05, -0.03, 0.17], c: 0x4a3a28, outline: 0 },
+      { k: 'box', bone: 'head', size: [0.07, 0.015, 0.012], at: [0.05, -0.03, -0.17], c: 0x4a3a28, outline: 0 }, // cigarette at the mouth (was +z: behind the head)
     ],
   },
 }

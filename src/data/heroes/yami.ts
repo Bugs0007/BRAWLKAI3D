@@ -95,13 +95,14 @@ export const yami: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.3, sy: 1.1, sz: 0.9, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.18, 0.2, 0.01], at: [0, 0, 0.13], c: 'top2', outline: 0 },
-      { k: 'tail', bone: 'spine_03', at: [0, 0.1, -0.14], w: 0.36, len: 0.65, rot: [0.05, 0, 0], c: 'top', stiff: 30, segs: 2 },
+      { k: 'box', bone: 'spine_03', size: [0.18, 0.2, 0.01], at: [0, 0, -0.13], c: 'top2', outline: 0 }, // front (was +z: on the back)
+      { k: 'tail', bone: 'spine_03', at: [0, 0.1, 0.14], w: 0.36, len: 0.65, rot: [-0.05, 0, 0], c: 'top', stiff: 30, segs: 2 }, // Black Bull robe on the back (was -z: hung in front)
       { k: 'torus', bone: 'neck_01', r: 0.08, tube: 0.035, at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], c: 'top' },
       { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.07, at: [0, 0.08, 0], c: 'sash' },
       { k: 'box', bone: 'head', size: [0.1, 0.03, 0.02], at: [0, -0.1, 0.12], c: 'hair', outline: 0 },
       { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.052, rb: 0.052, h: 0.07, seg: 7, at: [0.19, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
-      { k: 'box', bone: 'pelvis', size: [0.02, 0.02, 0.5], at: [0.2, 0.05, -0.1], rot: [0.2, 0, 0], c: 0x14101a, outline: 0 },
+      // katana sheathed at the left hip: hilt forward and up, resting on the hip (was a thin bar on the right)
+      { k: 'sword', bone: 'pelvis', at: [-0.2, 0.05, -0.02], rot: [-1.15, 0, 0], len: 1.0, w: 0.034, c: 0x14101a, guard: 0x3a3020, hilt: 0x2a2430, rest: [-1, 0, 0] },
     ],
   },
 }

@@ -23,13 +23,16 @@ function slide(hero: string, hs: number): { mean: number; planted: number; maxLe
   const last: Record<string, THREE.Vector3 | null> = { l: null, r: null }
   const errs: number[] = []
   let planted = 0
-  for (let n = 0; n < 360; n++) {
+  // 12 s: a sprinter's foot is flat on the ground only about 0.04 s per step, so sample long enough
+  for (let n = 0; n < 840; n++) {
     an.step(synthIn('run', n * DT, { speed: hs, speeds: an.machine.speeds }), clips, DT, AIM)
     ch.root.updateMatrixWorld(true)
     for (const s of ['l', 'r'] as const) {
       const p = ch.rig.bones[`foot_${s}`].getWorldPosition(v.set(0, 0, 0)).clone()
       const q = last[s]
-      if (n > 120 && q && p.y < fh * ch.root.scale.y + 0.012 && q.y < fh * ch.root.scale.y + 0.012) {
+      // on the ground: ankle at most at the forefoot-strike height (3% of the leg) above its flat height
+      const band = (fh + 0.03 * ch.rig.legLen) * ch.root.scale.y + 0.012
+      if (n > 120 && q && p.y < band && q.y < band) {
         // the root stands still and the ground moves back at hs: a planted foot moves back at hs in the root frame
         errs.push(Math.abs((p.z - q.z) / DT - hs))
         planted++

@@ -224,11 +224,11 @@ Copyright (c) 2010-2026 three.js authors. Installed from npm (three 0.187.0); it
 
 ## CMU Graphics Lab Motion Capture Database
 
-The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Terms: "The motion capture data may be copied, modified, or redistributed without permission." Clips used are listed in tools/mocap/SOURCES.md; the game ships only retargeted, baked clips (public/anims/).
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Terms: "The motion capture data may be copied, modified, or redistributed without permission." Clips used (subject_trial and frame range) are listed in CLIPS in tools/anim/bake.mjs; the game ships only retargeted, baked clips (public/anims/).
 
 ## MakeHuman / MPFB 2 base bodies, CC0
 
-Base body meshes exported with MPFB 2 (MakeHuman for Blender). MakeHuman base mesh and assets are CC0 1.0 (public domain dedication). The MPFB extension itself is a tool and is not shipped.
+Base body meshes exported with MPFB 2 (MakeHuman for Blender). MakeHuman base mesh and assets are CC0 1.0 (public domain dedication). The MPFB extension itself is a tool and is not shipped. public/bodies/*.bin and bodies.json are the MakeHuman base mesh (helper geometry removed), shaped with the MakeHuman macro sliders, the MPFB "game_engine" skeleton and its skin weights, made by tools/export-bodies.py (Blender 5.3 + MPFB 2).
 
 ## Test fixture models for the per-hero model pipeline, CC0
 

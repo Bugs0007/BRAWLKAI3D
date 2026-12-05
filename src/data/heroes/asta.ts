@@ -95,11 +95,11 @@ export const asta: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.2, sy: 1.1, sz: 0.85, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.1, 0.2, 0.01], at: [0, 0.0, 0.12], c: 'top2', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.1, 0.2, 0.01], at: [0, 0.0, -0.12], c: 'top2', outline: 0 }, // front opening (was at +z: on the back)
       { k: 'torus', bone: 'neck_01', r: 0.075, tube: 0.03, at: [0, 0, 0], rot: [Math.PI / 2, 0, 0], c: 'top' },
       { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.08, at: [0, 0.08, 0], c: 'sash' },
-      { k: 'tail', bone: 'spine_03', at: [0, 0.05, -0.13], w: 0.3, len: 0.6, rot: [0.05, 0, 0], c: 'top', stiff: 30, segs: 2 },
-      { k: 'tail', bone: 'neck_01', at: [0, 0.02, 0.08], w: 0.07, len: 0.4, rot: [-1.2, 0, 0], c: 0xe8e8ee, stiff: 18, segs: 3 },
+      { k: 'tail', bone: 'spine_03', at: [0, 0.05, 0.13], w: 0.3, len: 0.6, rot: [-0.05, 0, 0], c: 'top', stiff: 30, segs: 2 }, // Black Bull robe on the back (was at -z: hung in front)
+      { k: 'tail', bone: 'neck_01', at: [0, 0.02, 0.08], w: 0.07, len: 0.4, rot: [-0.2, 0, 0], c: 0xe8e8ee, stiff: 18, segs: 3 }, // falls down the back (was -1.2: stuck out like a rod)
       { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.05, rb: 0.05, h: 0.07, seg: 7, at: [0.19, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
       { k: 'box', bone: 'hand_{s}', size: [0.05, 0.05, 0.05], at: [0.05, 0, 0], c: 0x1c1a26, outline: 0 },
       { k: 'cyl', bone: 'calf_{s}', rt: 0.062, rb: 0.062, h: 0.04, seg: 7, at: [0, -0.3, 0], c: 'wrap', outline: 0.005 },

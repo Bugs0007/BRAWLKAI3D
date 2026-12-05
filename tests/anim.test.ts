@@ -1,4 +1,6 @@
 import { writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadClipsSync, stubCanvas } from './helpers/clips'
 import { Animator } from '../src/render/char/animator'
@@ -94,7 +96,7 @@ describe('blends do not pop', () => {
     }
     worst.sort((x, y) => y.a - x.a)
     const bad = worst.filter(w => w.a > LIMIT)
-    writeFileSync(process.env['TEMP'] + '/pops.json', JSON.stringify(worst.slice(0, 60)))
+    writeFileSync(join(tmpdir(), 'pops.json'), JSON.stringify(worst.slice(0, 60)))
     expect(bad.length, JSON.stringify(bad.slice(0, 8))).toBe(0)
   }, 180000)
 })
@@ -110,27 +112,33 @@ describe('feet do not slide', () => {
       // net slide per stance segment: how far the planted foot moves against the ground speed
       let seg: { z0: number; n: number; foot: 'l' | 'r' } | null = null
       let lastZ = 0
+      const dt = hs >= 7 ? DT / 2 : DT
+      // planted: ankle near its flat height. From 7 m/s the sprint gait strikes on the forefoot (ankle up 3% of the leg).
+      const band = 0.078 + (hs >= 7 ? 0.03 * ch.rig.legLen : 0)
       const close = (): void => {
         if (seg && seg.n >= 3) {
-          err.push(Math.abs((lastZ - seg.z0) / (seg.n * DT) - hs) / hs)
-          signed.push((lastZ - seg.z0) / (seg.n * DT) / hs)
+          err.push(Math.abs((lastZ - seg.z0) / (seg.n * dt) - hs) / hs)
+          signed.push((lastZ - seg.z0) / (seg.n * dt) / hs)
         }
         seg = null
       }
-      for (let n = 0; n < 300; n++) {
-        an.step(synthIn('run', n * DT, { speed: hs, speeds: an.machine.speeds }), clips, DT, AIM)
+      // sprint contact lasts about 0.05 s: step at 120 Hz there (dt above), so a stance has enough frames to measure
+      const steps = Math.round((300 * DT) / dt)
+      const skip = Math.round((90 * DT) / dt)
+      for (let n = 0; n < steps; n++) {
+        an.step(synthIn('run', n * dt, { speed: hs, speeds: an.machine.speeds }), clips, dt, AIM)
         ch.root.updateMatrixWorld(true)
         const l = ch.rig.bones.foot_l.getWorldPosition(v.set(0, 0, 0)).clone()
         const r = ch.rig.bones.foot_r.getWorldPosition(v.set(0, 0, 0)).clone()
         const foot: 'l' | 'r' = l.y <= r.y ? 'l' : 'r'
         const p = foot === 'l' ? l : r
-        if (n < 90) continue
-        if (p.y < 0.078 && seg && seg.foot === foot) {
+        if (n < skip) continue
+        if (p.y < band && seg && seg.foot === foot) {
           seg.n++
           lastZ = p.z
         } else {
           close()
-          if (p.y < 0.078) {
+          if (p.y < band) {
             seg = { z0: p.z, n: 0, foot }
             lastZ = p.z
           }

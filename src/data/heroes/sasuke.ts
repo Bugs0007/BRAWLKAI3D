@@ -110,7 +110,7 @@ export const sasuke: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.15, sy: 1.1, sz: 0.8, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.12, 0.2, 0.01], at: [0, 0.0, 0.11], c: 'top2', outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.12, 0.2, 0.01], at: [0, 0.0, -0.11], c: 'top2', outline: 0 }, // open collar at the front (was +z: on the back)
       { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.08, at: [0, 0.08, 0], c: 'sash' },
       { k: 'tail', bone: 'pelvis', at: [0, 0.05, 0.15], w: 0.16, len: 0.3, rot: [-0.05, 0, 0], c: 'sash', stiff: 40, segs: 1 },
       { k: 'box', bone: 'lowerarm_{s}', size: [0.07, 0.07, 0.07], at: [0.19, 0, 0], c: 'wrap', outline: 0 },

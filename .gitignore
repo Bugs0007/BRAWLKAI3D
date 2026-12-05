@@ -16,3 +16,4 @@ tools/mocap/
 .claude/settings.local.json
 .vite/
 coverage/
+graphify-out/

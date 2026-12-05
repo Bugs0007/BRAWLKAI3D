@@ -131,12 +131,16 @@ export const ash: HeroDef = {
     ],
     parts: [
       { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.15, sy: 1.1, sz: 0.85, at: [0, 0.07, 0], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.04, 0.2, 0.01], at: [0, 0, 0.12], c: 'top2', outline: 0 },
-      { k: 'box', bone: 'spine_03', size: [0.14, 0.2, 0.01], at: [0.07, 0, 0.12], c: 0x292832, outline: 0 },
+      { k: 'box', bone: 'spine_03', size: [0.04, 0.2, 0.01], at: [0, 0, -0.12], c: 'top2', outline: 0 }, // jacket front (was +z: on the back)
+      { k: 'box', bone: 'spine_03', size: [0.14, 0.2, 0.01], at: [0.07, 0, -0.12], c: 0x292832, outline: 0 },
       { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.06, at: [0, 0.08, 0], c: 'sash' },
-      { k: 'cyl', bone: 'head', rt: 0.15, rb: 0.17, h: 0.08, at: [0, 0.12, 0.01], c: 0xcc3a41 },
-      { k: 'box', bone: 'head', size: [0.16, 0.02, 0.12], at: [0, 0.1, 0.15], rot: [0.15, 0, 0], c: 0xcc3a41 },
-      { k: 'blob', bone: 'head', r: 0.03, detail: 0, at: [0, 0.14, 0.17], c: 0xf6efdd, outline: 0 },
+      // cap, worn backwards (his battle look): band above the brows, a rounded crown and a button, bill and logo at the back.
+      // Was a band over the eyes with no crown, so the hair stood out of the top.
+      { k: 'cyl', bone: 'head', rt: 0.16, rb: 0.168, h: 0.08, at: [0, 0.2, 0.01], c: 0xcc3a41 },
+      { k: 'cyl', bone: 'head', rt: 0.1, rb: 0.16, h: 0.09, at: [0, 0.285, 0.01], c: 0xcc3a41 },
+      { k: 'blob', bone: 'head', r: 0.022, detail: 0, at: [0, 0.335, 0.01], c: 0xcc3a41, outline: 0 },
+      { k: 'box', bone: 'head', size: [0.16, 0.02, 0.12], at: [0, 0.17, 0.2], rot: [0.15, 0, 0], c: 0xcc3a41 },
+      { k: 'blob', bone: 'head', r: 0.03, detail: 0, at: [0, 0.22, 0.175], c: 0xf6efdd, outline: 0 },
       { k: 'blob', bone: 'hand_{s}', r: 0.055, detail: 0, at: [0.045, 0, 0], c: 'wrap' },
       { k: 'blob', bone: 'pelvis', r: 0.045, detail: 0, at: [0.16, 0.0, 0.06], c: 0xcc3a41 },
     ],

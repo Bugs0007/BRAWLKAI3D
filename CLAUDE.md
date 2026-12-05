@@ -24,3 +24,19 @@ src/sim is pure TypeScript. It never imports three.js or any browser API. It is 
 ## Quality gates (each phase)
 npm run typecheck, npm test, npm run test:e2e, determinism check (same seed twice gives the same snapshot hash), frame-gap check (no frame > 30 ms in the lab scene on high), bundle size. From Phase 4: bot balance survey before and after.
 Then update docs/PROGRESS.md (tick + log line) and docs/DECISIONS.md.
+
+## Assets and tools (generated files are committed)
+- public/anims/*.json: baked CMU clips. Made by `node tools/anim/bake.mjs`. Raw mocap is a git-ignored cache: `node tools/anim/fetch-mocap.mjs`.
+- public/bodies/*.bin + bodies.json: the 5 MakeHuman bodies every hero stands on (src/render/char/mhbody.ts). Made by `Blender -b -P tools/export-bodies.py` (Blender 5.3 + MPFB 2, no --factory-startup). Must stay exactly symmetric (tests/mhbody.test.ts).
+- Never hand-edit generated files. Change the tool, re-run it, commit both. Details: docs/ONBOARDING.md recipes.
+- Playwright browsers: `npx playwright install` once, or e2e and the frame-gap check cannot run.
+
+## graphify (optional, local only)
+
+If graphify is installed and graphify-out/ exists (git-ignored, each person builds their own), use it. Otherwise read the files directly.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

@@ -99,10 +99,10 @@ export const DEFS: Record<AnimState, Def> = {
     layers: p => [fwd('spine_01', 0.12 + 0.2 * sat((p.hs - 5) / 3)), fwd('spine_02', 0.05 + 0.08 * sat((p.hs - 5) / 3)), fwd('head', -0.1 - 0.22 * sat((p.hs - 5) / 3))],
   }),
   sprint: D({
-    clip: 'sprint', loop, blend: 0.22, status: 'done', note: 'Anime sprint: forward lean about 16 degrees, arms swept back, head level. Legs follow the IK gait (planted foot stays still, legs stretch).',
+    clip: 'sprint', loop, blend: 0.22, status: 'done', note: 'Human sprint: forward lean about 16 degrees, head level, arms pump front to back with the legs (no fixed sweep). Legs follow the sprinter IK gait (high hip, forefoot strike, heel lift, long flight).',
     layers: p => {
       const k = sat((p.hs - 5) / 3)
-      return [fwd('spine_01', 0.2 * k), fwd('spine_02', 0.08 * k), fwd('head', -0.22 * k), swing('upperarm_l', -0.4 * k), swing('upperarm_r', -0.4 * k), swing('lowerarm_l', 0.25 * k), swing('lowerarm_r', 0.25 * k)]
+      return [fwd('spine_01', 0.2 * k), fwd('spine_02', 0.08 * k), fwd('head', -0.22 * k)]
     },
   }),
   flowsprint: D({

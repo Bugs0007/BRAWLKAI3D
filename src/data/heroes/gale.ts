@@ -1,4 +1,4 @@
-// GALE: air, speed (references/heroes/gale). Swept-back silver hair, low tail, sky-blue tips.
+// GALE: air, speed (references/heroes/gale). Messy lavender-silver hair, open hooded vest, baggy trousers.
 import type { HeroDef } from './types'
 import { hit, mv, type MoveSet } from './moves'
 
@@ -35,27 +35,47 @@ export const gale: HeroDef = {
   },
   look: {
     build: 'slim',
-    skin: 0xf2c9a8, hair: 0xd9d7e6, hairTip: 0x9fd2f0, top: 0xeceae4, top2: 0x2b3f73, pants: 0xa9a7b0, shoes: 0x22263a, wrap: 0xeef0f2, sash: 0x3b6fb3, glow: 0x7fe0ff,
+    // references/heroes/gale: lavender-silver messy hair; open sleeveless hooded cream vest with sky-blue trim that
+    // flares to the knees, over a navy top; wide navy sash with long tails; very baggy grey trousers wrapped at the
+    // shins; navy fingerless gloves; wrapped forearms; wind mark on the right cheek
+    skin: 0xf2c9a8, hair: 0xc9c3dd, hairTip: 0xe6e2f2, top: 0x26355f, top2: 0x4f86c6, pants: 0xa3a1ab, shoes: 0x23283c, wrap: 0xeef0f2, sash: 0x26355f, glow: 0x7fe0ff,
     eyes: { iris: 0x3d5f9e, brow: 0x9b98ad, angry: 0.35, mark: { color: 0x5fd0ff, side: 1 } },
-    pantsBaggy: 1.35,
+    pantsBaggy: 1.2, // user: the legs looked too thick at 1.7
+    // the vest: no sleeves, open at the front, sky-blue trim; its skirt (coat) flares to the knees and is open at the front
+    jacket: { c: 0xeceae4, sleeve: 0, hem: 0.06, open: 0.09, trim: 'top2' },
+    coat: { c: 0xeceae4, len: 0.42, flare: 0.07, open: 0.6, trim: 'top2' },
+    boots: { h: 0.12, wraps: true },
+    // messy, full, rounded (references/heroes/gale): many short spikes of different lengths out and up all round,
+    // a spiky fringe that stops at the hairline, locks over the ears, short spikes at the nape. No ponytail.
+    // [yaw (0 = back, pi = front), pitch (0 = up, + tilts out and down), length, radius, tip fraction]
     hairLocks: [
-      [0, 0.6, 0.15, 0.05, 0], [0.5, 0.9, 0.15, 0.05, 0], [-0.5, 0.9, 0.15, 0.05, 0], [1.2, 1.3, 0.16, 0.05, 0.25], [-1.2, 1.3, 0.16, 0.05, 0.25],
-      [2.2, 1.6, 0.18, 0.05, 0.3], [-2.2, 1.6, 0.18, 0.05, 0.3], [3.0, 1.7, 0.2, 0.055, 0.3], [0.3, -0.4, 0.1, 0.04, 0], [-0.3, -0.4, 0.1, 0.04, 0],
+      // crown: up and a little out, uneven
+      [0, 0.35, 0.095, 0.05, 0.3], [0.9, 0.45, 0.105, 0.05, 0.3], [-0.9, 0.5, 0.09, 0.05, 0.3], [1.9, 0.5, 0.1, 0.05, 0.3], [-1.9, 0.45, 0.1, 0.05, 0.3],
+      [2.8, 0.4, 0.085, 0.048, 0.3], [-2.8, 0.5, 0.09, 0.048, 0.3], [0.4, 0.15, 0.08, 0.05, 0.3],
+      // middle ring: out to the sides, tips falling a little
+      [0, 1.05, 0.11, 0.05, 0.3], [0.7, 1.15, 0.1, 0.048, 0.3], [-0.7, 1.1, 0.105, 0.048, 0.3], [1.4, 1.2, 0.095, 0.047, 0.3], [-1.4, 1.25, 0.1, 0.047, 0.3],
+      [2.1, 1.1, 0.09, 0.045, 0.3], [-2.1, 1.15, 0.085, 0.045, 0.3], [1.05, 0.8, 0.09, 0.046, 0.3], [-1.05, 0.85, 0.095, 0.046, 0.3],
+      // nape: short spikes down and back
+      [0, 1.8, 0.085, 0.046, 0.25], [0.55, 1.75, 0.08, 0.044, 0.25], [-0.55, 1.8, 0.08, 0.044, 0.25], [0.3, 2.15, 0.06, 0.04, 0.25], [-0.3, 2.1, 0.06, 0.04, 0.25],
+      // over the tops of the ears
+      [1.55, 1.7, 0.07, 0.042, 0.25], [-1.55, 1.75, 0.07, 0.042, 0.25],
+      // fringe: short spiky locks up and forward over the forehead (the hairline fit stops them above the brows)
+      // (pitch near 1.5 points flat forward and the hairline fit pressed those into a visor: these rise, then fall)
+      [3.14, 0.95, 0.07, 0.042, 0.2], [2.8, 1.0, 0.065, 0.04, 0.2], [-2.8, 1.05, 0.065, 0.04, 0.2], [2.45, 1.1, 0.06, 0.038, 0.2], [-2.45, 1.1, 0.06, 0.038, 0.2],
     ],
     parts: [
-      { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.2, sy: 1.15, sz: 0.85, at: [0, 0.07, 0], c: 'top2' },
-      { k: 'blob', bone: 'spine_02', r: 0.15, sx: 1.25, sy: 1.15, sz: 0.88, at: [0, 0.08, 0.01], c: 'top' },
-      { k: 'box', bone: 'spine_03', size: [0.1, 0.2, 0.02], at: [0, -0.05, -0.135], c: 'top2', outline: 0 },
-      { k: 'blob', bone: 'neck_01', r: 0.12, sx: 1.4, sy: 0.7, sz: 1.1, at: [0, 0, 0.07], c: 'top' },
-      { k: 'cyl', bone: 'pelvis', rt: 0.14, rb: 0.15, h: 0.07, at: [0, 0.08, 0], c: 'sash' },
-      { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.042, rb: 0.038, h: 0.13, seg: 7, at: [0.12, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
-      { k: 'torus', bone: 'lowerarm_{s}', r: 0.03, tube: 0.006, seg: 10, at: [0.13, 0, -0.04], c: 'glow', glow: true, outline: 0 },
+      { k: 'blob', bone: 'spine_02', r: 0.14, sx: 1.15, sy: 1.15, sz: 0.85, at: [0, 0.07, 0], c: 'top' },
+      // hood down on the back of the vest, with a sky-blue lining rim
+      { k: 'blob', bone: 'neck_01', r: 0.11, sx: 1.35, sy: 0.62, sz: 1.0, at: [0, -0.01, 0.085], c: 0xeceae4 },
+      { k: 'torus', bone: 'neck_01', r: 0.085, tube: 0.014, seg: 14, at: [0, 0.01, 0.03], rot: [Math.PI / 2 + 0.35, 0, 0], c: 'top2', outline: 0.004 },
+      // wide navy sash; two long tails at the front, in the opening of the vest skirt (a tail at the hip or the back
+      // hung under the skirt and poked through it)
+      { k: 'cyl', bone: 'pelvis', rt: 0.15, rb: 0.16, h: 0.09, at: [0, 0.08, 0], c: 'sash' },
+      { k: 'tail', bone: 'pelvis', at: [0.01, 0.05, -0.15], w: 0.09, len: 0.5, rot: [0.05, 0, 0.03], c: 'sash', stiff: 12, segs: 4, curl: 0.08, collide: true },
+      { k: 'tail', bone: 'pelvis', at: [0.05, 0.05, -0.145], w: 0.07, len: 0.42, rot: [0.05, 0, 0.06], c: 'top2', stiff: 12, segs: 4, curl: 0.08, collide: true },
+      // wrapped forearms and navy fingerless gloves
+      { k: 'cyl', bone: 'lowerarm_{s}', rt: 0.046, rb: 0.04, h: 0.14, seg: 8, at: [0.13, 0, 0], rot: [0, 0, Math.PI / 2], c: 'wrap', outline: 0.005 },
       { k: 'blob', bone: 'hand_{s}', r: 0.048, detail: 0, sx: 1.15, sy: 0.95, sz: 1.05, at: [0.045, 0, 0], c: 0x22263a },
-      { k: 'tail', bone: 'pelvis', at: [0.07, 0.07, -0.14], w: 0.09, len: 0.5, rot: [0.05, 0, 0.05], c: 'sash', stiff: 30, segs: 3 },
-      { k: 'tail', bone: 'pelvis', at: [-0.08, 0.07, -0.13], w: 0.08, len: 0.45, rot: [0.05, 0, -0.05], c: 'top2', stiff: 30, segs: 3 },
-      { k: 'tail', bone: 'pelvis', at: [0.08, 0.07, 0.13], w: 0.08, len: 0.48, rot: [-0.05, 0, 0.05], c: 'sash', stiff: 30, segs: 3 },
-      { k: 'tail', bone: 'head', at: [0, 0.06, 0.15], w: 0.06, len: 0.3, rot: [0.35, 0, 0], c: 'hair', stiff: 20, segs: 2 },
-      { k: 'spike', bone: 'head', r: 0.03, len: 0.08, at: [0, -0.25, 0.27], rot: [Math.PI + 0.35, 0, 0], c: 'hairTip', outline: 0.006 },
     ],
   },
 }
