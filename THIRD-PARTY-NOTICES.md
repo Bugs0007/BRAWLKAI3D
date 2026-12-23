@@ -233,3 +233,10 @@ Base body meshes exported with MPFB 2 (MakeHuman for Blender). MakeHuman base me
 ## Test fixture models for the per-hero model pipeline, CC0
 
 public/heroes/_fixture/model.glb and public/heroes/_fixture_long/model.glb are skinned humanoid test bodies made from the MakeHuman base mesh and the MPFB 2 "game_engine" rig and weights (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/). They were exported with tools/export-fixture.py (Blender 5.3). The second one has changed proportions (longer legs, shorter arms, bigger head). They are not heroes and are only used by ?lab=chars&model=_fixture and by tests. Details: assets/heroes/_fixture/ASSET-LICENSE.txt and assets/heroes/_fixture_long/ASSET-LICENSE.txt. three.js addons (GLTFLoader, SkeletonUtils) come from the three package (MIT, see above).
+
+## Hero models (public/models/*.glb, built by tools/make-heroes.py)
+
+All sources are CC0 1.0 (public domain). Credit is not required. We give it here.
+
+- VRoid sample models "Sakurada Fumiriya" and "Victoria Rubin", pixiv Inc. The licence is CC0 (see the VRoid Hub help page and the metadata inside each .vrm file). Copy used: https://github.com/madjin/vrm-samples, folder vroid/beta.
+- "Universal Animation Library" 1 and 2 (Standard), Quaternius. CC0 1.0. Copy used: https://github.com/WaviestSun/atelier-packs, releases characters-1 and packs-2.

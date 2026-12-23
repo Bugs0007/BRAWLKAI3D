@@ -1,149 +1,425 @@
-// Draws the chunk physics (src/sim/physics): one InstancedMesh per material for the
-// chunks, one for the debris bodies. Reads the sim only. A damaged chunk is drawn darker
-// (cracks), a burning one glows. Dust puffs and camera shake are visual only.
+// Draws the chunk physics (src/sim/physics). Reads the sim only.
+// Every chunk is a bevelled box with a surface from the shared library (planks, plaster, stone ...). The map says how a
+// part looks (Part.style); whole roof, window and awning chunks get a shaped piece on top, which goes when the chunk breaks.
+// Damage draws cracks, fire draws char and embers. Debris and small chips tumble. Dust is a pool of soft puffs.
 import * as THREE from 'three/webgpu'
-import { LIMITS } from '../sim/physics/phys'
-import { MATERIAL_IDS } from '../sim/physics/materials'
+import { attribute, cameraWorldMatrix, Fn, mix, positionLocal, smoothstep, uv, varying, vec2, vec4 } from 'three/tsl'
+import type { Part } from '../data/maps/sky-temple'
 import type { SimEvent } from '../sim/events'
+import { terrainAt } from '../sim/physics/geom'
+import { MATERIAL_IDS } from '../sim/physics/materials'
+import { LIMITS, type Chunk, type Debris } from '../sim/physics/phys'
 import type { World } from '../sim/world'
+import { bevelBox, InstBatch, Q0, UVM } from './world/arch-inst'
+import { awning, latticePanel, lump, ridgeEnd, ridgePiece, roofPanel, shard } from './world/arch-pieces'
+import { L } from './world/arch-tex'
 
-const COLORS = [0x8a8f99, 0xa04a3a, 0xa5703c, 0x9fd8ff, 0xbfe9ff, 0x6f7782, 0x6b4f35, 0xb8b8b0]
-const DUST = [0xb0b0b0, 0xc08070, 0xb5905a, 0xd8f0ff, 0xdff3ff, 0xffd35a, 0x8a6a4a, 0xc8c8c0]
+type Look = { layer: number; col: THREE.Color; jit: number; bevel: number }
+const look = (hex: number, layer: number, jit = 0.1, bevel = 0.025): Look => ({ layer, col: new THREE.Color(hex), jit, bevel })
 
-type Puff = { mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number }
+/** Look by material, for structures without a style (other maps, loose pieces). Order: MATERIAL_IDS. */
+const BY_MAT: Look[] = [
+  look(0xb9ae9e, L.STONE, 0.14, 0.04), look(0xb5583f, L.BRICK, 0.08, 0.015), look(0x9a683a, L.PLANK, 0.14), look(0xffc98a, L.GLOW, 0.05, 0.01),
+  look(0xbfe9ff, L.STONE, 0.05, 0.04), look(0x8d949f, L.GOLD, 0.05), look(0x7a5a3c, L.STONE, 0.12, 0.04), look(0xd8cdb8, L.STONE, 0.1, 0.03),
+]
+const BY_STYLE: Record<string, Look> = {
+  footing: look(0xb3a896, L.BLOCK, 0.1, 0.03), post: look(0x5a3824, L.WOOD, 0.1), beam: look(0x63402a, L.WOOD, 0.1, 0.02), plaster: look(0xf3e6cf, L.PLASTER, 0.035, 0.01),
+  gable: look(0xeadbc0, L.PLASTER, 0.03, 0.008), lattice: look(0xffb765, L.GLOW, 0.06, 0.01), fencepost: look(0x7d5533, L.WOOD, 0.14, 0.03), rail: look(0x8f6540, L.WOOD, 0.14, 0.02),
+  crate: look(0xa8743f, L.PLANK, 0.1), plank: look(0xb98850, L.PLANK, 0.08, 0.02), lacquer: look(0xbd3420, L.PAINT, 0.05, 0.04), gold: look(0xe9ad3f, L.GOLD, 0.03, 0.03),
+  plaque: look(0x17304f, L.PAINT, 0.02, 0.04), stone: look(0xc3b8a6, L.STONE, 0.08, 0.06),
+  'roof-teal': look(0x3a8791, L.TILE, 0.09), 'roof-rust': look(0xb0573a, L.TILE, 0.09), 'roof-blue': look(0x3f6fa6, L.TILE, 0.09),
+  'ridge-teal': look(0x357680, L.TILE, 0.04), 'ridge-rust': look(0x96472f, L.TILE, 0.04), 'ridge-blue': look(0x355f92, L.TILE, 0.04),
+  'cloth-red': look(0xd8432c, L.CLOTH, 0.02), 'cloth-blue': look(0x2f77bd, L.CLOTH, 0.02), 'cloth-gold': look(0xe5a434, L.CLOTH, 0.02),
+}
+for (const l of Object.values(BY_STYLE)) if (l.layer === L.GLOW) l.col.multiplyScalar(1.5)
+BY_MAT[3]!.col.multiplyScalar(0.8)
+/** Inside of a roof or awning piece that is no longer whole. */
+const RAW_ROOF = look(0x8b5a34, L.PLANK, 0.16, 0.02)
+
+const DUST = [0xd3cbbf, 0xd9a48c, 0xd8b88c, 0xffe6c4, 0xe3f4ff, 0xffd98a, 0xb89a78, 0xf0e8da]
+
+type Rec = { look: Look; part: Part | null; whole: boolean; kind: '' | 'roof' | 'ridge' | 'lattice' | 'cloth'; r: number; g: number; b: number; seed: number; mode: number; q: THREE.Quaternion | null; edge: number }
+type Spin = { ref: Debris; q: THREE.Quaternion; ax: THREE.Vector3; w: number; shape: number; s: number }
+type Chip = { x: number; y: number; z: number; vx: number; vy: number; vz: number; q: THREE.Quaternion; ax: THREE.Vector3; w: number; s: number; shape: number; life: number; r: number; g: number; b: number }
+
+const CHIPS = 220
+const PUFFS = 180
+const UP = new THREE.Vector3(0, 1, 0)
+const XA = new THREE.Vector3(1, 0, 0)
+const hash = (x: number, y: number, z: number): number => {
+  const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453
+  return s - Math.floor(s)
+}
+
+/** Soft camera-facing puffs with a lit and a shaded side. */
+class Dust {
+  readonly mesh: THREE.Mesh
+  private a = new Float32Array(PUFFS * 8)
+  private buf = new THREE.InstancedInterleavedBuffer(this.a, 8, 1)
+  private p = Array.from({ length: PUFFS }, () => ({ x: 0, y: -500, z: 0, vx: 0, vy: 0, vz: 0, s: 1, grow: 1, life: 0, max: 1, r: 1, g: 1, b: 1 }))
+  private head = 0
+  private geo = new THREE.InstancedBufferGeometry()
+  constructor() {
+    const q = new THREE.PlaneGeometry(2, 2)
+    for (const k of ['position', 'normal', 'uv']) this.geo.setAttribute(k, q.getAttribute(k))
+    this.geo.setIndex(q.getIndex())
+    this.buf.setUsage(THREE.DynamicDrawUsage)
+    this.geo.setAttribute('iA', new THREE.InterleavedBufferAttribute(this.buf, 4, 0))
+    this.geo.setAttribute('iB', new THREE.InterleavedBufferAttribute(this.buf, 4, 4))
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
+    const A = attribute<'vec4'>('iA', 'vec4'), B = attribute<'vec4'>('iB', 'vec4')
+    m.positionNode = Fn(() => {
+      const c = attribute<'vec3'>('position', 'vec3').xy.mul(A.w)
+      positionLocal.assign(A.xyz.add(cameraWorldMatrix.mul(vec4(c, 0, 0)).xyz))
+      return positionLocal
+    })()
+    const p = uv().mul(2).sub(1)
+    const seed = varying(A.w.mul(13).add(B.r.mul(50)))
+    // three overlapping lobes make a small cloud
+    const lobe = (cx: number, cy: number, r: number) => smoothstep(r, r * 0.35, p.sub(vec2(cx, cy)).length())
+    const d = lobe(0, -0.05, 0.85).max(lobe(-0.38, 0.12, 0.55)).max(lobe(0.36, 0.22, 0.5))
+    void seed
+    const lit = smoothstep(-0.7, 0.7, p.y.sub(p.x.mul(0.5)))
+    m.colorNode = varying(B.rgb).mul(mix(0.62, 1.06, lit))
+    m.opacityNode = d.mul(varying(B.w))
+    this.mesh = new THREE.Mesh(this.geo, m)
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 5
+    this.geo.instanceCount = 1
+    this.a[1] = -500
+  }
+  add(x: number, y: number, z: number, n: number, mat: number, speed: number, size: number): void {
+    const c = TMP_C.setHex(DUST[mat] ?? DUST[7]!)
+    for (let k = 0; k < n; k++) {
+      const p = this.p[this.head]!
+      this.head = (this.head + 1) % PUFFS
+      const a = Math.random() * 6.283, sp = speed * (0.3 + Math.random() * 0.7)
+      p.x = x + Math.cos(a) * size * 0.3
+      p.y = y
+      p.z = z + Math.sin(a) * size * 0.3
+      p.vx = Math.cos(a) * sp
+      p.vz = Math.sin(a) * sp
+      p.vy = 0.5 + Math.random() * 1.3
+      p.s = size * (0.35 + Math.random() * 0.45)
+      p.grow = size * (0.7 + Math.random() * 0.9)
+      p.life = p.max = 0.8 + Math.random() * 0.9
+      const t = 0.88 + Math.random() * 0.2
+      p.r = c.r * t
+      p.g = c.g * t
+      p.b = c.b * t
+    }
+  }
+  update(dt: number): void {
+    let n = 0
+    const a = this.a
+    for (const p of this.p) {
+      if (p.life <= 0) continue
+      p.life -= dt
+      if (p.life <= 0) continue
+      const drag = Math.exp(-2.6 * dt)
+      p.vx *= drag
+      p.vz *= drag
+      p.vy = p.vy * drag + 0.25 * dt
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.z += p.vz * dt
+      p.s += p.grow * dt * drag
+      p.grow *= Math.exp(-1.5 * dt)
+      const t = p.life / p.max
+      const o = n++ * 8
+      a[o] = p.x; a[o + 1] = p.y; a[o + 2] = p.z; a[o + 3] = p.s
+      a[o + 4] = p.r; a[o + 5] = p.g; a[o + 6] = p.b
+      a[o + 7] = Math.min(1, (1 - t) * 8) * Math.min(1, t * 1.6) * 0.62
+    }
+    this.mesh.visible = n > 0
+    this.geo.instanceCount = Math.max(1, n)
+    if (n > 0) {
+      this.buf.clearUpdateRanges()
+      this.buf.addUpdateRange(0, n * 8)
+      this.buf.needsUpdate = true
+    }
+  }
+}
+const TMP_C = new THREE.Color()
+
+let view: ChunkView | null = null
+/** the chunk view of the running match: the scenery throws its chips through this pool */
+export const chunkView = (): ChunkView | null => view
 
 export class ChunkView {
   readonly group = new THREE.Group()
-  private inst: THREE.InstancedMesh[] = []
-  private debris: THREE.InstancedMesh
-  private puffs: Puff[] = []
-  private puffGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22)
-  private puffMats = COLORS.map((_, i) => new THREE.MeshBasicMaterial({ color: DUST[i], transparent: true, opacity: 0.7, depthWrite: false }))
+  private box = new InstBatch(bevelBox(), LIMITS.chunks + 500, 'chunk boxes')
+  private panel = new InstBatch(roofPanel(false), 500, 'roof panels')
+  private panelEnd = new InstBatch(roofPanel(true), 160, 'roof eaves')
+  private ridge = new InstBatch(ridgePiece(), 80, 'ridges')
+  private curl = new InstBatch(ridgeEnd(), 40, 'ridge ends')
+  private win = new InstBatch(latticePanel(), 120, 'windows')
+  private cloth = new InstBatch(awning(), 40, 'awnings')
+  private stone = new InstBatch(lump(), LIMITS.debris + CHIPS, 'rubble')
+  private tile = new InstBatch(shard(), LIMITS.debris + CHIPS, 'shards')
+  private all = [this.box, this.panel, this.panelEnd, this.ridge, this.curl, this.win, this.cloth, this.stone, this.tile]
+  private dust = new Dust()
   private queue: SimEvent[] = []
-  private m = new THREE.Matrix4()
+  private recs: Rec[] = []
+  private refs: (Chunk | undefined)[] = []
+  private spins: (Spin | undefined)[] = []
+  private chips: Chip[] = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), ax: new THREE.Vector3(1, 0, 0), w: 0, s: 0, shape: 0, life: 0, r: 1, g: 1, b: 1 }))
+  private chipHead = 0
+  private phys: World['phys'] | null = null
+  private lastLive = -1
+  private wait = 0
+  private slopes = new Map<string, THREE.Quaternion>()
   private q = new THREE.Quaternion()
-  private e = new THREE.Euler()
   private v = new THREE.Vector3()
-  private s = new THREE.Vector3()
-  private c = new THREE.Color()
   /** camera shake amount 0..1 (read by the app) */
   shake = 0
 
   constructor() {
-    const geo = new THREE.BoxGeometry(1, 1, 1)
-    MATERIAL_IDS.forEach((id, i) => {
-      const glass = id === 'glass'
-      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: id === 'metal' ? 0.4 : 0.9, metalness: id === 'metal' ? 0.7 : 0, transparent: glass || id === 'ice', opacity: glass ? 0.4 : id === 'ice' ? 0.8 : 1 })
-      const mesh = new THREE.InstancedMesh(geo, mat, LIMITS.chunks)
-      mesh.count = 0
-      mesh.castShadow = !glass
-      mesh.receiveShadow = true
-      mesh.frustumCulled = false
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(LIMITS.chunks * 3), 3)
-      this.c.setHex(COLORS[i]!)
-      this.group.add(mesh)
-      this.inst.push(mesh)
-    })
-    this.debris = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), LIMITS.debris)
-    this.debris.count = 0
-    this.debris.castShadow = true
-    this.debris.frustumCulled = false
-    this.debris.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(LIMITS.debris * 3), 3)
-    this.group.add(this.debris)
-    // warm-up: draw one of each far below the arena so the shaders exist before play
-    this.m.makeTranslation(0, -500, 0)
-    for (const mesh of [...this.inst, this.debris]) {
-      mesh.count = 1
-      mesh.setMatrixAt(0, this.m)
-      mesh.setColorAt(0, this.c)
-    }
+    this.group.name = 'chunks'
+    view = this
+    for (const b of this.all) this.group.add(b.mesh)
+    this.group.add(this.dust.mesh)
   }
 
   onEvents(events: readonly SimEvent[]): void {
     for (const e of events) if (e.kind === 'shatter' || e.kind === 'collapse' || e.kind === 'impact' || e.kind === 'splat' || e.kind === 'groundbounce' || e.kind === 'bodyhit') this.queue.push(e)
   }
 
-  private puff(x: number, y: number, z: number, n: number, mat: number, speed: number): void {
-    for (let k = 0; k < n && this.puffs.length < 160; k++) {
-      const m = new THREE.Mesh(this.puffGeo, this.puffMats[mat] ?? this.puffMats[0]!)
-      m.position.set(x, y, z)
-      m.scale.setScalar(0.6 + Math.random() * 1.2)
-      this.group.add(m)
-      const a = Math.random() * 6.283
-      const sp = speed * (0.4 + Math.random() * 0.6)
-      this.puffs.push({ mesh: m, vx: Math.cos(a) * sp, vy: 0.8 + Math.random() * 2.2, vz: Math.sin(a) * sp, life: 0.9 })
+  /** Find how a chunk looks: the part of the map it was cut from. */
+  private record(world: World, c: Chunk, fresh: boolean): Rec {
+    let part: Part | null = null
+    const st = c.struct >= 0 ? world.phys.structs[c.struct] : undefined
+    const def = st ? world.level.structures?.[c.struct] : undefined
+    if (def && def.name === st!.name) {
+      const mat = MATERIAL_IDS[c.mat]
+      let best = 1e9
+      for (const p of def.parts) {
+        if (p.mat !== mat || Math.abs(c.x - p.x) > p.hx + 0.01 || Math.abs(c.y - p.y) > p.hy + 0.01 || Math.abs(c.z - p.z) > p.hz + 0.01) continue
+        const vol = p.hx * p.hy * p.hz // the smallest part that holds the chunk
+        if (vol < best) {
+          best = vol
+          part = p
+        }
+      }
+    }
+    const style = part?.style ?? ''
+    let l = BY_STYLE[style] ?? BY_MAT[c.mat] ?? BY_MAT[0]!
+    const kind = style.startsWith('roof') ? 'roof' : style.startsWith('ridge') ? 'ridge' : style.startsWith('cloth') ? 'cloth' : style === 'lattice' ? 'lattice' : ''
+    if (!fresh && (kind === 'roof' || kind === 'ridge')) l = hash(c.x, c.y, c.z) < 0.4 ? l : RAW_ROOF
+    const h = hash(c.x * 1.7, c.y * 2.3, c.z * 1.1)
+    const k = 1 + (h - 0.5) * 2 * l.jit
+    const w = (hash(c.z, c.x, c.y) - 0.5) * l.jit * 0.5
+    const grain = l.layer === L.WOOD || l.layer === L.PAINT || l.layer === L.PLANK || l.layer === L.TILE
+    const mode = !grain ? UVM.Y : c.hx >= c.hy && c.hx >= c.hz ? UVM.X : c.hy >= c.hz ? UVM.Y : UVM.Z
+    let q: THREE.Quaternion | null = null
+    if (part?.slope) {
+      const key = `${part.slope.dir}/${part.slope.k.toFixed(3)}`
+      q = this.slopes.get(key) ?? null
+      if (!q) {
+        q = new THREE.Quaternion().setFromAxisAngle(UP, part.slope.dir > 0 ? 0 : Math.PI).multiply(new THREE.Quaternion().setFromAxisAngle(XA, Math.atan(part.slope.k)))
+        this.slopes.set(key, q)
+      }
+    }
+    // is this the first or last chunk of its row?
+    const edge = part ? (c.x + c.hx > part.x + part.hx - 0.02 ? 1 : 0) + (c.x - c.hx < part.x - part.hx + 0.02 ? 2 : 0) : 0
+    return { look: l, part, whole: fresh, kind, r: l.col.r * k * (1 + w), g: l.col.g * k, b: l.col.b * k * (1 - w), seed: h, mode, q, edge }
+  }
+
+  /** Pieces that fly off a surface with normal n. shape: 0 wood splinter, 1 roof tile, 2 stone. dust: material index or -1 */
+  burst(x: number, y: number, z: number, nx: number, ny: number, nz: number, count: number, shape: 0 | 1 | 2, c: { r: number; g: number; b: number }, size: number, speed: number, dust = -1): void {
+    const from = this.chipHead
+    this.chip(x, y, z, count, shape, c, size, speed * 0.55)
+    for (let k = 0; k < count; k++) {
+      const p = this.chips[(from + k) % CHIPS]!
+      p.vx += nx * speed * (0.5 + Math.random() * 0.7)
+      p.vy += ny * speed * 0.6
+      p.vz += nz * speed * (0.5 + Math.random() * 0.7)
+    }
+    if (dust >= 0) this.dust.add(x + nx * 0.2, y, z + nz * 0.2, Math.min(5, 1 + (count >> 2)), dust, speed * 0.35, 0.7)
+  }
+
+  private chip(x: number, y: number, z: number, n: number, shape: number, c: { r: number; g: number; b: number }, s: number, speed: number): void {
+    for (let k = 0; k < n; k++) {
+      const p = this.chips[this.chipHead]!
+      this.chipHead = (this.chipHead + 1) % CHIPS
+      const a = Math.random() * 6.283, sp = speed * (0.3 + Math.random() * 0.9)
+      p.x = x + (Math.random() - 0.5) * 0.7
+      p.y = y + (Math.random() - 0.5) * 0.3
+      p.z = z + (Math.random() - 0.5) * 0.5
+      p.vx = Math.cos(a) * sp
+      p.vz = Math.sin(a) * sp
+      p.vy = 1.5 + Math.random() * 3.5
+      p.q.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize()
+      p.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize()
+      p.w = 6 + Math.random() * 12
+      p.s = s * (0.55 + Math.random() * 0.8)
+      p.shape = shape
+      p.life = 2.2 + Math.random() * 1.6
+      const t = 0.8 + Math.random() * 0.35
+      p.r = c.r * t
+      p.g = c.g * t
+      p.b = c.b * t
     }
   }
 
   update(world: World, dt: number): void {
     const p = world.phys
+    this.shake = p.shake
+    if (p !== this.phys) {
+      // new match or a rebuilt yard: all chunks are whole again
+      this.phys = p
+      this.refs.length = this.recs.length = this.spins.length = 0
+      this.lastLive = -1
+      for (let i = 0; i < p.chunks.length; i++) {
+        const c = p.chunks[i]!
+        if (!c.alive) continue
+        this.refs[i] = c
+        this.recs[i] = this.record(world, c, world.tick < 2 || c.hp === c.maxHp)
+      }
+    }
+    // what broke since the last frame: whole roof pieces throw their tiles
+    let dirty = this.queue.length > 0 || p.live !== this.lastLive || p.groups.length > 0
+    if (dirty) for (let i = 0; i < this.refs.length; i++) {
+      const c = this.refs[i]
+      if (!c || (c.alive && p.chunks[i] === c)) continue
+      const r = this.recs[i]!
+      if (r.whole && (r.kind === 'roof' || r.kind === 'ridge')) this.chip(c.x, c.y + 0.2, c.z, 3, 1, r, 0.13, 2.5)
+      this.refs[i] = undefined
+    }
     for (const e of this.queue) {
-      if (e.kind === 'shatter') this.puff(e.x, e.y, e.z, 2, e.a | 0, 1.5)
-      else if (e.kind === 'collapse') this.puff(e.x, e.y + 0.5, e.z, Math.min(40, 10 + e.a), 7, 5)
-      else if (e.kind === 'impact' && e.a > 4000) this.puff(e.x, e.y, e.z, 3, 7, 2)
-      else if (e.kind === 'splat' || e.kind === 'groundbounce' || e.kind === 'bodyhit') this.puff(e.x, e.y, e.z, 4, 7, 3)
+      if (e.kind === 'shatter') {
+        const m = e.a | 0
+        this.dust.add(e.x, e.y, e.z, 1, m, 1.2, 0.9)
+        const l = BY_MAT[m] ?? BY_MAT[0]!
+        this.chip(e.x, e.y, e.z, 2, m === 2 ? 0 : m === 1 || m === 3 ? 1 : 2, l.col, m === 2 ? 0.05 : 0.06, 3)
+      } else if (e.kind === 'collapse') this.dust.add(e.x, e.y + 0.4, e.z, Math.min(34, 10 + e.a), 7, 6, 2.1)
+      else if (e.kind === 'impact' && e.a > 4000) this.dust.add(e.x, e.y, e.z, 3, 7, 2, 0.8)
+      else if (e.kind === 'splat' || e.kind === 'groundbounce' || e.kind === 'bodyhit') this.dust.add(e.x, e.y + 0.1, e.z, 5, 7, 3, 0.8)
     }
     this.queue.length = 0
-    this.shake = p.shake
-    // chunks
-    const n = new Array<number>(this.inst.length).fill(0)
-    const cols = this.inst.map(m => m.instanceColor!.array as Float32Array)
+    this.dust.update(dt)
+
+    // debris rotation: spin in the air, settle flat on the ground
+    let moving = false
+    for (let i = 0; i < p.debris.length; i++) {
+      const d = p.debris[i]!
+      let s = this.spins[i]
+      if (!s || s.ref !== d) {
+        s = this.spins[i] = { ref: d, q: new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.28), ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 5 + Math.random() * 8, shape: 0, s: 0.8 + Math.random() * 0.5 }
+        s.shape = d.mat === 2 ? 0 : d.mat === 1 || d.mat === 3 || d.mat === 4 ? 1 : 2
+        moving = true
+      }
+      if (!d.alive || d.sleep >= 45) continue
+      moving = true
+      if (d.sleep > 0) this.settle(s.q, dt)
+      else {
+        const sp = Math.min(1, (Math.abs(d.vx) + Math.abs(d.vy) + Math.abs(d.vz)) * 0.25)
+        s.q.premultiply(this.q.setFromAxisAngle(s.ax, s.w * sp * dt))
+      }
+    }
+    let chips = false
+    for (const c of this.chips) {
+      if (c.life <= 0) continue
+      chips = true
+      c.life -= dt
+      c.vy -= 14 * dt
+      c.x += c.vx * dt
+      c.y += c.vy * dt
+      c.z += c.vz * dt
+      const g = c.vy < 0 && c.y < 8 ? (terrainAt(world.geo.hf, c.x, c.z)?.h ?? -99) + c.s * 0.4 : -99
+      if (c.y < g) {
+        c.y = g
+        c.vy = c.vy < -2 ? -c.vy * 0.3 : 0
+        c.vx *= 0.6
+        c.vz *= 0.6
+        c.w *= 0.5
+        this.settle(c.q, dt * 3)
+      } else c.q.premultiply(this.q.setFromAxisAngle(c.ax, c.w * dt))
+    }
+
+    // rewrite the instances only when something changed (burning chunks change every frame)
+    if (!dirty) for (let i = 0; i < p.chunks.length && !dirty; i++) dirty = p.chunks[i]!.alive && p.chunks[i]!.burn > 0
+    this.wait -= 1
+    if (!dirty && !moving && !chips && this.wait > 0) return
+    this.wait = chips || moving ? 1 : 30
+    this.lastLive = p.live
+    for (const b of this.all) b.begin()
     for (let i = 0; i < p.chunks.length; i++) {
       const c = p.chunks[i]!
       if (!c.alive) continue
-      const mi = c.mat
-      const k = n[mi]!++
-      this.v.set(c.x, c.y, c.z)
-      this.s.set(c.hx * 2, c.hy * 2, c.hz * 2)
-      this.m.compose(this.v, this.q.identity(), this.s)
-      this.inst[mi]!.setMatrixAt(k, this.m)
-      const dmg = 1 - Math.max(0, c.hp / c.maxHp)
-      const burn = c.burn > 0 ? Math.min(1, c.burn / 192) : 0
-      this.c.setHex(COLORS[mi]!)
-      this.c.multiplyScalar(1 - 0.5 * dmg - 0.4 * burn)
-      if (burn > 0) this.c.r += 0.25 * burn
-      cols[mi]![k * 3] = this.c.r
-      cols[mi]![k * 3 + 1] = this.c.g
-      cols[mi]![k * 3 + 2] = this.c.b
+      let r = this.recs[i]
+      if (this.refs[i] !== c || !r) {
+        this.refs[i] = c
+        r = this.recs[i] = this.record(world, c, false)
+      }
+      this.draw(c, r)
     }
-    this.inst.forEach((mesh, i) => {
-      mesh.count = n[i]!
-      mesh.instanceMatrix.needsUpdate = true
-      mesh.instanceColor!.needsUpdate = true
-    })
-    // debris bodies
-    let nd = 0
-    const dc = this.debris.instanceColor!.array as Float32Array
-    for (const d of p.debris) {
+    for (let i = 0; i < p.debris.length; i++) {
+      const d = p.debris[i]!
       if (!d.alive) continue
-      this.v.set(d.x, d.y, d.z)
-      this.s.setScalar(d.r * 2)
-      this.e.set(d.x * 2.3 + d.vy * 0.1, d.z * 1.7, d.y * 2.9)
-      this.q.setFromEuler(this.e)
-      this.m.compose(this.v, this.q, this.s)
-      this.debris.setMatrixAt(nd, this.m)
-      this.c.setHex(COLORS[d.mat] ?? 0x888888).multiplyScalar(0.8)
-      dc[nd * 3] = this.c.r
-      dc[nd * 3 + 1] = this.c.g
-      dc[nd * 3 + 2] = this.c.b
-      nd++
+      const s = this.spins[i]!
+      const l = BY_MAT[d.mat] ?? BY_MAT[0]!
+      const k = 0.75 + 0.3 * s.s
+      const R = d.r * s.s
+      if (s.shape === 0) this.box.add(d.x, d.y - d.r * 0.55, d.z, R * 0.75, R * 0.32, R * 2.3, 0.015, s.q, l.col.r * k, l.col.g * k, l.col.b * k, UVM.OWN, L.WOOD, 0, 0, s.s)
+      else (s.shape === 1 ? this.tile : this.stone).add(d.x, d.y - d.r * 0.25, d.z, R, R, R, 0, s.q, l.col.r * k, l.col.g * k, l.col.b * k, UVM.OWN, 0, 0, 0, s.s)
     }
-    this.debris.count = nd
-    this.debris.instanceMatrix.needsUpdate = true
-    this.debris.instanceColor!.needsUpdate = true
-    // dust puffs
-    for (let k = this.puffs.length - 1; k >= 0; k--) {
-      const b = this.puffs[k]!
-      b.life -= dt
-      b.vy -= 2 * dt
-      b.mesh.position.x += b.vx * dt
-      b.mesh.position.y += b.vy * dt
-      b.mesh.position.z += b.vz * dt
-      b.mesh.scale.multiplyScalar(1 + dt * 1.5)
-      if (b.life <= 0) {
-        this.group.remove(b.mesh)
-        this.puffs.splice(k, 1)
+    for (const c of this.chips) {
+      if (c.life <= 0) continue
+      const s = c.s * Math.min(1, c.life * 2.5)
+      if (c.shape === 0) this.box.add(c.x, c.y, c.z, s * 0.6, s * 0.3, s * 2.4, 0.005, c.q, c.r, c.g, c.b, UVM.OWN, L.WOOD)
+      else (c.shape === 1 ? this.tile : this.stone).add(c.x, c.y, c.z, s, s, s, 0, c.q, c.r, c.g, c.b, UVM.OWN, 0)
+    }
+    for (const b of this.all) b.end()
+  }
+
+  /** Turn slowly until the piece lies flat. */
+  private settle(q: THREE.Quaternion, dt: number): void {
+    this.v.set(0, 1, 0).applyQuaternion(q)
+    const flat = this.v.y < 0 ? -1 : 1
+    this.q.setFromUnitVectors(this.v, UP2.set(0, flat, 0))
+    this.q.slerp(Q0, Math.max(0, 1 - dt * 10))
+    q.premultiply(this.q)
+  }
+
+  private draw(c: Chunk, r: Rec): void {
+    const dmg = 1 - Math.max(0, c.hp / c.maxHp)
+    const burn = c.burn > 0 ? Math.min(1, c.burn / 192) : 0
+    const l = r.look
+    if (r.whole) {
+      if (r.kind === 'roof') {
+        const s = r.part!.slope!
+        const cos = 1 / Math.sqrt(1 + s.k * s.k)
+        const drop = c.hz * s.k
+        // timber under the tiles, then the tile panel on the slope
+        const top = c.y + c.hy - drop - 0.05, bot = c.y - c.hy
+        this.box.add(c.x, (top + bot) / 2, c.z, c.hx, Math.max(0.03, (top - bot) / 2), c.hz, 0.02, Q0, RAW_ROOF.col.r * 0.6, RAW_ROOF.col.g * 0.6, RAW_ROOF.col.b * 0.6, UVM.X, L.PLANK, dmg, burn, r.seed)
+        ;(s.end ? this.panelEnd : this.panel).add(c.x, c.y + c.hy - 0.01, c.z, c.hx, 1, (c.hz / cos) * 1.04, 0, r.q!, r.r, r.g, r.b, UVM.OWN, 0, dmg, burn, r.seed)
+        for (const e of [1, 2]) if (r.edge & e) {
+          const x = c.x + (e === 1 ? 1 : -1) * (c.hx + 0.03)
+          this.box.add(x, c.y + c.hy - 0.1, c.z, 0.05, 0.13, c.hz / cos + 0.03, 0.015, r.q!, 0.2, 0.022, 0.014, UVM.OWN, L.PAINT, dmg, burn, r.seed)
+          this.box.add(x, c.y + c.hy + 0.06, c.z, 0.1, 0.05, c.hz / cos + 0.02, 0.03, r.q!, r.r * 0.7, r.g * 0.7, r.b * 0.7, UVM.OWN, L.TILE, dmg, burn, r.seed)
+        }
+        return
+      }
+      if (r.kind === 'ridge') {
+        this.ridge.add(c.x, c.y + 0.06, c.z, c.hx, 1, 1, 0, Q0, r.r, r.g, r.b, UVM.OWN, 0, dmg, burn, r.seed)
+        for (const e of [1, 2]) if (r.edge & e) this.curl.add(c.x + (e === 1 ? c.hx : -c.hx), c.y + 0.12, c.z, 1, 1, 1, 0, e === 1 ? Q0 : QY, 1, 1, 1, UVM.OWN, 0, dmg, burn, r.seed)
+        return
+      }
+      if (r.kind === 'lattice') {
+        const x = c.hx > c.hz
+        this.win.add(c.x, c.y, c.z, x ? c.hx : c.hz, c.hy, 0.09, 0, x ? Q0 : QX, 1, 1, 1, UVM.OWN, 0, dmg, burn, r.seed)
+        return
+      }
+      if (r.kind === 'cloth') {
+        this.cloth.add(c.x, c.y + c.hy, c.z, c.hx, 1, c.hz * 1.03, 0, r.q!, r.r, r.g, r.b, UVM.OWN, 0, dmg, burn, r.seed)
+        return
       }
     }
+    this.box.add(c.x, c.y, c.z, c.hx, c.hy, c.hz, Math.min(l.bevel, c.hx * 0.4, c.hy * 0.4, c.hz * 0.4), Q0, r.r, r.g, r.b, r.mode, l.layer, dmg, burn, r.seed)
   }
 }
+const UP2 = new THREE.Vector3()
+const QY = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI)
+const QX = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2)

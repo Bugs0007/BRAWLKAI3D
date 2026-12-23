@@ -9,8 +9,14 @@ import { PlayHud } from './hud'
 import { KeyboardMouse } from '../input/keyboard-mouse'
 import { NO_INPUT, quantYaw as quantYawOf, type Intent } from '../sim/input'
 import { DT, snapshotHash, step, type World } from '../sim/world'
-import { buildArena } from './arena'
+import { buildArena, type ArenaView } from './arena'
+import { Atmosphere } from './atmosphere'
+import { Post } from './post'
+import { buildWorldView } from './world'
+import { storedWallCam, wallYaw } from './wallcam'
 import { CameraRig } from './camera'
+import { quantYaw } from '../sim/input'
+import { raycast } from '../sim/physics/geom'
 import { wallUp } from '../sim/movement/flow'
 import { FighterViews, type Prev } from './fighters'
 import { LivingView } from './living'
@@ -20,6 +26,7 @@ import { breakChunk } from '../sim/physics/chunks'
 import { explodeEnv } from '../sim/level/living'
 import { HitboxView } from './debug'
 import { TrainPanel } from './train'
+import type { SimEvent } from '../sim/events'
 import { AutoQuality, remember, TIERS, type Tier } from './quality'
 
 export type AppOptions = {
@@ -67,32 +74,45 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   probe.quality = tier
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x9fb4c8)
-  scene.fog = new THREE.Fog(0x9fb4c8, 80, 220)
-  scene.add(new THREE.HemisphereLight(0xe6eeff, 0x4a4238, 1.3))
-  const sun = new THREE.DirectionalLight(0xffffff, 2.4)
-  sun.position.set(30, 60, 20)
-  sun.castShadow = TIERS[tier].shadows
-  sun.shadow.mapSize.set(Math.max(512, TIERS[tier].shadowSize), Math.max(512, TIERS[tier].shadowSize))
-  const sc = sun.shadow.camera
-  sc.left = -55
-  sc.right = 55
-  sc.top = 55
-  sc.bottom = -55
-  sc.near = 1
-  sc.far = 160
-  scene.add(sun, sun.target)
-
-  const arena = buildArena(world.level)
-  scene.add(arena.group)
-  if (opts.lab === 'terrain') arena.edges.visible = true
+  const atmosphere = new Atmosphere(scene, world.level.mood ?? 'day', TIERS[tier])
+  const sun = atmosphere.sun
+  const world3d = world.level.mood ? buildWorldView({ level: world.level, world, atmosphere, tier }) : null
+  let arena: ArenaView
+  if (world3d) {
+    scene.add(world3d.group)
+    const terrain = world3d.ground.terrain
+    arena = {
+      group: world3d.group, edges: new THREE.Group(), terrainGeo: terrain.geometry, boxMat: new THREE.MeshStandardMaterial({ color: 0x9a8f82, roughness: 1, flatShading: true }),
+      collidables: [terrain, ...world3d.solids.collidables], obbMeshes: world3d.solids.obbMeshes as THREE.Mesh[], onTerrain: () => world3d.terrainChanged(),
+    }
+  } else {
+    arena = buildArena(world.level)
+    scene.add(arena.group)
+    if (opts.lab === 'terrain') arena.edges.visible = true
+  }
   const views = new FighterViews(world)
   scene.add(views.group)
   const lview = new LivingView(world, arena)
   scene.add(lview.group)
   const cview = new ChunkView()
-  let hitKick = 0 // camera kick from hit events (M4)
-  const kickDir = new THREE.Vector3()
+  const cd = new THREE.Vector3()
+  // camera ray: only solids near the ray, and nothing thinner than a post (thin things must not make the view jump)
+  const nearGeo = { hf: world.geo.hf, obbs: [] as typeof world.geo.obbs }
+  const clear = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => {
+    const list = nearGeo.obbs
+    list.length = 0
+    nearGeo.hf = world.geo.hf
+    for (const b of world.geo.obbs) {
+      const h = b.half
+      const thin = (h.x < 0.3 ? 1 : 0) + (h.y < 0.3 ? 1 : 0) + (h.z < 0.3 ? 1 : 0)
+      if (thin > 1) continue
+      const r = max + h.x + h.y + h.z
+      const x = b.c.x - o.x, y = b.c.y - o.y, z = b.c.z - o.z
+      if (x * x + y * y + z * z < r * r) list.push(b)
+    }
+    const t = raycast(nearGeo, o, d, max)
+    return t < 0 ? max : t
+  }
   let wasWall = false
   const wallN = new THREE.Vector3()
   const wallU = new THREE.Vector3()
@@ -105,6 +125,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   if (tp) window.addEventListener('keydown', e => e.code === 'KeyT' && !e.repeat && tp.reset())
 
   const rig = new CameraRig(window.innerWidth / window.innerHeight)
+  const post = new Post(renderer, scene, rig.camera, tier)
+  const look = new THREE.Vector3()
   const km = new KeyboardMouse(renderer.domElement)
   km.onZoom = d => rig.zoom(d)
   km.yaw = world.fighters[0]?.facing ?? 0
@@ -122,10 +144,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   })
 
   hud.innerHTML =
-    `<div style="position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #000a;pointer-events:none"></div>` +
     `<div id="hudtext" style="position:fixed;left:8px;top:6px;font:12px system-ui;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none"></div>`
   const hudText = document.getElementById('hudtext')!
   const playHud = new PlayHud(hud, lab || tp ? 300 : 0)
+  playHud.setCamera(rig.camera)
   // faint preview of the Shift path while Shift is ready
   const previewGeo = new THREE.BufferGeometry()
   previewGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 64), 3))
@@ -144,15 +166,65 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     hudText.textContent = `Brawlkai 3D · ${probe.backend} · ${tier}${labName}${km.locked || opts.capture ? '' : ' · click to play'}`
   }
 
+  let holdT = 0
+  let lastWallYaw = 0
+  let slowT = 0 // slow motion after a KO, real seconds
   const prev: Prev[] = world.fighters.map(f => ({ x: f.pos.x, y: f.pos.y, z: f.pos.z, facing: f.facing }))
   const savePrev = (): void => {
     for (let i = 0; i < world.fighters.length; i++) {
       const f = world.fighters[i]!
-      const p = prev[i] ?? (prev[i] = { x: 0, y: 0, z: 0, facing: 0 })
+      const p = prev[i] ?? (prev[i] = { x: 0, y: 0, z: 0, facing: 0, ahead: 0 })
       p.x = f.pos.x
       p.y = f.pos.y
       p.z = f.pos.z
       p.facing = f.facing
+      p.ahead = f.ahead
+    }
+  }
+  /** Camera and screen feel from this tick's events. */
+  const feel = (events: readonly SimEvent[]): void => {
+    const me = world.fighters[0]
+    for (const e of events) {
+      const mine = e.f === 0 || e.src === 0
+      const near = me ? Math.max(0, 1 - Math.hypot(e.x - me.pos.x, e.y - me.pos.y, e.z - me.pos.z) / 28) : 0
+      if (e.kind === 'hitfx' && mine) {
+        const a = Math.min(1, e.a / 14)
+        const o = world.fighters[e.f]
+        const s = world.fighters[e.src ?? -1]
+        if (o && s) {
+          cd.set(o.pos.x - s.pos.x, 0, o.pos.z - s.pos.z).normalize()
+          rig.kick(cd.x * (0.05 + 0.16 * a), 0.02, cd.z * (0.05 + 0.16 * a))
+        }
+        rig.shake(0.16 + 0.3 * a)
+        if (e.f === 0) post.hurt.value = Math.min(1, post.hurt.value + 0.35 + 0.5 * a)
+        else if (e.a > 9) post.punch.value = 0.45
+      } else if (e.kind === 'hit' && e.f === 0) post.hurt.value = Math.min(1, post.hurt.value + 0.3)
+      else if (e.kind === 'land' && e.f === 0) rig.land(e.a)
+      else if (e.kind === 'pound' && near > 0) rig.shake(0.55 * near)
+      else if (e.kind === 'crater' || e.kind === 'collapse') rig.shake(0.7 * near)
+      else if (e.kind === 'blast' || e.kind === 'clash') rig.shake(Math.min(0.7, 0.12 + e.a * 0.07) * near)
+      else if (e.kind === 'splat' || e.kind === 'groundbounce') rig.shake(0.45 * near)
+      else if (e.kind === 'guardbreak' && mine) rig.shake(0.5)
+      else if (e.kind === 'dragon') {
+        if (e.a === 0 && e.f === 0) rig.punch(14)
+        rig.shake((e.a === 2 ? 1 : e.a === 1 ? 0.35 : 0.45) * near)
+        if (e.a === 2 && near > 0.4) post.punch.value = Math.max(post.punch.value, 0.5)
+      } else if (e.kind === 'warded' && e.a === 4 && mine) {
+        rig.shake(0.4)
+        post.punch.value = 0.6
+        holdT = 0.06
+      }
+      else if (e.kind === 'ko') {
+        rig.shake(0.9 * near)
+        if (mine) {
+          post.punch.value = 1
+          slowT = 0.5
+        }
+      } else if (e.kind === 'follow' && (mine || e.src === 0)) {
+        rig.punch(e.a === 0 ? 12 : 5)
+        rig.shake(0.25)
+      } else if (e.f === 0 && (e.kind === 'airdash' || e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) rig.punch(9)
+      else if (e.kind === 'impact' && e.a > 15000) holdT = 0.07 // short hit stop on big impacts
     }
   }
   const intents: Intent[] = world.fighters.map(() => NO_INPUT)
@@ -161,16 +233,13 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     for (let i = 0; i < intents.length; i++) intents[i] = opts.script ? opts.script(world.tick, i) : i === 0 ? player : tp && i === 1 ? tp.dummyIntent() : NO_INPUT
     step(world, intents)
     views.onEvents(world.events)
+    world3d?.onEvents(world.events, world)
     lview.onEvents(world.events)
     cview.onEvents(world.events)
-    for (const e of world.events) if (e.kind === 'hitfx' && (e.src === 0 || e.f === 0)) hitKick = Math.min(1, Math.max(hitKick, e.a / 14 + 0.25)) // camera kick on hits the player lands or takes
-    for (const e of world.events) if (e.kind === 'impact' && e.a > 15000) holdT = 0.07 // short hit stop on big impacts
+    feel(world.events)
     hb.onEvents(world.events)
     tp?.tick(world.events)
-    for (const e of world.events) {
-      if (e.kind === 'shift_denied' && e.f === 0) playHud.denied(performance.now())
-      if ((e.kind === 'blinkstep' || e.kind === 'rush' || e.kind === 'skyflight') && e.f === 0) playHud.shiftSound(e.kind)
-    }
+    playHud.onEvents(world.events, world)
   }
 
   probe.tick = world.tick
@@ -199,14 +268,17 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     renderer.setSize(window.innerWidth, window.innerHeight)
   })
 
-  const auto = opts.autoTier ? new AutoQuality() : null
-  const applyTier = (t: Tier): void => {
+  const auto = opts.autoTier && !opts.capture ? new AutoQuality(tier) : null
+  const applyTier = (t: Tier, scale = 1): void => {
+    const same = t === tier
     tier = t
     probe.quality = t
     remember(t)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, TIERS[t].pixelRatio))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, TIERS[t].pixelRatio) * scale)
+    if (same) return
     renderer.shadowMap.enabled = TIERS[t].shadows
     sun.castShadow = TIERS[t].shadows
+    post.setTier(t)
   }
 
   {
@@ -225,7 +297,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     })
     try {
       await renderer.compileAsync(scene, rig.camera)
-      renderer.render(scene, rig.camera)
+      post.render(0)
     } catch {
       /* warm-up is optional */
     }
@@ -234,7 +306,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
 
   let acc = 0
-  let holdT = 0
+  let viewTick = 0
   let last = performance.now()
   let fps = 60
   let ghostTimer = 0
@@ -256,20 +328,37 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       savePrev()
     }
 
-    if (!opts.capture) {
+    if (!opts.capture && !playHud.paused) {
       if (holdT > 0) holdT -= dt
-      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : 1)
+      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : slowT > 0 ? 0.3 : 1)
+      if (slowT > 0) slowT -= dt
       const player = km.sample()
+      const rollCam = storedWallCam() === 'roll'
+      let ticked = false
       while (acc >= DT) {
-        tickOnce(player)
+        // steady camera on a wall: the sim gets the aim in the wall frame, only for the ticks on the wall
+        const f0 = world.fighters[0]
+        if (f0?.state === 'wallrun' && !rollCam) {
+          lastWallYaw = wallYaw(f0, km.yaw, km.pitch, lastWallYaw)
+          tickOnce({ ...player, yaw: quantYaw(lastWallYaw) })
+        } else {
+          lastWallYaw = 0
+          tickOnce(player)
+        }
         acc -= DT
+        ticked = true
       }
+      if (ticked) km.used()
       alpha = acc / DT
       probe.tick = world.tick
     }
 
-    views.update(world, prev, alpha, dt, rig.camera.quaternion)
-    lview.update(world, dt)
+    // capture: animation time follows the sim ticks, so a frame strip shows the real poses
+    const vdt = opts.capture ? (world.tick - viewTick) * DT : dt
+    viewTick = world.tick
+    views.update(world, prev, alpha, vdt, rig.camera.quaternion)
+    lview.update(world, vdt, rig.camera.quaternion)
+    post.punch.value = Math.max(post.punch.value, views.punch * 0.35)
     cview.update(world, dt)
     hb.update(world, dt)
     tp?.update()
@@ -280,7 +369,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       const prof = world.profiles[me.hero]!.base
       const speed = Math.sqrt(me.vel.x * me.vel.x + me.vel.z * me.vel.z)
       // wall walk: the camera frame turns with the wall; the aim yaw is then read in the wall frame (yaw 0 climbs)
-      const onWall = me.state === 'wallrun'
+      // (only with the ROLL setting: the normal camera stays upright, see wallcam.ts)
+      const onWall = me.state === 'wallrun' && storedWallCam() === 'roll'
       if (onWall !== wasWall) {
         if (onWall) {
           rig.addYawOffset(km.yaw)
@@ -306,16 +396,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         wallFwd.y = 0
         if (wallFwd.lengthSq() < 0.01) wallFwd.set(-me.wnx, 0, -me.wnz)
       }
-      const yaw = opts.capture || opts.script ? (onWall ? 0 : me.facing) : km.yaw
+      // ?camyaw=1.57 (capture only): look at the fighter from the side, for motion strips
+      const camOff = opts.capture ? Number(new URLSearchParams(location.search).get('camyaw') ?? 0) : 0
+      const yaw = opts.capture || opts.script ? (onWall ? 0 : me.facing + camOff) : km.yaw
       const pitch = opts.capture || opts.script ? -0.2 : km.pitch
-      rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, arena.collidables, wall)
-      if (hitKick > 0.01) {
-        rig.camera.getWorldDirection(kickDir)
-        rig.camera.position.addScaledVector(kickDir, -0.22 * hitKick) // push back along the view, then settle
-        rig.camera.position.y += 0.05 * hitKick * Math.sin(now * 0.07)
-        hitKick *= Math.pow(0.001, dt) // about 0.16 s to fade
-      }
-      if (cview.shake > 0.02) rig.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * cview.shake * 0.5, (Math.random() - 0.5) * cview.shake * 0.5, (Math.random() - 0.5) * cview.shake * 0.5))
+      rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, clear, wall, me.vel.x * Math.cos(yaw) - me.vel.z * Math.sin(yaw))
+      if (cview.shake > 0.05) rig.shake(cview.shake * dt * 4)
     }
 
     if (me) {
@@ -324,7 +410,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       previewTimer -= dt
       if (previewTimer <= 0) {
         previewTimer = 0.05
-        const show = !opts.script && me.shiftCd === 0 && !SHIFT_STATES[me.state]
+        const show = lab !== null && !opts.script && me.shiftCd === 0 && !SHIFT_STATES[me.state]
         preview.visible = show
         if (show) {
           const pts = shiftPreview(world, 0, opts.capture ? { ...NO_INPUT, yaw: quantYawOf(me.facing) } : km.sample())
@@ -357,11 +443,28 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
     }
 
-    renderer.render(scene, rig.camera)
+    playHud.menuCamera(rig.camera, now)
+    // dev: a fixed camera for screenshots, window.__cam = [x, y, z, lookX, lookY, lookZ]
+    const fixed = opts.capture ? (window as unknown as { __cam?: number[] }).__cam : undefined
+    if (fixed) {
+      rig.camera.position.set(fixed[0]!, fixed[1]!, fixed[2]!)
+      rig.camera.lookAt(fixed[3]!, fixed[4]!, fixed[5]!)
+    }
+    rig.camera.getWorldDirection(look)
+    look.y = 0
+    atmosphere.follow(target, look.normalize())
+    world3d?.update({ dt: vdt, time: now / 1000, camera: rig.camera, player: target, world })
+    post.render(dt)
+    if (opts.capture) {
+      const r = renderer.info.render as unknown as { drawCalls: number; triangles: number }
+      ;(probe as { cost?: number[] }).cost = [r.drawCalls, r.triangles]
+      renderer.info.autoReset = false
+      renderer.info.reset()
+    }
     probe.frames += 1
     probe.ready = true
     if (probe.frames % 30 === 1) setHud()
     const t = auto?.sample(frameMs)
-    if (t && t !== tier) applyTier(t)
+    if (t) applyTier(t.tier, t.scale)
   })
 }

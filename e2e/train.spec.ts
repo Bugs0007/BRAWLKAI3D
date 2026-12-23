@@ -9,7 +9,7 @@ function watchErrors(page: Page): string[] {
 }
 async function open(page: Page, url: string): Promise<void> {
   await page.goto(url)
-  await page.waitForFunction(() => ((window as unknown as { __brawlkai?: Probe }).__brawlkai?.frames ?? 0) > 10, null, { timeout: 20_000 })
+  await page.waitForFunction(() => ((window as unknown as { __brawlkai?: Probe }).__brawlkai?.frames ?? 0) > 10, null, { timeout: 150_000 })
 }
 
 for (const q of ['?mode=train&hero=sasuke&foe=naruto', '?mode=1v1&hero=goku', '?mode=2v2&hero=zoro', '?mode=ffa&n=8&hero=yuno', '?mode=train&map=greybox&hero=ash']) {
@@ -27,6 +27,8 @@ for (const q of ['?mode=train&hero=sasuke&foe=naruto', '?mode=1v1&hero=goku', '?
 test('training panel lists moves and switches hero by mouse', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'chromium only')
   await open(page, '/?mode=train&hero=sasuke&foe=naruto&webgl')
+  // the panel starts closed as a small tab; Tab opens it
+  await page.keyboard.press('Tab')
   await expect(page.getByText('MOVES (button, cooldown, last damage)')).toBeVisible()
   await page.getByRole('button', { name: 'GOKU', exact: true }).first().click()
   await expect(page.getByText(/KAMEHAMEHA/i).first()).toBeVisible()

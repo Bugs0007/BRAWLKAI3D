@@ -80,6 +80,9 @@ export type Fighter = {
   ledgeX: number
   ledgeZ: number
   ledgeTop: number
+  climb: number // ticks of the ledge climb so far, 0 = hangs
+  ahead: number // metres that step-ups moved the fighter too far; taken back from the next ticks
+  rise: number // running sum of step heights, so the view can smooth stairs
   roadDist: number
   prevButtons: number
   spawn: V3
@@ -110,7 +113,7 @@ export type Fighter = {
   deaths: number
   // abilities (src/sim/abilities)
   maxHp: number
-  cd: number[] // cooldown ticks per slot E F R Q
+  cd: number[] // cooldown ticks per slot E F R V 1 2 3 4
   ch: number[] // charges left per slot
   chT: number[] // ticks to the next charge
   cast: number // slot + 1 while casting, else 0
@@ -141,6 +144,15 @@ export type Fighter = {
   clone: number // clone life ticks (0 = not a clone)
   cloneDmg: number
   gravMul: number // map gravity zones
+  // defence skill (keys 3, 4)
+  dfT: number // ticks left
+  dfKind: number // 1 cloak 2 shell 3 stone 4 mirror
+  dfReduce: number
+  dfThorn: number
+  dfRegen: number
+  dfShots: number // 0 none 1 absorb 2 reflect
+  pyT: number // counter stance ticks left
+  pyHit: boolean // the counter stance was hit
   // moves (M4)
   atkK: number // move kind index (MOVE_KINDS) of the running ATTACK
   atkI: number // light string step of the running move
@@ -158,6 +170,21 @@ export type Fighter = {
   reactH: number // last hit height: 0 low 1 mid 2 high
   reactT: number // ticks since the last hit
   slowT: number // ticks slowed (frost pool)
+  // Shift stamina
+  stam: number // 0..100
+  stamW: number // ticks before it fills again
+  shHeld: number // ticks Shift was held in the running Shift move
+  // air combat
+  hang: number // ticks held in the air (attack, cast, air combo)
+  hangY: number // the height to hold
+  hangN: number // ticks of own air hold used since the last ground contact
+  follow: number // victim id + 1 while flying up after a launch, else 0
+  followT: number
+  strN: number // light hits landed in a row on strV: opens the launcher
+  strV: number
+  // a skill press waits here for a moment
+  bufS: number // slot + 1
+  bufST: number
 }
 
 export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team = id): Fighter {
@@ -204,12 +231,27 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     wmiss: 0,
     shiftCd: 0,
     shiftBuf: 0,
+    stam: 100,
+    stamW: 0,
+    shHeld: 0,
+    hang: 0,
+    hangY: 0,
+    hangN: 0,
+    follow: 0,
+    followT: 0,
+    strN: 0,
+    strV: -1,
+    bufS: 0,
+    bufST: 0,
     rideY: spawn.y,
     jumpY: spawn.y,
     airTopY: spawn.y,
     ledgeX: 0,
     ledgeZ: 0,
     ledgeTop: 0,
+    climb: 0,
+    ahead: 0,
+    rise: 0,
     roadDist: 0,
     prevButtons: 0,
     spawn: { x: spawn.x, y: spawn.y, z: spawn.z },
@@ -243,9 +285,9 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     kills: 0,
     deaths: 0,
     maxHp: heroCombat(hero).hp,
-    cd: [0, 0, 0, 0],
-    ch: [0, 0, 0, 0],
-    chT: [0, 0, 0, 0],
+    cd: [0, 0, 0, 0, 0, 0, 0, 0],
+    ch: [0, 0, 0, 0, 0, 0, 0, 0],
+    chT: [0, 0, 0, 0, 0, 0, 0, 0],
     cast: 0,
     castT: 0,
     castI: -1,
@@ -274,6 +316,14 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     clone: 0,
     cloneDmg: 1,
     gravMul: 1,
+    dfT: 0,
+    dfKind: 0,
+    dfReduce: 0,
+    dfThorn: 0,
+    dfRegen: 0,
+    dfShots: 0,
+    pyT: 0,
+    pyHit: false,
     atkK: 0,
     atkI: 0,
     atkConn: false,

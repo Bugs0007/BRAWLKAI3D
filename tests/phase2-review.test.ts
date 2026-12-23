@@ -87,28 +87,24 @@ describe('ice surf over the pit', () => {
 })
 
 describe('Shift feedback', () => {
-  it('a Shift press in the last 0.25 s of cooldown fires when the cooldown ends', () => {
+  it('a Shift press just before the stamina is enough fires when it is', () => {
     const s = scene('ember', 0, 12)
     const f = s.w.fighters[0]!
-    tick(s, { buttons: BTN.SHIFT })
-    while (f.shiftCd > tk(0.2)) tick(s, {})
-    s.log.length = 0
+    f.stam = 14
+    f.stamW = 0
     tick(s, { buttons: BTN.SHIFT })
     for (let t = 0; t < tk(0.25); t++) tick(s, {})
     expect(s.log).toContain('firedash')
     expect(s.log).not.toContain('shift_denied')
   })
 
-  it('a Shift press early in the cooldown is denied, not buffered', () => {
+  it('a Shift press with an empty bar is denied, not buffered', () => {
     const s = scene('ember', 0, 12)
     const f = s.w.fighters[0]!
-    tick(s, { buttons: BTN.SHIFT })
-    for (let t = 0; t < 20; t++) tick(s, {})
-    s.log.length = 0
+    f.stam = 0
     tick(s, { buttons: BTN.SHIFT })
     expect(s.log).toContain('shift_denied')
-    while (f.shiftCd > 0) tick(s, {})
-    for (let t = 0; t < 10; t++) tick(s, {})
+    for (let t = 0; t < 40; t++) tick(s, {})
     expect(s.log).not.toContain('firedash')
   })
 

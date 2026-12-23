@@ -11,7 +11,7 @@ import { NO_LIVING, type LevelLiving } from './living'
 
 /** A destructible structure: boxes of one material each, cut into chunks when the world is created. */
 export type StructDef = { name: string; parts: { mat: MaterialId; x: number; y: number; z: number; hx: number; hy: number; hz: number; fixed?: boolean }[] }
-export type Level = { name: string; geo: Geo; spawns: V3[]; labels: { text: string; at: V3 }[]; living: LevelLiving; structures?: StructDef[] }
+export type Level = { name: string; geo: Geo; spawns: V3[]; labels: { text: string; at: V3 }[]; living: LevelLiving; structures?: StructDef[]; /** set on finished maps: the sky and light preset. The renderer then draws the full scenery (src/render/world). Not used by the sim. */ mood?: 'golden' | 'day' | 'night' }
 
 export const PIT = { x0: -6, x1: 6, z0: -40, z1: -24, depth: -40 }
 

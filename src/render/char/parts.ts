@@ -44,6 +44,13 @@ export function toon(color: number, opts: { emissive?: number; transparent?: num
   return m
 }
 
+/** Toon material for a textured model (same ramp and rim light as the code-built parts). */
+export function toonMap(map: THREE.Texture | null, color: THREE.Color, alphaTest: number, side: THREE.Side): THREE.Material {
+  const t = new THREE.MeshToonNodeMaterial({ map, color, alphaTest, side, gradientMap: toonRamp() })
+  t.emissiveNode = rim()
+  return t
+}
+
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0x1a1014, side: THREE.BackSide })
 
 export type Part = { mesh: THREE.Mesh; outline: THREE.Mesh | null }

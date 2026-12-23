@@ -67,3 +67,10 @@ export function launchFighter(t: Fighter, kx: number, kz: number, speed: number,
   const stun = Math.round(Math.min(LAUNCH.stunMax, LAUNCH.stunBase + LAUNCH.stunK * speed) * 60)
   launchVel(t, kx * speed, Math.max(up, 0) + LAUNCH.lift + LAUNCH.liftK * speed, kz * speed, stun)
 }
+
+/** Hold a fighter in the air for some ticks at height y (default: a little above, where the speed carries him). */
+export function hangUp(f: Fighter, ticks: number, y?: number): void {
+  if (y !== undefined) f.hangY = y
+  else if (f.hang <= 0) f.hangY = f.pos.y + Math.max(-0.4, Math.min(0.5, f.vel.y * 0.05))
+  f.hang = Math.max(f.hang, ticks)
+}

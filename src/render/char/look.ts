@@ -343,47 +343,100 @@ function buildMakeHuman(ch: Character, mh: MHBody, garment: number | undefined, 
     .multiply(new THREE.Matrix4().makeTranslation(0, -HEAD.cy, 0))
   // eyes painted on the face over the MakeHuman eye openings, brows on the brow surface (head-bone space, no head fit)
   const eyeMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide }) // the right eye is a mirror image (negative scale)
-  const browMat = toon(L.eyes.brow)
   const xf = rig.headXf
   rig.headXf = undefined
   const r = mh.eyes.radius
   const angry = L.eyes.angry ?? 0
+  const soft = L.face === 'soft'
+  const surf = faceSurface(mh)
+  /** lay a flat shape (built around the origin, facing -z) on the face at (cx, cy), lift metres in front of it */
+  const onFace = (g: THREE.BufferGeometry, cx: number, cy: number, lift: number): THREE.BufferGeometry => {
+    const p = g.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + cx, y = p.getY(i) + cy
+      p.setXYZ(i, x - hb.x, y - hb.y, surf(x, y) - lift + p.getZ(i) - hb.z)
+    }
+    g.computeVertexNormals()
+    return g
+  }
   for (const e of [mh.eyes.l, mh.eyes.r]) {
     const side = Math.sign(e.x) // -1: the character's left
-    const at = V(e.x, e.y, mh.face.eyeZ - 0.0015).sub(hb)
-    // outer corner turns back with the face; inner corner lower when angry
-    attach(rig, 'head', eyeDecal(r * 2.05, L.eyes.iris, L.eyes.pupil ?? 0x15110f).scale(-side, 1, 1), eyeMat, at, { skin: true, outline: 0, rot: E(0.08, -side * 0.32, side * angry * 0.22) })
-    const browAt = V(e.x + side * r * 0.1, e.y + r * 1.4, mh.face.browZ - 0.0012).sub(hb)
-    if (L.face === 'soft') {
-      // thinner brow in two pieces: a gentle arch, thinning to the outer end
-      const inner = V(e.x - side * r * 0.35, e.y + r * 1.38, mh.face.browZ - 0.0012).sub(hb)
-      const outer = V(e.x + side * r * 0.75, e.y + r * 1.36, mh.face.browZ + 0.0015).sub(hb)
-      attach(rig, 'head', new THREE.BoxGeometry(r * 1.25, r * 0.24, r * 0.22), browMat, inner, { skin: true, outline: 0, rot: E(0.15, -side * 0.25, side * 0.12) })
-      attach(rig, 'head', new THREE.BoxGeometry(r * 1.0, r * 0.17, r * 0.2), browMat, outer, { skin: true, outline: 0, rot: E(0.15, -side * 0.4, -side * 0.22) })
-    } else attach(rig, 'head', new THREE.BoxGeometry(r * 2.3, r * 0.36, r * 0.3), browMat, browAt, { skin: true, outline: 0, rot: E(0.15, -side * 0.3, side * angry * 0.45) })
+    const w = r * (soft ? 3.05 : 2.8)
+    const eye = eyeDecal(w, L.eyes.iris, L.eyes.pupil ?? 0x15110f, 0x1c1416, soft ? 0.64 : 0.54 - angry * 0.08).scale(-side, 1, 1)
+    eye.rotateZ(side * angry * 0.16)
+    // the eye is large and flat: lay it on one tilted plane in front of the lids, so no part of it sinks in
+    const cx = e.x + side * r * 0.08
+    const k = (surf(cx + w * 0.45, e.y) - surf(cx - w * 0.45, e.y)) / (w * 0.9)
+    let z0 = Infinity
+    for (let ix = -6; ix <= 6; ix++)
+      for (let iy = -3; iy <= 3; iy++) {
+        const dx = (ix / 6) * w * 0.5, dy = (iy / 3) * w * 0.24
+        z0 = Math.min(z0, surf(cx + dx, e.y + dy) - k * dx)
+      }
+    const ep = eye.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < ep.count; i++) {
+      const dx = ep.getX(i)
+      ep.setXYZ(i, cx + dx - hb.x, e.y + ep.getY(i) - hb.y, z0 + k * dx - 0.0012 + ep.getZ(i) - hb.z)
+    }
+    attach(rig, 'head', eye, eyeMat, V(0, 0, 0), { skin: true, outline: 0 })
+    // brow: a tapered stroke, thick at the nose end, arched, lower at the nose when angry
+    const browMat = toon(L.eyes.brow)
+    const thick = r * (soft ? 0.24 : 0.5)
+    const x0 = -w * 0.42, x1 = w * 0.6
+    const y0 = r * (soft ? 1.45 : 1.45 - angry * 0.45), y1 = r * (soft ? 1.5 : 1.55 + angry * 0.2)
+    const stroke = new THREE.PlaneGeometry(1, 1, 6, 1)
+    const p = stroke.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getX(i) + 0.5
+      const up = p.getY(i) > 0
+      const arch = Math.sin(t * Math.PI) * r * (soft ? 0.22 : 0.12)
+      p.setXY(i, side * (x0 + (x1 - x0) * t), y0 + (y1 - y0) * t + arch + (up ? 1 : -1) * thick * 0.5 * (1 - 0.72 * t))
+    }
+    // plane faces +z; turn the winding toward the viewer
+    if (side > 0) {
+      const ix = stroke.index!.array as Uint16Array
+      for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2]!, ix[i + 1]!]
+    }
+    attach(rig, 'head', onFace(stroke, e.x, e.y, 0.0045), browMat, V(0, 0, 0), { skin: true, outline: 0 })
   }
-  rig.headXf = xf
-  // mouth line on the lips, a small shadow under the nose tip, a soft shadow under the jaw
+  // mouth: one short line where the lips part, a small shadow under the nose, a soft shadow under the jaw
   const f = mh.face
-  if (L.face === 'soft') {
-    // the mouth where the lips really part (the body's lip point can sit at the nose), a soft lower-lip tint,
-    // a small shadow under the nose and two faint nostril marks, a lighter jaw shadow
-    const m = mouthLine(mh).sub(hb)
-    const lip = new THREE.Color(L.skin).lerp(new THREE.Color(0xc0605a), 0.35).getHex()
-    attach(rig, 'head', new THREE.BoxGeometry(0.028, 0.0026, 0.004), toon(shadeOf(L.skin, 0.45)), m, { skin: true, outline: 0 })
-    attach(rig, 'head', new THREE.BoxGeometry(0.02, 0.0045, 0.003), toon(lip), m.clone().add(V(0, -0.0045, 0.0012)), { skin: true, outline: 0 })
-    attach(rig, 'head', new THREE.BoxGeometry(0.011, 0.0028, 0.005), toon(shadeOf(L.skin, 0.74)), f.nose.clone().sub(hb).add(V(0, -0.01, 0.005)), { skin: true, outline: 0 })
-    for (const sd of [-1, 1]) attach(rig, 'head', new THREE.BoxGeometry(0.0035, 0.0025, 0.004), toon(shadeOf(L.skin, 0.6)), f.nose.clone().sub(hb).add(V(sd * 0.008, -0.008, 0.007)), { skin: true, outline: 0 })
-    const jaw = jawShadow(mh)
-    if (jaw) addSkinned(rig, jaw, toon(shadeOf(L.skin, 0.88)))
-  } else {
-    const mouthAt = f.lips.clone().sub(hb).add(V(0, 0, -0.0012))
-    attach(rig, 'head', new THREE.BoxGeometry(0.034, 0.0032, 0.004), toon(shadeOf(L.skin, 0.42)), mouthAt, { skin: true, outline: 0 })
-    attach(rig, 'head', new THREE.BoxGeometry(0.013, 0.0035, 0.006), toon(shadeOf(L.skin, 0.68)), f.nose.clone().sub(hb).add(V(0, -0.009, 0.004)), { skin: true, outline: 0 })
-    const jaw = jawShadow(mh)
-    if (jaw) addSkinned(rig, jaw, toon(shadeOf(L.skin, 0.8)))
+  const stroke = (w: number, h: number, cy: number, colour: number): void => {
+    const g = new THREE.PlaneGeometry(w, h, 6, 1).rotateY(Math.PI)
+    const p = g.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - 0.8 * Math.abs(p.getX(i) / (w / 2)) ** 2))
+    attach(rig, 'head', onFace(g, 0, cy, 0.0022), toon(colour), V(0, 0, 0), { skin: true, outline: 0 })
   }
+  const mouth = mouthLine(mh)
+  stroke(0.03, 0.0034, mouth.y, shadeOf(L.skin, 0.42))
+  if (soft) stroke(0.018, 0.004, mouth.y - 0.0055, new THREE.Color(L.skin).lerp(new THREE.Color(0xc0605a), 0.4).getHex())
+  stroke(0.009, 0.0026, f.nose.y - 0.008, shadeOf(L.skin, 0.66))
+  const jaw = jawShadow(mh)
+  if (jaw) addSkinned(rig, jaw, toon(shadeOf(L.skin, soft ? 0.9 : 0.84)))
   rig.headXf = xf
+}
+
+/** The front surface of the face (rest, world): z at (x, y), from the head mesh (the front-most triangle). */
+function faceSurface(mh: MHBody): (x: number, y: number) => number {
+  const P = mh.pos
+  const tris: number[][] = []
+  for (let t = 0; t < mh.index.length; t += 3) {
+    const v = [mh.index[t]!, mh.index[t + 1]!, mh.index[t + 2]!].map(i => [P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!])
+    if (v.some(q => Math.abs(q[1]! - mh.eyes.l.y) > 0.13 || q[2]! > 0 || Math.abs(q[0]!) > 0.09)) continue
+    tris.push(v.flat())
+  }
+  return (x, y) => {
+    let best = Infinity
+    for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of tris as [number, number, number, number, number, number, number, number, number][]) {
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+      if (Math.abs(d) < 1e-12) continue
+      const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d
+      const v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d
+      if (u < -0.01 || v < -0.01 || u + v > 1.01) continue
+      best = Math.min(best, u * az + v * bz + (1 - u - v) * cz)
+    }
+    return Number.isFinite(best) ? best : mh.face.eyeZ
+  }
 }
 
 /** Direction a bone points in the rig's rest pose (to its child). */
@@ -490,7 +543,7 @@ function hairFit(L: Look, rig: Rig, mh: MHBody | null): HairFit {
   }
   if (mh && rig.headXf) {
     // the forehead shows 3.5 cm above the brows (brows sit 1.35 eye radii above the eye centre)
-    const brow = mh.eyes.l.y + mh.eyes.radius * 1.35 + 0.035
+    const brow = mh.eyes.l.y + mh.eyes.radius * 1.35 + 0.016
     const p = new THREE.Vector3(0, brow - mh.rest.head.y, mh.eyes.l.z - mh.rest.head.z).applyMatrix4(rig.headXf.clone().invert())
     fit.hairline = p.y
   }

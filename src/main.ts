@@ -53,7 +53,9 @@ function setup(): WorldSetup {
   const skill = botParam !== null ? Number(botParam) : labRaw ? 0 : 0.7
   const fighters: WorldSetup['fighters'] = [{ hero, team: 0, spawn: 0 }]
   const bot = Math.round(Math.min(1, Math.max(0.05, skill || 0.7)) * 100)
-  const pick = (k: number): HeroId => HERO_IDS[(HERO_IDS.indexOf(hero) + k) % HERO_IDS.length]!
+  // bots play the heroes that have a finished model (the first four)
+  const pool = HERO_IDS.slice(0, 4)
+  const pick = (k: number): HeroId => pool[(Math.max(0, pool.indexOf(hero)) + k) % pool.length]!
   const mode = params.get('mode')
   if (mode === '2v2' || mode === '3v3') {
     const per = mode === '2v2' ? 2 : 3
@@ -66,7 +68,7 @@ function setup(): WorldSetup {
     const foe = params.get('foe')
     fighters.push({ hero: HERO_IDS.includes(foe as HeroId) ? (foe as HeroId) : pick(1), bot: 0, team: 1, spawn: 4 })
   } else if (skill > 0) fighters.push({ hero: pick(1), bot, team: 1, spawn: 4 })
-  return { killLimit: labRaw || mode === 'train' ? 0 : 10, seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'test-arena'), fighters }
+  return { killLimit: labRaw || mode === 'train' ? 0 : 10, seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'sky-temple'), fighters }
 }
 
 async function main(): Promise<void> {

@@ -1,14 +1,16 @@
 // Ability engine. Heroes are data (src/data/heroes/<id>.ts): each move is a list
 // of library patterns. This file runs them. Pure and deterministic.
-// Slots: 0 = E, 1 = F, 2 = R (super), 3 = Q (chord / special).
+// Slots: 0 = E, 1 = F, 2 = R (super), 3 = V (dragon, chord, special), 4 = key 1, 5 = key 2 (attack), 6 = key 3, 7 = key 4 (defence).
 import { heroDef } from '../../data/heroes'
-import type { Ability, AreaBlast, Beam, Blink, Buff, DashStrike, Elem, Flurry, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
+import { callDragon, stepDragons } from './dragon'
+import type { Ability, AreaBlast, Beam, Blink, Buff, Counter, DashStrike, Elem, Flurry, Guardian, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
 import { addFire, crater, hurtWorld, OBJ, spawnObject } from '../level/living'
 import { atan2, cos, sin } from '../dmath'
 import { ACT, createFighter, type Fighter } from '../fighter'
 import { BTN, type Intent } from '../input'
 import { raycast, terrainAt } from '../physics/geom'
 import { next } from '../rng'
+import { hangUp } from '../physics/launch'
 import type { World } from '../world'
 import { combat as C, ticks } from '../combat/tuning'
 import { alive, deal } from '../combat/combat'
@@ -42,12 +44,17 @@ export type Shot = {
   hit: number[] // ids already hit
   elem: number
   crater: number
+  ground: boolean
+  slow: number
 }
 export type Zone = { owner: number; x: number; y: number; z: number; r: number; dmg: number; kb: number; up: number; stun: number; t: number; left: number; every: number; pull: number; burn: number; fall: boolean; shape: number; tint: number; hit: number[]; solo: boolean; elem: number; crater: number }
 
 const ELEM: Record<Elem, number> = { fire: 1, water: 2, earth: 3, air: 4, lightning: 5 }
-export const SHAPES = ['orb', 'crescent', 'spear', 'arrow', 'shuriken', 'leaf', 'bolt', 'giantfist'] as const
-export const SLOT_KEYS = [BTN.SKILL1, BTN.SKILL2, BTN.ULT, BTN.SPECIAL] as const
+export const SHAPES = ['orb', 'crescent', 'spear', 'arrow', 'shuriken', 'leaf', 'bolt', 'giantfist', 'firebird', 'icelance', 'wave', 'rock', 'spikes', 'windblade'] as const
+export const DEFENCES = ['', 'cloak', 'shell', 'stone', 'mirror'] as const
+export const SLOTS = 8
+const SKILL_BUFFER = 14 // ticks a skill press waits for its turn
+export const SLOT_KEYS = [BTN.SKILL1, BTN.SKILL2, BTN.ULT, BTN.SPECIAL, BTN.ART1, BTN.ART2, BTN.WARD1, BTN.WARD2] as const
 
 const sq = (x: number): number => x * x
 const AIM_Y = 1.1
@@ -64,7 +71,8 @@ export function abilityOf(f: Fighter, slot: number): Ability | undefined {
     const l = Math.max(1, formLevel(f))
     return u[Math.min(l, u.length) - 1]
   }
-  return k.q
+  if (slot === 3) return k.q
+  return slot === 4 ? k.a1 : slot === 5 ? k.a2 : slot === 6 ? k.d1 : slot === 7 ? k.d2 : undefined
 }
 
 /** Cooldown left in seconds for a slot (training panel, HUD). */
@@ -117,6 +125,31 @@ function emit(w: World, kind: 'cast' | 'blast' | 'beam' | 'blink' | 'summon' | '
 }
 
 /** Try to start a move. Returns true when the cast began. */
+/** Remember a skill press for a moment (also during hit stop). */
+export function bufferSkill(f: Fighter, pressed: number): void {
+  for (let s = 0; s < SLOTS; s++) {
+    if (!(pressed & SLOT_KEYS[s]!)) continue
+    f.bufS = s + 1
+    f.bufST = SKILL_BUFFER
+  }
+}
+
+/** Can one of the pressed skill keys start now (charge and form)? */
+export function skillReady(f: Fighter, pressed: number): boolean {
+  for (let s = 0; s < SLOTS; s++) {
+    if (!(pressed & SLOT_KEYS[s]!)) continue
+    const ab = abilityOf(f, s)
+    if (ab && f.ch[s]! > 0 && (ab.minForm ?? 0) <= formLevel(f)) return true
+  }
+  return false
+}
+
+/** The cast did its work and only the recovery is left. */
+export function castRecovering(f: Fighter): boolean {
+  const ab = f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined
+  return ab !== undefined && f.castI >= ab.do.length && f.castP >= 5
+}
+
 function startCast(w: World, f: Fighter, slot: number): boolean {
   const ab = abilityOf(f, slot)
   if (!ab || f.clone > 0 && slot !== 0) return false
@@ -150,7 +183,7 @@ export function abilityInput(w: World, f: Fighter, i: Intent, pressed: number): 
   const kit = heroDef(f.hero).kit
   if (!kit) return false
   const free = w.free
-  for (let s = 0; s < 4; s++) {
+  for (let s = 0; s < SLOTS; s++) {
     const ab = abilityOf(f, s)
     if (!ab) continue
     const max = ab.charges ?? 1
@@ -169,8 +202,25 @@ export function abilityInput(w: World, f: Fighter, i: Intent, pressed: number): 
       f.cd[s] = 0
     }
   }
-  for (let s = 0; s < 4; s++) {
-    if (pressed & SLOT_KEYS[s]! && f.act === ACT.NONE && (f.state === 'ground' || f.state === 'air')) {
+  bufferSkill(f, pressed)
+  if (f.bufST > 0) {
+    f.bufST -= 1
+    // a skill may follow a hit that landed, or the end of another skill
+    const chain = (f.act === ACT.ATTACK && f.atkConn) || (f.act === ACT.CAST && castRecovering(f))
+    if ((f.act === ACT.NONE || chain) && !f.follow && (f.state === 'ground' || f.state === 'air')) {
+      const s = f.bufS - 1
+      f.bufST = 0
+      if (!skillReady(f, SLOT_KEYS[s]!)) {
+        // tells the player why (no form), or does nothing (cooldown)
+        if (f.act === ACT.NONE) startCast(w, f, s)
+        return false
+      }
+      if (f.act === ACT.ATTACK) {
+        f.atkConn = false
+        f.atkHi = -1
+        f.kbT = 0
+      }
+      f.act = ACT.NONE
       if (startCast(w, f, s)) return true
     }
   }
@@ -180,7 +230,7 @@ export function abilityInput(w: World, f: Fighter, i: Intent, pressed: number): 
 
 /** Initial charges when a fighter is created. */
 export function initAbilities(f: Fighter): void {
-  for (let s = 0; s < 4; s++) {
+  for (let s = 0; s < SLOTS; s++) {
     const ab = abilityOf(f, s)
     f.ch[s] = ab ? (ab.charges ?? 1) : 0
     f.chT[s] = 0
@@ -192,6 +242,13 @@ export function initAbilities(f: Fighter): void {
     f.ch[2] = 0
     f.chT[2] = ticks(u.cd)
     f.cd[2] = ticks(u.cd)
+  }
+  // a dragon starts half way
+  const q = abilityOf(f, 3)
+  if (q && q.do[0]?.kind === 'dragon') {
+    f.ch[3] = 0
+    f.chT[3] = ticks(q.cd * 0.5)
+    f.cd[3] = ticks(q.cd * 0.5)
   }
 }
 
@@ -271,6 +328,8 @@ function spawnShot(w: World, f: Fighter, p: Projectile, ab: Ability, dx: number,
     hit: [],
     elem: p.elem ? ELEM[p.elem] : 0,
     crater: p.crater ?? 0,
+    ground: p.ground === true,
+    slow: p.slow ?? 0,
   })
 }
 
@@ -308,6 +367,21 @@ function begin(w: World, f: Fighter, ab: Ability, p: Pattern): void {
     case 'summon':
       doSummon(w, f, p)
       break
+    case 'defend':
+      doDefend(w, f, p)
+      break
+    case 'counter':
+      f.pyT = ticks(p.time)
+      f.pyHit = false
+      break
+    case 'dragon': {
+      const k = dmgMul(f)
+      callDragon(w, f, {
+        elem: ELEM[p.elem], tint: ab.tint.main, life: ticks(p.life), speed: p.speed, r: p.radius, dmg: p.damage * k, tail: p.tail * k, kb: p.knockback, up: p.up,
+        stun: p.stun, burn: p.burn ?? 0, slow: p.slow ?? 0, explode: p.explode, boom: p.boom * k, crater: p.crater ?? 0,
+      })
+      break
+    }
     case 'transform':
       doTransform(w, f, p)
       break
@@ -347,9 +421,15 @@ function begin(w: World, f: Fighter, ab: Ability, p: Pattern): void {
       break
     }
     case 'dash':
-      f.cdy = 0
-      f.cdx = f.cdx / (Math.sqrt(f.cdx * f.cdx + f.cdz * f.cdz) || 1)
-      f.cdz = f.cdz / (Math.sqrt(f.cdx * f.cdx + f.cdz * f.cdz) || 1)
+      if (p.aimed) {
+        // along the aim, up and down too; never into the floor
+        if (f.grounded && f.cdy < 0.12) f.cdy = 0
+      } else {
+        const l = Math.sqrt(f.cdx * f.cdx + f.cdz * f.cdz) || 1
+        f.cdy = 0
+        f.cdx /= l
+        f.cdz /= l
+      }
       if (p.invuln) f.invuln = Math.max(f.invuln, ticks(p.time))
       break
     default:
@@ -434,6 +514,8 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
       return tickFlurry(w, f, p, t, form)
     case 'strikes':
       return tickStrikes(w, f, p, t)
+    case 'counter':
+      return tickCounter(w, f, p, t)
     default:
       return true // blink, stretch, buff, summon, transform finish when they start
   }
@@ -474,7 +556,8 @@ function tickDash(w: World, f: Fighter, p: DashStrike, held: Held, t: number, fo
   f.kbX = f.cdx * p.speed * sgn
   f.kbZ = f.cdz * p.speed * sgn
   f.kbT = 3
-  f.vel.y = p.lift ?? 0
+  f.vel.y = p.aimed ? f.cdy * p.speed : (p.lift ?? 0)
+  f.airTopY = f.pos.y
   const hs = Math.sqrt(sq(f.vel.x) + sq(f.vel.z))
   let hitSomeone = false
   for (const o of foes(w, f)) {
@@ -494,10 +577,11 @@ function tickDash(w: World, f: Fighter, p: DashStrike, held: Held, t: number, fo
     hitSomeone = true
     break
   }
-  const wall = t > 4 && hs < p.speed * 0.25
+  const wall = t > 4 && hs < p.speed * 0.25 * (p.aimed ? Math.sqrt(1 - f.cdy * f.cdy) : 1)
   if (hitSomeone || wall || t + 1 >= lim) {
-    f.kbX *= 0.3
-    f.kbZ *= 0.3
+    f.kbX *= p.aimed ? 0.5 : 0.3
+    f.kbZ *= p.aimed ? 0.5 : 0.3
+    if (p.aimed) f.vel.y *= 0.4
     return true
   }
   return false
@@ -601,6 +685,8 @@ function doObject(w: World, f: Fighter, p: ObjP): void {
       x = t.pos.x
       z = t.pos.z
     }
+    // the caster stands on a pillar already
+    if (p.what === 'pillar' && sq(x - f.pos.x) + sq(z - f.pos.z) < 4.5) return
   } else if (p.at === 'self') {
     x = f.pos.x
     z = f.pos.z
@@ -614,9 +700,8 @@ function doObject(w: World, f: Fighter, p: ObjP): void {
       spawnObject(w, f.id, OBJ.STONE_WALL, x, y - 0.3, z, yaw, 3 * k, 1.6 * k, 0.5, p.hp ?? 60, life)
       break
     case 'pillar':
-      spawnObject(w, f.id, OBJ.PILLAR, x, y - 0.3, z, yaw, 0.8 * k, 3 * k, 0.8 * k, p.hp ?? 40, life)
-      // the pillar lifts whoever stands on the spot
-      for (const t of foes(w, f)) if (sq(t.pos.x - x) + sq(t.pos.z - z) < 2.2) t.vel.y = 10
+      // it grows out of the ground and carries who stands on it (stepLiving)
+      spawnObject(w, f.id, OBJ.PILLAR, x, y - 0.3, z, yaw, (p.at === 'self' ? 1.05 : 0.8) * k, 3 * k, (p.at === 'self' ? 1.05 : 0.8) * k, p.hp ?? 40, life)
       break
     case 'ice-wall':
       spawnObject(w, f.id, OBJ.ICE_WALL, x, y - 0.2, z, yaw, 2.5 * k, 1.5 * k, 0.4, p.hp ?? 30, life)
@@ -634,6 +719,36 @@ function doObject(w: World, f: Fighter, p: ObjP): void {
       }
       break
   }
+}
+
+function doDefend(w: World, f: Fighter, p: Guardian): void {
+  f.dfT = ticks(p.time)
+  f.dfKind = DEFENCES.indexOf(p.what)
+  f.dfReduce = p.reduce ?? 0
+  f.dfThorn = p.thorns ?? 0
+  f.dfRegen = p.regen ?? 0
+  f.dfShots = p.shots === 'absorb' ? 1 : p.shots === 'reflect' ? 2 : 0
+  if (p.poise) f.poise = Math.max(f.poise, p.poise)
+  if (p.what !== 'cloak') f.burnT = 0
+  w.events.push({ kind: 'defend', f: f.id, x: f.pos.x, y: f.pos.y + 1, z: f.pos.z, a: f.dfKind })
+}
+
+/** The stance waits for a hit. A hit starts the answer; no hit ends the stance. */
+function tickCounter(w: World, f: Fighter, p: Counter, t: number): boolean {
+  if (f.pyHit) {
+    f.pyHit = false
+    f.pyT = 0
+    const near = foes(w, f).filter(e => sq(e.pos.x - f.pos.x) + sq(e.pos.z - f.pos.z) < sq(p.radius + 0.4))
+    blastAt(w, f, f.pos.x, f.pos.y + 0.9, f.pos.z, p.radius, p.damage * dmgMul(f), p.knockback ?? 9, p.up ?? 5, p.stun ?? 0.6, true, p.burn ?? 0, 0, undefined, p.elem ? ELEM[p.elem] : 0, p.crater ?? 0)
+    if (p.slow) for (const e of near) e.slowT = Math.max(e.slowT, ticks(p.slow))
+    f.invuln = Math.max(f.invuln, ticks(0.35))
+    return true
+  }
+  if (t >= ticks(p.time)) {
+    f.pyT = 0
+    return true
+  }
+  return false
 }
 
 function doBlink(w: World, f: Fighter, p: Blink): void {
@@ -783,10 +898,14 @@ function doTransform(w: World, f: Fighter, p: Transform): void {
   emit(w, 'transform', f, formLevel(f))
 }
 
-/** Combat tick while casting. Returns the movement scale. */
+/** Patterns that move the caster themselves: no air hold. */
+const ownMotion = (p: Pattern | undefined): boolean => p !== undefined && (p.kind === 'dash' || p.kind === 'blink' || (p.kind === 'blast' && p.onLand === true))
+
+/** Combat tick while casting. Returns the movement scale. In the air the caster is held up until the cast ends. */
 export function castTick(w: World, f: Fighter, i: Intent): number {
   const slot = f.cast - 1
   const ab = abilityOf(f, slot)
+  if (ab && !f.grounded && !ownMotion(ab.do[Math.max(0, Math.min(f.castI, ab.do.length - 1))])) hangUp(f, 3)
   if (!ab || f.act !== ACT.CAST) {
     f.cast = 0
     return 1
@@ -838,16 +957,31 @@ export function cancelCast(f: Fighter): void {
   f.cast = 0
   f.castT = 0
   f.castI = -1
+  f.pyT = 0
+  f.pyHit = false
 }
 
 // --- world step: shots, zones, burn, clones, buffs -----------------------------
 export function stepAbilitiesWorld(w: World): void {
   stepShots(w)
   stepZones(w)
+  stepDragons(w, (ww, a, x, y, z, r, dmg, kb, up, stun, burn, elem, dig) => void blastAt(ww, a, x, y, z, r, dmg, kb, up, stun, true, burn, 0, undefined, elem, dig), hurt)
   for (const f of w.fighters) {
     if (f.state === 'rush' && alive(f)) rushStrike(w, f)
     if (f.bT > 0) f.bT -= 1
     if (f.slowT > 0) f.slowT -= 1
+    if (f.pyT > 0) f.pyT -= 1
+    if (f.dfT > 0) {
+      f.dfT -= 1
+      if (f.dfRegen > 0 && alive(f) && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.dfRegen / 60)
+      if (f.dfT === 0) {
+        f.dfKind = 0
+        f.dfReduce = 0
+        f.dfThorn = 0
+        f.dfRegen = 0
+        f.dfShots = 0
+      }
+    }
     if (f.giantT > 0) {
       f.giantT -= 1
       if (f.giantT <= 0) f.giant = 1
@@ -946,15 +1080,38 @@ function stepShots(w: World): void {
     s.y += s.dy * step
     s.z += s.dz * step
     const ter = terrainAt(w.geo.hf, s.x, s.z)
-    if (ter && s.y < ter.h) dead = true
+    if (s.ground) {
+      // waves and spikes follow the ground and stop at the edge
+      if (!ter || ter.h < -20 || ter.h - s.y > 1.6) dead = true
+      else {
+        s.y = ter.h + 0.6
+        s.dy = 0
+        if ((w.tick - s.born) % 5 === 0) hurtWorld(w, s.x, s.y, s.z, s.r, s.dmg * 0.5, s.burn > 0 && s.elem === 0 ? 1 : s.elem)
+      }
+    } else if (ter && s.y < ter.h) dead = true
     if (!dead) {
       for (const t of w.fighters) {
         if (t === o || t.team === o.team || !alive(t) || t.invuln > 0 || s.hit.includes(t.id)) continue
         const dy = s.y - Math.min(Math.max(s.y, t.pos.y + 0.2), t.pos.y + 1.6)
         const dx = s.x - t.pos.x
         const dz = s.z - t.pos.z
-        const rr = s.r + C.target_radius
+        const rr = s.r + C.target_radius + (t.dfShots > 0 ? 0.6 : 0)
         if (dx * dx + dy * dy + dz * dz > rr * rr) continue
+        if (t.dfT > 0 && t.dfShots > 0) {
+          w.events.push({ kind: 'warded', f: t.id, x: s.x, y: s.y, z: s.z, a: t.dfShots })
+          if (t.dfShots === 2) {
+            s.owner = t.id
+            s.dx = -s.dx
+            s.dy = -s.dy
+            s.dz = -s.dz
+            s.hit = []
+            s.born = w.tick
+          } else {
+            s.explode = 0
+            dead = true
+          }
+          break
+        }
         const keep = t.act === ACT.GUARD ? reflectKeep(t) : -1
         const gx = -sin(t.facing)
         const gz = -cos(t.facing)
@@ -973,6 +1130,7 @@ function stepShots(w: World): void {
         if (s.explode <= 0) hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun)
         else hurt(w, o, t, s.dmg * 0.45, s.dx, s.dz, s.kb * 0.5, s.up, s.stun)
         if (s.burn > 0) t.burnT = Math.max(t.burnT, ticks(s.burn))
+        if (s.slow > 0) t.slowT = Math.max(t.slowT, ticks(s.slow))
         if (s.pierce > 0) s.pierce -= 1
         else {
           dead = true

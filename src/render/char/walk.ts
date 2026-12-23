@@ -221,3 +221,31 @@ export function cleanSprint(p: Pose, rig: Rig, ph: number, hs = 10): void {
     setWorld(p, rig, `hand_${s}`, hand)
   }
 }
+
+const Z = new THREE.Vector3(0, 0, 1)
+
+/**
+ * Arms in a jump or a fall. The CMU jump clip throws both hands over the head, which reads as a surrender.
+ * Rising: one arm drives forward, one trails, elbows bent. Falling: both arms open to the sides for balance.
+ * k: 0 = rising, 1 = falling.
+ */
+export function cleanAir(p: Pose, rig: Rig, k: number): void {
+  if (!cache || cache.rig !== rig) cache = { rig, rot: standRotations(rig).rot }
+  const stand = cache.rot
+  const chest = worldOf(p, rig, 'spine_03', new THREE.Quaternion())
+  for (const s of ['l', 'r'] as const) {
+    const side = s === 'l' ? -1 : 1
+    setWorld(p, rig, `clavicle_${s}`, chest.clone())
+    const fwdA = (s === 'l' ? 0.85 : -0.35) * (1 - k) + 0.25 * k
+    const outA = 0.22 * (1 - k) + 0.95 * k
+    const elbow = 1.35 * (1 - k) + 0.6 * k
+    const turn = (a: number): THREE.Quaternion => chest.clone()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(Z, side * outA))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(X, a))
+    const upper = turn(fwdA).multiply(stand[`upperarm_${s}`])
+    const lower = turn(fwdA + elbow).multiply(stand[`lowerarm_${s}`])
+    setWorld(p, rig, `upperarm_${s}`, upper)
+    setWorld(p, rig, `lowerarm_${s}`, lower)
+    setWorld(p, rig, `hand_${s}`, turn(fwdA + elbow).multiply(stand[`hand_${s}`]))
+  }
+}

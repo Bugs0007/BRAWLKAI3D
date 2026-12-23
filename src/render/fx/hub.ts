@@ -1,0 +1,241 @@
+// The effect hub: owns every effect system. FighterViews opens the frame, LivingView closes it.
+// Nothing is created during play: all systems are pooled and drawn once at load.
+import * as THREE from 'three/webgpu'
+import type { World } from '../../sim/world'
+import { groundProbe } from '../../sim/physics/controller'
+import { terrainAt } from '../../sim/physics/geom'
+import { ctrlParams } from '../../sim/movement/flow'
+import { initialTier, TIERS } from '../quality'
+import { Blobs } from './blobs'
+import { Cards, type CardKind } from './cards'
+import { Decals } from './decals'
+import { uTime } from './gpu'
+import { makeEnergy, makeSolids, type EnergyKind, type SolidKind, type Solids } from './solids'
+import { Strips } from './strips'
+import { Bars, Beams, Funnels, Sheets, Shells, Suns, Tubes } from './volumes'
+
+type Bit = { on: boolean; kind: SolidKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; sx: number; sy: number; sz: number; s: number; t: number; life: number; floor: number; r: number; g: number; b: number; rest: boolean }
+type Lamp = { x: number; y: number; z: number; color: number; power: number; range: number }
+
+const BITS = 280
+
+export class Hub {
+  readonly group = new THREE.Group()
+  readonly blobs: Blobs
+  readonly cards: Record<CardKind, Cards>
+  readonly strips = new Strips(150)
+  readonly decals = new Decals(56)
+  readonly solid: Record<SolidKind, Solids> = makeSolids()
+  readonly energy: Record<EnergyKind, Solids> = makeEnergy()
+  readonly shells = new Shells()
+  readonly funnels = new Funnels()
+  readonly beams = new Beams()
+  readonly suns = new Suns()
+  readonly tubes = new Tubes(30)
+  readonly sheets = new Sheets(4)
+  readonly bars = new Bars()
+  /** particle amount for the quality tier, 0.4 .. 1 */
+  readonly amount: number
+  /** 0..1 white punch wanted by the strongest hit this frame. The app may pass it to Post.punch. */
+  punch = 0
+  time = 0
+  /** 0..1: how far this frame is between the last two sim ticks */
+  alpha = 1
+  /** camera direction, for shapes that must know their outer side */
+  readonly view = new THREE.Vector3(0, 0, -1)
+  private bits: Bit[] = Array.from({ length: BITS }, () => ({ on: false }) as Bit)
+  private nextBit = 0
+  private lights: THREE.PointLight[] = []
+  private wants: Lamp[] = []
+  private pulses: (Lamp & { t: number; life: number })[] = []
+  private world: World
+
+  constructor(world: World) {
+    this.world = world
+    let tier: 'high' | 'medium' | 'low' = 'medium'
+    try {
+      tier = initialTier(new URLSearchParams(location.search)).tier
+    } catch {
+      /* no page (tests) */
+    }
+    this.amount = tier === 'high' ? 1 : tier === 'medium' ? 0.75 : 0.45
+    const k = this.amount
+    this.blobs = new Blobs(Math.round(420 * k), tier === 'low' ? 1 : 2)
+    this.cards = {
+      glow: new Cards('glow', 70, 60, 2),
+      star: new Cards('star', 24, 8, 5),
+      ring: new Cards('ring', 48, 30, 3),
+      streak: new Cards('streak', Math.round(300 * k), 60, 4),
+      dot: new Cards('dot', Math.round(260 * k), 60, 4),
+      leaf: new Cards('leaf', Math.round(120 * k), 30, 3),
+      flame: new Cards('flame', 0, 420, 0),
+    }
+    for (const c of Object.values(this.cards)) this.group.add(c.inst.mesh)
+    for (const s of Object.values(this.solid)) this.group.add(s.mesh)
+    for (const s of Object.values(this.energy)) this.group.add(s.mesh)
+    for (const s of [this.blobs, this.shells, this.funnels, this.beams, this.suns, this.bars]) this.group.add(s.inst.mesh)
+    this.group.add(this.blobs.clouds.mesh)
+    this.group.add(this.sheets.mesh, this.strips.mesh, this.decals.mesh, this.tubes.mesh)
+    this.decals.ground = (x, z, y) => this.groundAt(x, z, y)
+    // fixed number of lights from the start: adding one later would rebuild every lit shader
+    if (TIERS[tier] === TIERS.high) for (let i = 0; i < 4; i++) {
+      const l = new THREE.PointLight(0xffffff, 0, 12, 1.6)
+      l.position.set(0, -400, 0)
+      this.lights.push(l)
+      this.group.add(l)
+    }
+  }
+
+  /** Height of the ground at a point. Steps on boxes count when they are close to `near`. */
+  groundAt(x: number, z: number, near: number): number {
+    const t = terrainAt(this.world.geo.hf, x, z)
+    const h = t ? t.h : near
+    // on top of a building or a bridge the terrain is far below: stay level there
+    return near - h > 0.6 || h - near > 2.5 ? near : h
+  }
+
+  /** Real floor under a point (boxes too). Slower: use it once per event. */
+  floorUnder(x: number, y: number, z: number, max = 4): number | null {
+    const prof = this.world.profiles[this.world.fighters[0]?.hero ?? 'ember']
+    if (!prof) return null
+    return groundProbe(this.world.geo, { x, y: y + 0.4, z }, ctrlParams(prof), max)?.y ?? null
+  }
+
+  begin(dt: number): void {
+    this.time += dt
+    uTime.value = this.time
+    this.punch = 0
+    this.wants.length = 0
+    this.blobs.inst.begin()
+    this.blobs.clouds.begin()
+    for (const c of Object.values(this.cards)) c.inst.begin()
+    for (const s of Object.values(this.solid)) s.begin()
+    for (const s of Object.values(this.energy)) s.begin()
+    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars]) s.inst.begin()
+    this.tubes.begin()
+    this.sheets.begin()
+  }
+
+  end(dt: number): void {
+    this.blobs.update(dt)
+    this.blobs.inst.end()
+    this.blobs.clouds.end()
+    for (const c of Object.values(this.cards)) {
+      c.update(dt)
+      c.inst.end()
+    }
+    this.stepBits(dt)
+    for (const s of Object.values(this.solid)) s.end()
+    for (const s of Object.values(this.energy)) s.end()
+    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars]) s.inst.end()
+    this.tubes.end()
+    this.sheets.end()
+    this.strips.update(dt)
+    this.stepLights(dt)
+  }
+
+  /** A loose piece that flies, bounces and shrinks away. */
+  bit(kind: SolidKind, x: number, y: number, z: number, vx: number, vy: number, vz: number, s: number, life: number, color: readonly [number, number, number], floor: number): void {
+    const b = this.bits[this.nextBit]!
+    this.nextBit = (this.nextBit + 1) % BITS
+    const v = 0.8 + Math.random() * 0.35
+    b.on = true
+    b.kind = kind
+    b.x = x
+    b.y = y
+    b.z = z
+    b.vx = vx
+    b.vy = vy
+    b.vz = vz
+    b.rx = Math.random() * 6
+    b.ry = Math.random() * 6
+    b.rz = Math.random() * 6
+    b.sx = (Math.random() - 0.5) * 16
+    b.sy = (Math.random() - 0.5) * 16
+    b.sz = (Math.random() - 0.5) * 16
+    b.s = s
+    b.t = 0
+    b.life = life * (0.75 + Math.random() * 0.5)
+    b.floor = floor
+    b.r = color[0] * v
+    b.g = color[1] * v
+    b.b = color[2] * v
+    b.rest = false
+  }
+
+  private stepBits(dt: number): void {
+    for (const b of this.bits) {
+      if (!b.on) continue
+      b.t += dt
+      if (b.t >= b.life) {
+        b.on = false
+        continue
+      }
+      if (!b.rest) {
+        b.vy -= 22 * dt
+        b.x += b.vx * dt
+        b.y += b.vy * dt
+        b.z += b.vz * dt
+        b.rx += b.sx * dt
+        b.ry += b.sy * dt
+        b.rz += b.sz * dt
+        const f = b.floor + b.s * 0.4
+        if (b.y < f && b.vy < 0) {
+          b.y = f
+          if (b.vy < -3) {
+            b.vy *= -0.38
+            b.vx *= 0.6
+            b.vz *= 0.6
+            b.sx *= 0.5
+            b.sy *= 0.5
+            b.sz *= 0.5
+          } else b.rest = true
+        }
+      }
+      const s = b.s * Math.min(1, (b.life - b.t) * 4)
+      const long = b.kind === 'crystal0' || b.kind === 'crystal1' ? 1.6 : 1
+      this.solid[b.kind].now(b.x, b.y, b.z, b.rx, b.ry, b.rz, s * long, s * long, s * long, b.r, b.g, b.b)
+    }
+  }
+
+  /** Ask for light this frame. The strongest four win. */
+  light(x: number, y: number, z: number, color: number, power: number, range = 10): void {
+    if (this.lights.length > 0) this.wants.push({ x, y, z, color, power, range })
+  }
+  /** A flash of light that fades. */
+  flash(x: number, y: number, z: number, color: number, power: number, range: number, life: number): void {
+    if (this.lights.length > 0) this.pulses.push({ x, y, z, color, power, range, life, t: 0 })
+  }
+
+  private stepLights(dt: number): void {
+    for (let i = this.pulses.length - 1; i >= 0; i--) {
+      const p = this.pulses[i]!
+      p.t += dt
+      if (p.t >= p.life) this.pulses.splice(i, 1)
+      else {
+        const k = 1 - p.t / p.life
+        this.wants.push({ x: p.x, y: p.y, z: p.z, color: p.color, power: p.power * k * k, range: p.range })
+      }
+    }
+    this.wants.sort((a, b) => b.power - a.power)
+    this.lights.forEach((l, i) => {
+      const w = this.wants[i]
+      if (!w) {
+        l.intensity = 0
+        return
+      }
+      l.position.set(w.x, w.y, w.z)
+      l.color.setHex(w.color)
+      l.intensity = w.power
+      l.distance = w.range
+    })
+  }
+}
+
+let current: Hub | null = null
+export function makeHub(world: World): Hub {
+  current = new Hub(world)
+  return current
+}
+/** The hub of the running game. FighterViews makes it. */
+export const hub = (): Hub => current!

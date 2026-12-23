@@ -6,7 +6,8 @@ import { stepBodies } from './physics/bodies'
 import { botIntent } from './ai/wander'
 import { explodeEnv } from './level/living'
 import { killFighter, combatPost, combatPre, deadTick, makeOrbs, stepWorldCombat, type Orb, type Proj } from './combat/combat'
-import { stepAbilitiesWorld, initAbilities, type Shot, type Zone } from './abilities/engine'
+import type { Dragon } from './abilities/dragon'
+import { bufferSkill, stepAbilitiesWorld, initAbilities, type Shot, type Zone } from './abilities/engine'
 import { combat as CT, ticks } from './combat/tuning'
 import { ACT } from './fighter'
 import type { SimEvent } from './events'
@@ -46,6 +47,7 @@ export type World = {
   shots: Shot[]
   nextShot: number
   zones: Zone[]
+  dragons: Dragon[]
   /** training: no cooldowns */
   free: boolean
   living: Living
@@ -70,7 +72,7 @@ export function createWorld(setup: WorldSetup): World {
   const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, level.spawns[(s.spawn ?? i) % level.spawns.length]!, s.bot ?? 0, s.team ?? i))
   const w0 = { geo: level.geo }
   for (const f of fighters) initAbilities(f)
-  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], dragons: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
   w.living = makeLiving(w)
   for (const s of level.structures ?? []) {
     const id = newStruct(w, s.name)
@@ -134,6 +136,7 @@ export function step(w: World, intents: readonly Intent[]): void {
         if (pr & BTN.LIGHT) f.bufL = 8
         if (pr & BTN.HEAVY) f.bufH = 8
         if (pr & BTN.JUMP) f.bufJ = 8
+        bufferSkill(f, pr)
       }
       f.prevButtons = raw.buttons
       continue
@@ -163,5 +166,5 @@ export function step(w: World, intents: readonly Intent[]): void {
 
 /** Hash of everything that decides the future of the round. */
 export function snapshotHash(w: World): string {
-  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
+  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, dragons: w.dragons, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
 }

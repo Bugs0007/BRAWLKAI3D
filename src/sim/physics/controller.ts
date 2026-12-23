@@ -29,6 +29,10 @@ export type MoveResult = {
   ceiling: boolean
   stepped: boolean
   snapped: boolean
+  /** how far step-ups pushed the capsule forward beyond its speed (m): the caller takes it back later */
+  ahead: number
+  /** height gained by step-ups, minus flat steps down (m): the view smooths it */
+  rise: number
   /** the hardest contact of this move: speed along its normal before the clip (m/s), and where */
   hit: Hit | null
 }
@@ -80,7 +84,7 @@ export function groundProbe(geo: Geo, pos: V3, p: CtrlParams, maxDist: number): 
       if (c.depth <= 1e-6) continue
       if (c.ny >= p.slopeCos) {
         if (!walk || c.depth > walk.depth) walk = c
-      } else blocked = true
+      } else if (c.ny > 0.15 || c.depth > 0.04) blocked = true // a wall that only touches the side does not hide the floor
     }
     if (walk) {
       // settle on it: resolve straight up, twice for a stable rest
@@ -132,7 +136,7 @@ export function moveCapsule(
   wasGrounded: boolean,
   allowSnap: boolean,
 ): MoveResult {
-  const res: MoveResult = { grounded: false, gnx: 0, gny: 1, gnz: 0, wall: null, ceiling: false, stepped: false, snapped: false, hit: null }
+  const res: MoveResult = { grounded: false, gnx: 0, gny: 1, gnz: 0, wall: null, ceiling: false, stepped: false, snapped: false, ahead: 0, rise: 0, hit: null }
   const dx = vel.x * dt, dy = vel.y * dt, dz = vel.z * dt
   const dist = Math.sqrt(dx * dx + dy * dy + dz * dz)
   const n = Math.min(24, Math.max(1, Math.ceil(dist / (p.radius * 0.4))))
@@ -158,9 +162,30 @@ export function moveCapsule(
       }
       if (canStep && c.ny > -0.3 && c.py - baseY <= p.stepUp + 1e-6 && vel.y <= 0.01) {
         const hl = Math.sqrt(c.nx * c.nx + c.nz * c.nz)
+        const y0 = pos.y
         if (hl > 1e-6 && tryStep(geo, pos, p, baseY, -c.nx / hl, -c.nz / hl)) {
+          res.ahead += p.radius * 0.6
+          res.rise += pos.y - y0
           res.stepped = true
           res.grounded = true
+          continue
+        }
+      }
+      if (allowSnap && canStep && c.ny > 0 && c.ny < p.slopeCos && vel.y <= 0.01) {
+        // on foot against a curb or a steep foot of a wall: it stops him sideways, it does not lift him off the floor
+        const hl = Math.sqrt(c.nx * c.nx + c.nz * c.nz)
+        if (hl > 0.3) {
+          noteHit(res, vel, c)
+          const nx = c.nx / hl, nz = c.nz / hl
+          const push = Math.min(c.depth / hl, c.depth * 3)
+          pos.x += nx * push
+          pos.z += nz * push
+          const vh = vel.x * nx + vel.z * nz
+          if (vh < 0) {
+            vel.x -= nx * vh
+            vel.z -= nz * vh
+          }
+          res.wall = { x: c.nx, y: c.ny, z: c.nz }
           continue
         }
       }
@@ -181,6 +206,7 @@ export function moveCapsule(
   if (!res.grounded && wasGrounded && allowSnap && vel.y <= 0) {
     const g = groundProbe(geo, pos, p, p.snap)
     if (g) {
+      if (g.ny > 0.99 && pos.y - g.y > 0.06) res.rise -= pos.y - g.y
       pos.y = g.y
       vel.y = 0
       res.grounded = true

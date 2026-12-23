@@ -17,3 +17,5 @@ tools/mocap/
 .vite/
 coverage/
 graphify-out/
+tools/model-cache/
+__pycache__/

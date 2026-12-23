@@ -246,24 +246,68 @@ function hairCap(top: THREE.Color, root: THREE.Color): THREE.BufferGeometry {
   return g
 }
 
-/** One hair clump: a flattened, tapered, slightly curved blade, base embedded in the scalp. */
-function hairClump(yaw: number, pitch: number, len: number, r: number, tipFrac: number, root: THREE.Color, mid: THREE.Color, tip: THREE.Color): THREE.BufferGeometry {
+/** A fringe strand: a flat pointed ribbon that follows the forehead from the hairline down to tipY. */
+function fringeStrand(az: number, sweep: number, tipY: number, w: number, root: THREE.Color, mid: THREE.Color, tip: THREE.Color): THREE.BufferGeometry {
+  const phi0 = 0.55
+  const phi1 = Math.acos(Math.max(-1, Math.min(1, (tipY - HEAD.cy) / (HEAD.ry * 1.13))))
+  const N = 6
+  const pos: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = []
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    const phi = phi0 + (phi1 - phi0) * t
+    const th = (3 * Math.PI) / 2 + az + sweep * t * t
+    const k = 1.08 + 0.07 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.75)
+    const half = (w * (1 - Math.pow(t, 2.2)) + 0.0008) / Math.max(0.05, HEAD.rx * Math.sin(phi))
+    const c = root.clone().lerp(mid, ss(0, 0.5, t)).lerp(tip, ss(0.55, 1, t))
+    // left edge, raised spine, right edge
+    for (const [o, lift] of [[-half, 0], [0, 0.05], [half, 0]] as const) {
+      const p = headPoint(phi, th + o, k + lift * (1 - t))
+      pos.push(p.x, p.y, p.z)
+      col.push(c.r, c.g, c.b)
+      uv.push(t, o)
+    }
+  }
+  for (let i = 0; i < N; i++)
+    for (let e = 0; e < 2; e++) {
+      const a = i * 3 + e, b = a + 1, c = a + 3, d = a + 4
+      idx.push(a, b, c, b, d, c)
+    }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  // make sure the front faces look away from the head
+  const n = g.getAttribute('normal')
+  if (n.getZ(4) > 0) {
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2]!, idx[i + 1]!]
+    g.setIndex(idx)
+    g.computeVertexNormals()
+  }
+  return g
+}
+
+/** One blade of hair: rooted on the scalp, flat, curved back and down, ending in a point. */
+function hairBlade(yaw: number, pitch: number, len: number, w: number, tipFrac: number, root: THREE.Color, mid: THREE.Color, tip: THREE.Color): THREE.BufferGeometry {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'))
+  const inv = q.clone().invert()
   const dir = V(0, 1, 0).applyQuaternion(q)
   const phi = Math.acos(Math.max(-1, Math.min(1, dir.y)))
   const theta = Math.atan2(dir.z, dir.x)
-  const base = headPoint(phi, theta, 0.9)
-  const down = V(0, -1, 0).applyQuaternion(q.clone().invert())
-  const bend = (0.14 + 0.3 * Math.min(1, Math.abs(pitch) / 1.1)) * len
-  const T = [-0.03 / Math.max(len, 0.05), 0.22, 0.5, 0.78, 1]
-  const W = [0.95, 1.15, 0.9, 0.56, 0.05]
+  const base = headPoint(phi, theta, 0.93)
+  // the flow of the hair: down, and back over the head for the locks on top
+  const flow = V(0, -1, dir.y > 0.55 ? 0.75 : 0.2).normalize().applyQuaternion(inv)
+  const bend = (0.46 + 0.34 * Math.min(1, Math.abs(pitch) / 1.1)) * len
+  const T = [-0.03 / Math.max(len, 0.05), 0.22, 0.48, 0.76, 1]
+  const W = [0.85, 1.05, 0.9, 0.52, 0.02]
   const rings: Ring[] = T.map((t, i) => {
     const tt = Math.max(0, t)
-    return { y: t * len, rx: r * 1.05 * W[i]!, rz: r * 0.72 * W[i]!, cx: down.x * bend * tt * tt, cz: down.z * bend * tt * tt }
+    return { y: t * len * (1 - 0.12 * tt * Math.max(0, -flow.y)), rx: w * W[i]!, rz: w * 0.5 * W[i]!, cx: flow.x * bend * tt * tt, cz: flow.z * bend * tt * tt }
   })
   const tf = Math.max(0.3, tipFrac)
   const g = loft(rings, {
-    seg: 5,
+    seg: 4,
     start: 'flat',
     end: 'flat',
     color: t => {
@@ -324,10 +368,38 @@ export function buildHair(rig: Rig, L: Look, fit: HairFit = {}): void {
   const cap = hairCap(shade(hair, 1.04), root)
   fitHair(cap, fit)
   attach(rig, 'head', cap, mat, ZERO, { skin: true, outline: OL_FINE })
+  // every lock of the data becomes a tuft: one long blade and two shorter ones beside it, so the hair reads
+  // as strands and not as solid cones. The offsets are fixed by the lock's index (no randomness).
+  let n = 0
   for (const [yaw, pitch, len, r, tf] of L.hairLocks ?? []) {
-    const g = hairClump(yaw, pitch, len * 0.95, r, tf, root, hair, tip)
-    fitHair(g, fit)
-    attach(rig, 'head', g, mat, ZERO, { skin: true, outline: 0.005 })
+    const j = ((n++ * 0.618) % 1) - 0.5
+    const spread = Math.min(0.75, (r * 0.75) / HEAD.rx / Math.max(0.35, Math.abs(Math.sin(pitch))))
+    const tuft: [number, number, number, number][] = [
+      [yaw + j * 0.16, pitch + j * 0.12, len * (1.05 + j * 0.2), r * 1.12],
+      [yaw + spread, pitch + 0.14 - j * 0.1, len * (0.84 - j * 0.16), r * 0.88],
+      [yaw - spread, pitch - 0.08 + j * 0.1, len * (0.76 + j * 0.14), r * 0.82],
+    ]
+    // the ink outline only on the leading blade: it doubles the triangles
+    // heads with many data locks are dense already: two blades per lock are enough there
+    ;(L.hairLocks!.length > 16 ? tuft.slice(0, 2) : tuft).forEach(([ty, tp, tl, tw], i) => {
+      const g = hairBlade(ty, tp, tl, tw, tf, root, hair, tip)
+      fitHair(g, fit)
+      attach(rig, 'head', g, mat, ZERO, { skin: true, outline: i === 0 ? 0.0032 : 0 })
+    })
+  }
+  // a fringe for every head whose data has locks that fall forward: uneven pointed strands down to the brows
+  if ((L.hairLocks ?? []).some(([yaw, pitch]) => pitch < -0.1 && Math.abs(yaw) < 1)) {
+    const low = (fit.hairline ?? HEAD.cy + 0.03) - 0.012
+    // [azimuth from the nose, how far below the hairline, half width, sideways sweep]
+    const fringe: [number, number, number, number][] = [
+      [0.04, 1, 0.03, 0.22], [0.34, 0.55, 0.027, 0.2], [-0.3, 0.75, 0.028, -0.06], [0.64, 0.8, 0.025, 0.14], [-0.62, 0.9, 0.025, -0.16],
+      [0.92, 1.5, 0.022, 0.06], [-0.92, 1.6, 0.022, -0.06],
+    ]
+    for (const [az, drop, w, sweep] of fringe) {
+      const g = fringeStrand(az, sweep, low - (drop - 0.8) * 0.022, w, root, hair, tip)
+      if (fit.hat) fitHair(g, { hat: fit.hat })
+      attach(rig, 'head', g, mat, ZERO, { skin: true, outline: 0.0028 })
+    }
   }
 }
 

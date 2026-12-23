@@ -8,6 +8,7 @@ import type { Look } from '../../data/heroes/look'
 import { BONE_NAMES, type BoneName, type Build } from './rig'
 import { coatSkirt } from './outfits/coat'
 import { clothShell, type ShellSpec } from './outfits/shell'
+import { stylizeBody } from './stylize'
 
 export type BodyName = 'male_slim' | 'male_normal' | 'male_heavy' | 'female_slim' | 'female_normal'
 
@@ -60,8 +61,8 @@ export function parseBodies(manifest: Manifest, bins: Record<string, ArrayBuffer
     if (!buf) continue
     const nv = m.verts
     let o = 0
-    const pos = new Float32Array(buf, o, nv * 3); o += nv * 12
-    const nrm = new Float32Array(buf, o, nv * 3); o += nv * 12
+    let pos = new Float32Array(buf, o, nv * 3); o += nv * 12
+    let nrm = new Float32Array(buf, o, nv * 3); o += nv * 12
     const joints = new Uint16Array(buf, o, nv * 4); o += nv * 8
     const weights = new Float32Array(buf, o, nv * 4); o += nv * 16
     const index = new Uint16Array(buf, o, m.indices); o += m.indices * 2
@@ -76,6 +77,7 @@ export function parseBodies(manifest: Manifest, bins: Record<string, ArrayBuffer
     const rest = {} as Record<BoneName, THREE.Vector3>
     for (const b of BONE_NAMES) rest[b] = new THREE.Vector3(...m.bones[b]!)
     const eyes = { l: new THREE.Vector3(...m.eyes.l), r: new THREE.Vector3(...m.eyes.r), radius: m.eyes.radius }
+    ;({ pos, nrm } = stylizeBody({ pos, nrm, joints, weights, index, eyeY: eyes.l.y, eyeX: Math.abs(eyes.l.x), rest: b => rest[b], male: name.startsWith('male') }) as { pos: Float32Array<ArrayBuffer>; nrm: Float32Array<ArrayBuffer> })
     out[name as BodyName] = {
       name, height: m.height, rest, build: buildOf(rest), pos, nrm, joints, weights, index, eyes,
       mouth: new THREE.Vector3(...m.mouth), skull: skullOf(pos, joints, weights, eyes.l.y),
@@ -326,9 +328,12 @@ export function pantsOffset(mh: MHBody, baggy: number, y: number, leg = 1): numb
   const r = mh.rest
   const waist = r.pelvis.y + 0.09, knee = r.calf_l.y, cuff = r.foot_l.y + 0.05
   const puff = Math.max(0, baggy - 1)
-  const thighBulge = ss(waist, knee + 0.1, y) * ss(knee - 0.02, knee + 0.12, y) // 0 at the waist, peak mid-thigh
-  const calfBulge = ss(cuff, cuff + 0.12, y) * (1 - ss(knee - 0.08, knee + 0.02, y))
-  return 0.007 + puff * leg * (0.05 * (1 - Math.abs(2 * thighBulge - 1)) * ss(0, 0.2, thighBulge) + 0.055 * calfBulge)
+  // Cloth hangs from the hip and the knee: it stands off most where the leg is thinnest (behind the knee
+  // and above the ankle), so the outline falls in one line instead of following each muscle.
+  const hipFade = 1 - ss(knee + 0.12, waist, y)
+  const knees = 1 - ss(0.0, 0.16, Math.abs(y - knee))
+  const shin = ss(cuff, cuff + 0.14, y) * (1 - ss(knee - 0.12, knee + 0.02, y))
+  return 0.008 + puff * leg * (0.026 * hipFade + 0.012 * knees + 0.03 * shin)
 }
 
 /** A clothing shell: geometry, colour, and whether it gets an outline hull (linings do not). */
@@ -496,8 +501,8 @@ const dist = (mh: MHBody, i: number, p: THREE.Vector3): number => Math.hypot(mh.
  * Anime eye painted on the face: dark almond outline with a thick upper lash, white, iris, pupil, highlight.
  * Flat, facing -z, centred on the eye; w is the eye width. Vertex colours, for an unlit material.
  */
-export function eyeDecal(w: number, iris: number, pupil: number, lash = 0x1c1416): THREE.BufferGeometry {
-  const h = w * 0.46
+export function eyeDecal(w: number, iris: number, pupil: number, lash = 0x1c1416, open = 0.46): THREE.BufferGeometry {
+  const h = w * open
   const almond = (sx: number, top: number, bot: number, dy = 0): THREE.Shape => {
     const s = new THREE.Shape()
     s.moveTo(-sx / 2, dy)

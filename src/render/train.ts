@@ -4,8 +4,10 @@
 // Dev tool: it edits sim state between ticks like the move lab does.
 import { HERO_DEFS, HERO_IDS, heroDef } from '../data/heroes'
 import { shiftName } from './hud'
+import { el as make, injectTheme } from './ui/theme'
+import { title } from './ui/glyphs'
 import { elementOf } from '../sim/movement/tuning'
-import { abilityOf, cdLeft, initAbilities } from '../sim/abilities/engine'
+import { abilityOf, cdLeft, initAbilities, SLOTS } from '../sim/abilities/engine'
 import { layerOf, formLevel } from '../sim/abilities/forms'
 import { ACT } from '../sim/fighter'
 import { BTN, NO_INPUT, quantPitch, quantYaw, type Intent } from '../sim/input'
@@ -18,7 +20,22 @@ import { frameData, listMoves } from '../data/heroes/moves'
 import { currentMove } from '../sim/combat/moves'
 
 export type DummyMode = 'stand' | 'guard' | 'bot'
-const KEYS = ['E', 'F', 'R', 'V']
+const KEYS = ['E', 'F', 'R', 'V', '1', '2', '3', '4'] // by ability slot
+const LIST = [4, 5, 0, 1, 6, 7, 2, 3] // order in the move table
+const WIDTH = 312
+
+const CSS = `
+#trainpanel{position:fixed;right:0;top:0;bottom:0;width:${WIDTH}px;z-index:5;display:flex;flex-direction:column;font-size:12px;background:linear-gradient(90deg,rgba(21,14,30,.9),rgba(21,14,30,.96));border-left:2px solid rgba(233,184,92,.6)}
+#trainpanel.closed{bottom:auto;top:10px;right:10px;width:auto;background:var(--panel) 0 0/100% 100% no-repeat;border:0}
+#trainpanel.closed .body{display:none}
+#trainpanel .tab{display:flex;align-items:center;gap:10px;cursor:pointer;background:none;border:0;color:inherit;font:inherit;font-weight:800;padding:8px 14px;text-align:left}
+#trainpanel .tab kbd{margin-left:auto}
+#trainpanel .body{overflow:auto;padding:0 12px 16px;scrollbar-width:thin;scrollbar-color:#8c5a22 transparent}
+#trainpanel .help{color:#c3b6d6;line-height:1.35}
+#trainpanel .bk-h{font-size:11px;margin:12px 0 5px}
+#trainpanel .bk-btn{font-size:11px;padding:4px 9px;margin:2px 1px;letter-spacing:.03em}
+#trainpanel .rows b{color:var(--gold-l)}
+`
 
 export class TrainPanel {
   readonly el = document.createElement('div')
@@ -40,13 +57,41 @@ export class TrainPanel {
   private statusEl!: HTMLDivElement
   private btn = new Map<string, HTMLButtonElement>()
   onHitboxes: (on: boolean) => void = () => {}
+  private open = false
+  private tab!: HTMLButtonElement
+  private body!: HTMLDivElement
+  private lastRows = ''
 
   constructor(host: HTMLElement, private w: World) {
+    injectTheme()
+    make('style', '', CSS, document.head)
     this.el.id = 'trainpanel'
-    this.el.style.cssText = 'position:fixed;right:0;top:0;bottom:0;width:300px;overflow:auto;background:rgba(14,17,22,.92);color:#e8edf4;font:12px system-ui;padding:8px 10px;z-index:5;box-sizing:border-box'
+    this.el.className = 'bk'
     host.appendChild(this.el)
     this.prevHp = this.dummyHp()
     this.build()
+    this.setOpen(false)
+    window.addEventListener('keydown', e => {
+      if (e.code !== 'Tab' || e.repeat) return
+      e.preventDefault()
+      this.setOpen(!this.open)
+    })
+  }
+
+  /** The panel starts as a small tab so the game is visible. Tab or a click opens it. */
+  setOpen(on: boolean): void {
+    this.open = on
+    this.el.classList.toggle('closed', !on)
+    this.tab.innerHTML = title('TRAINING', 15, { shadow: false }) + `<kbd>TAB</kbd>`
+    this.tab.setAttribute('aria-label', 'TRAINING')
+    this.tab.setAttribute('aria-expanded', String(on))
+    const width = on ? WIDTH : 0
+    this.el.dataset.width = String(width)
+    window.dispatchEvent(new CustomEvent('bk:panel', { detail: width }))
+    if (on) {
+      this.lastRows = ''
+      this.update()
+    }
   }
 
   private dummyHp(): number {
@@ -57,7 +102,7 @@ export class TrainPanel {
   private button(label: string, on: () => void, id?: string): HTMLButtonElement {
     const b = document.createElement('button')
     b.textContent = label
-    b.style.cssText = 'margin:2px;padding:3px 6px;border:1px solid #3a4352;border-radius:4px;background:#1d2430;color:#e8edf4;font:11px system-ui;cursor:pointer'
+    b.className = 'bk-btn'
     b.onclick = e => {
       e.stopPropagation()
       on()
@@ -70,13 +115,18 @@ export class TrainPanel {
   private head(t: string): HTMLDivElement {
     const h = document.createElement('div')
     h.textContent = t
-    h.style.cssText = 'margin:8px 0 3px;font:700 12px system-ui;color:#ffd35a'
+    h.className = 'bk-h'
     return h
   }
 
   private build(): void {
-    const e = this.el
-    e.innerHTML = '<div style="font:800 14px system-ui">TRAINING</div><div style="color:#9aa4b2">Esc frees the mouse. Click a button. Click the game to play. T = reset.</div>'
+    this.tab = make('button', 'tab', '', this.el)
+    this.tab.type = 'button'
+    this.tab.onclick = e => {
+      e.stopPropagation()
+      this.setOpen(!this.open)
+    }
+    const e = (this.body = make('div', 'body', '<div class="help">Esc frees the mouse. Click a button. Click the game to play. T = reset. Tab opens and closes this panel.</div>', this.el))
     e.appendChild(this.head('YOUR HERO'))
     const me = document.createElement('div')
     for (const id of HERO_IDS) me.appendChild(this.button(HERO_DEFS[id]!.name, () => this.setHero(0, id), 'me:' + id))
@@ -121,6 +171,7 @@ export class TrainPanel {
     for (let l = -1; l <= 4; l++) e.appendChild(this.button(l < 0 ? 'ORBS' : 'LOCK ' + l, () => this.setForm(l), 'form:' + l))
     e.appendChild(this.head('MOVES (button, cooldown, last damage)'))
     this.rows = document.createElement('div')
+    this.rows.className = 'rows'
     e.appendChild(this.rows)
     this.statusEl = document.createElement('div')
     this.statusEl.style.cssText = 'margin-top:8px;color:#9aa4b2'
@@ -180,6 +231,9 @@ export class TrainPanel {
     f.bT = 0
     f.burnT = 0
     f.cast = 0
+    f.dfT = 0
+    f.dfKind = 0
+    f.pyT = 0
     if (f.act === ACT.CAST || f.act === ACT.STAGGER) f.act = ACT.NONE
     initAbilities(f)
     if (i === 0) for (const k of Object.keys(this.dmg)) delete this.dmg[k]
@@ -212,7 +266,10 @@ export class TrainPanel {
       f.poise = heroDef(f.hero).stats.poise
       f.invuln = 0
       initAbilities(f)
-      for (let s2 = 0; s2 < 4; s2++) {
+      f.dfT = 0
+      f.dfKind = 0
+      f.pyT = 0
+      for (let s2 = 0; s2 < SLOTS; s2++) {
         f.cd[s2] = 0
         f.chT[s2] = 0
         const ab = abilityOf(f, s2)
@@ -222,6 +279,7 @@ export class TrainPanel {
     w.projs.length = 0
     w.shots.length = 0
     w.zones.length = 0
+    w.dragons.length = 0
     for (const k of Object.keys(this.dmg)) delete this.dmg[k]
     this.prevHp = this.dummyHp()
   }
@@ -274,7 +332,7 @@ export class TrainPanel {
     if (!me || !d) return
     for (const [id, b] of this.btn) {
       const on = id.startsWith('me:') ? me.hero === id.slice(3) : id.startsWith('du:') ? d.hero === id.slice(3) : id.startsWith('dm:') ? this.dummy === id.slice(3) : id.startsWith('form:') ? this.lockForm === Number(id.slice(5)) : false
-      b.style.background = on ? '#3b6ea5' : '#1d2430'
+      b.classList.toggle('on', on)
     }
     this.btn.get('orbs')!.textContent = 'ORBS: ' + (this.w.infOrbs ? 'infinite' : 'finite')
     this.btn.get('free')!.textContent = 'COOLDOWNS: ' + (this.w.free ? 'zero' : 'normal')
@@ -285,15 +343,15 @@ export class TrainPanel {
   /** Per frame: the move table. */
   update(): void {
     const me = this.w.fighters[0]
-    if (!me) return
+    if (!me || !this.open) return
     const def = heroDef(me.hero)
     const row = (key: string, name: string, cd: string, dmg: string, note: string): string =>
-      `<div style="display:grid;grid-template-columns:20px 1fr 44px 44px;gap:4px;padding:2px 0;border-bottom:1px solid #232b37"><b>${key}</b><span title="${note.replace(/"/g, "'")}">${name}</span><span>${cd}</span><span style="color:#ffd35a">${dmg}</span></div>`
+      `<div style="display:grid;grid-template-columns:20px 1fr 44px 44px;gap:4px;padding:2px 0;border-bottom:1px solid rgba(233,184,92,.18)"><b>${key}</b><span title="${note.replace(/"/g, "'")}">${name}</span><span>${cd}</span><span style="color:#ffd35a">${dmg}</span></div>`
     let h = row('', '<i>move</i>', '<i>cd</i>', '<i>last</i>', '')
     h += row('LMB', 'Light string', '', fmt(this.dmg['LIGHT']), '3 hits')
     h += row('RMB', 'Charged bolt', '', fmt(this.dmg['HEAVY']), 'tap: heavy melee, aim up: launcher, in the air: slam. Hold: charged bolt')
     h += row('SHIFT', shiftName(me.hero), me.shiftCd > 3 ? (me.shiftCd / 60).toFixed(1) + 's' : 'ready', '', def.shift.kind === 'element' ? 'element move' : `hero move (${def.shift.kind})`)
-    for (let s = 0; s < 4; s++) {
+    for (const s of LIST) {
       const ab = abilityOf(me, s)
       if (!ab) continue
       const left = cdLeft(me, s)
@@ -316,7 +374,10 @@ export class TrainPanel {
       const cm = currentMove(me)
       h += this.ftHtml + (cm ? `<div style="color:#ffd35a;font:11px ui-monospace,monospace">now: ${cm.name} frame ${me.actT}</div>` : '')
     }
-    this.rows.innerHTML = h
+    if (h !== this.lastRows) {
+      this.lastRows = h
+      this.rows.innerHTML = h
+    }
     const li = this.w.phys.last
     const kinds = ['-', 'broke through', 'ground bounce', 'ceiling bonk', 'wall splat']
     this.impactEl.textContent = li.tick < 0 ? 'last impact: none yet' : `last impact (${kinds[li.kind] ?? '-'}): ${(li.energy / 1000).toFixed(1)} kJ, wall took ${(li.absorbed / 1000).toFixed(1)} kJ, hit speed ${li.speed.toFixed(1)} m/s, speed lost ${(li.lost * 100).toFixed(0)}%, damage ${li.damage.toFixed(1)}`

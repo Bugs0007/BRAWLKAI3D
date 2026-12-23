@@ -16,6 +16,7 @@ import { MOVE_KINDS, baseOf, moveOf, tk, type Hit, type Move, type MoveKind, typ
 import { hurtWorld } from '../level/living'
 import { deal, alive } from './combat'
 import { lockOn } from '../abilities/engine'
+import { hangUp } from '../physics/launch'
 
 export const MOVES = {
   buffer: 8, // ticks a press waits for a cancel window
@@ -23,6 +24,12 @@ export const MOVES = {
   dashSpeed: 8, // m/s: a light press at this ground speed is the dash attack
   launcherPitch: 0.35, // rad of aim up that makes a heavy tap a launcher
   assistRange: 3.2,
+  // the step of an attack fits the real distance: it ends `gap` metres from the target when the hit comes out
+  closeLight: 3.4, // metres: a light hit finds a target this far away
+  closeHeavy: 4.4, // heavy hits, finishers, dash attack
+  gap: 1.15,
+  closeSpeed: 12, // m/s, the fastest step
+  track: 0.08, // rad per tick: the turn to the target before the hit
   juggleMax: 7,
   jugDmg: 0.14, // damage lost per juggle hit
   jugDmgMin: 0.3,
@@ -32,6 +39,9 @@ export const MOVES = {
   jugGravMax: 2.4,
   jugReset: 70, // ticks without a hit on the floor before the count resets
   finisherKb: 13,
+  airHold: 170, // ticks of own air hold for attacks in one jump, so nobody floats for ever
+  airString: 4, // air hits after a launch: the last one throws the enemy away
+  follow: 40, // ticks to reach a launched enemy
   wake: 24, // ticks of get-up invulnerability
   counterWindow: 18, // ticks after a block in which a guard counter may start
 } as const
@@ -143,7 +153,8 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
   f.bufH = 0
   f.charge = 0
   // aim assist: turn to a near target in front
-  const t = lockOn(w, f, yaw, MOVES.assistRange, 0.9)
+  const big = kind !== 'airLight' && !(kind === 'light' && idx < ms.light.length - 1)
+  const t = lockOn(w, f, yaw, big ? MOVES.closeHeavy : MOVES.closeLight, 0.8) ?? lockOn(w, f, yaw, MOVES.assistRange, 0.9)
   if (t) {
     const dx = t.pos.x - f.pos.x
     const dz = t.pos.z - f.pos.z
@@ -151,7 +162,20 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
   } else f.facing = yaw
   const fx = -sin(f.facing)
   const fz = -cos(f.facing)
-  if (m.lunge) {
+  if (t && !f.clone && m.hits.length > 0) {
+    // close the gap: arrive just as the hit comes out
+    const dx = t.pos.x - f.pos.x
+    const dz = t.pos.z - f.pos.z
+    const need = Math.sqrt(dx * dx + dz * dz) - MOVES.gap
+    const n = Math.max(3, Math.round((m.hits[0]!.t0 / hc.attack_speed) * 60) - pre)
+    // knockback speed falls by 0.94 each tick: this is the distance factor of n ticks
+    let k = 0
+    for (let i = 0, q = 1; i < n; i++, q *= 0.94) k += q / 60
+    const v = need <= 0 ? 0 : Math.min(MOVES.closeSpeed, need / k)
+    f.kbX = fx * v
+    f.kbZ = fz * v
+    f.kbT = n
+  } else if (m.lunge) {
     const v = m.lunge * hc.attack_speed
     if (f.grounded) {
       f.kbX = fx * v
@@ -162,13 +186,36 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
       f.vel.z = fz * v * 0.7
     }
   }
+  if (!f.grounded && kind !== 'slam' && f.hangN < MOVES.airHold) {
+    // in the air: stay up for the whole move, at the height of a near enemy
+    const n = Math.round((m.dur / hc.attack_speed) * 60) + 6
+    const dy = t ? t.pos.y - f.pos.y : 9
+    hangUp(f, n, t && !t.grounded && Math.abs(dy) < 3 ? t.pos.y : undefined)
+    f.hangN += n
+  }
+  if (kind === 'slam') {
+    // both wait in the air until the blow lands, then the dive starts
+    const n = Math.ceil((m.hits[0]!.t1 / hc.attack_speed) * 60) - pre
+    f.hang = 0
+    if (t && !t.grounded && Math.abs(t.pos.y - f.pos.y) < 3) {
+      hangUp(f, n, t.pos.y + 0.3)
+      if (t.hang > 0) hangUp(t, n + 4)
+    } else if (!f.grounded) hangUp(f, Math.round(n * 0.6))
+  }
   if (m.armor) f.invuln = Math.max(f.invuln, tk(m.armor))
   w.events.push({ kind: 'swing', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: kind === 'light' ? f.atkI : 3 + f.atkK })
+}
+
+/** Two light hits in a row on one enemy open the launcher (one hit for heroes with a two-step string). */
+export function launchReady(f: Fighter): boolean {
+  const ms = movesOf(f)
+  return ms !== undefined && f.strN >= Math.min(2, ms.light.length - 1)
 }
 
 function chooseHeavy(f: Fighter, i: Intent): MoveKind {
   if (!f.grounded) return 'slam'
   if (Math.max(aimPitchRad(i), f.aimPitch) > MOVES.launcherPitch) return 'launcher'
+  if (launchReady(f)) return 'launcher'
   return 'heavy'
 }
 
@@ -204,6 +251,21 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
   if (f.bufH > 0) f.bufH -= 1
   if (f.bufJ > 0) f.bufJ -= 1
   const ts = moveSec(f)
+  // --- before the hit: keep the target in front, and do not run through it
+  if (m.hits.length > 0 && ts < m.hits[0]!.t0 && kind !== 'counter') {
+    const t = lockOn(w, f, f.facing, MOVES.assistRange, 1.1)
+    if (t) {
+      const dx = t.pos.x - f.pos.x
+      const dz = t.pos.z - f.pos.z
+      let d = atan2(-dx, -dz) - f.facing
+      if (d > Math.PI) d -= Math.PI * 2
+      if (d < -Math.PI) d += Math.PI * 2
+      f.facing += Math.max(-MOVES.track, Math.min(MOVES.track, d))
+      if (f.facing > Math.PI) f.facing -= Math.PI * 2
+      if (f.facing < -Math.PI) f.facing += Math.PI * 2
+      if (f.kbT > 0 && dx * dx + dz * dz < 0.95 * 0.95) f.kbT = 0
+    }
+  }
   // --- hits
   let free = 0
   for (let hi = 0; hi < m.hits.length; hi++) {
@@ -248,6 +310,28 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
     }
   }
   if (canceled) return { mv: C.move_scale_light, free }
+  // the launcher hit: fly up after the enemy (hold S to stay down)
+  if (kind === 'launcher' && f.atkConn && !f.clone && i.mz > -60 && ts >= m.hits[m.hits.length - 1]!.t1) {
+    const v = w.fighters[f.strV]
+    if (v && alive(v) && v.state === 'launched') {
+      endAttack(f, m)
+      f.follow = v.id + 1
+      f.followT = MOVES.follow
+      f.state = 'air'
+      f.st = 0
+      f.grounded = false
+      f.vel.y = 10
+      f.kbT = 0
+      f.bufH = 0
+      w.events.push({ kind: 'follow', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: 0, src: v.id })
+      return { mv: 0, free: 0 }
+    }
+  }
+  // the slam takes the attacker down too
+  if (kind === 'slam' && !f.grounded && (f.atkConn || ts >= m.hits[0]!.t1)) {
+    f.hang = 0
+    f.vel.y = Math.min(f.vel.y, -20)
+  }
   f.actT += 1
   if (moveSec(f) >= m.dur) endAttack(f, m)
   return { mv: m.move ?? 0.3, free }
@@ -315,17 +399,41 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     const j = t.juggle
     dmg *= Math.max(MOVES.jugDmgMin, 1 - MOVES.jugDmg * j)
     up *= Math.max(MOVES.jugLiftMin, 1 - MOVES.jugLift * j)
-    if (j >= MOVES.juggleMax - 1) {
+    if (j >= MOVES.juggleMax - 1 || (m.kind === 'airLight' && !f.grounded && j >= MOVES.airString)) {
       kb = Math.max(kb, MOVES.finisherKb)
       up = 0
     }
     t.juggle = j + 1
     t.jugT = 0
   }
+  // air combo: the victim stays in front of the attacker until the last hit
+  const lock = air && !f.grounded && m.kind === 'airLight' && t.juggle <= MOVES.airString
+  if (lock) {
+    kb = 0.5
+    up = 0
+  } else t.hang = 0
   const wasLaunched = t.state === 'launched'
   const before = t.hp + t.formHp
   deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), tk(h.stop ?? 0.06), !!h.heavy)
   if (t.hp + t.formHp >= before && t.act !== ACT.STAGGER && t.state !== 'launched') return // guarded or armoured: no reaction change
+  if (m.kind === 'light') {
+    f.strN = f.strV === t.id ? f.strN + 1 : 1
+    f.strV = t.id
+  } else if (m.kind === 'launcher') {
+    f.strN = 0
+    f.strV = t.id
+  }
+  if (lock) {
+    const n = Math.round((m.dur / hc.attack_speed) * 60) + 16
+    t.kbT = 0
+    t.vel.x = (f.pos.x + fx * 1.25 - t.pos.x) * 8
+    t.vel.z = (f.pos.z + fz * 1.25 - t.pos.z) * 8
+    t.vel.y = 0
+    hangUp(t, n, f.hang > 0 ? f.hangY : f.pos.y)
+    t.stagger = Math.max(t.stagger, n)
+    if (t.state === 'launched') t.launchT = Math.max(t.launchT, n)
+    hangUp(f, n)
+  }
   if (!air && t.state === 'launched') {
     t.juggle = 1 // the launch itself starts the juggle
     t.jugT = 0
@@ -365,6 +473,7 @@ export function juggleTick(f: Fighter): void {
   }
   if (f.wakeT > 0) f.wakeT -= 1
   if (f.counterT > 0) f.counterT -= 1
+  if (f.act === ACT.NONE && f.chain <= 0) f.strN = 0
   if (f.juggle > 0) {
     f.jugT += 1
     if (!f.grounded && f.state !== 'ground') {

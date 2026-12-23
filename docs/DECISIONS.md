@@ -157,3 +157,79 @@
 - Coat skirt fixes (Gale, first user of `coat`): triangle winding was inside-out (outer culled, lining and outline showed as dark ragged patches); the skirt now follows the thighs (weight shared by distance to each leg, up to 0.85 at the hem), makes room for baggy trousers, is smoothed round and down without cutting under the need, opens from the waist, and flares mostly front and back (hands at the sides). Open jacket trim runs along the opening; no cuff band on a sleeveless vest.
 - Softer fabric on all heroes (user, via the other session): cloth tails swing at 0.55 of their data stiffness (min 10); on MakeHuman bodies pelvis and spine tails collide with the body and curl slightly toward it when the data sets no curl; pelvis tails hang 1.8 cm off the hips (was 3.8 cm). Ribbon segments are tapered trapezoids (no steps), 1 cm thick.
 - 2026-12-05 (Claude) After the shared fixes (coat winding and leg-following skirt, open-jacket trim, softer tails for all heroes, pelvis tail gap 1.8 cm): Gale's vest trim back on; Boulder's back panel tilted out over the seat (rot x -0.16, curl +0.02), since with the smaller gap the trousers showed through it. Ember, Gale and Boulder rendered clean in idle, walk and run.
+- 2026-12-22 (Claude, for Bhagath: "movement wonky, particles, proper anatomy") All changes are render only. The sim, hero stats and golden hash do not change.
+  - Body shape: new src/render/char/stylize.ts smooths the MakeHuman face and toes and gives male bodies a V taper at load time. The .bin files do not change. Trousers hang straight.
+  - Faces and hair: large anime eyes, brows, nose and mouth strokes laid on the face; hair locks are flat bent blades in tufts of 3 (2 on dense heads), with a fringe. Ember gets the jacket and boots of his turnaround.
+  - Movement: run state starts at 9 m/s (8.5 m/s run no longer flickers into the sprint pose); lower cadence; new sprint swing path (split in flight); less forward lean; new arm pose for jump and fall (CMU clip put the hands over the head).
+  - Particles: new src/render/vfx.ts (instanced soft billboards: flame, glow, spark, dust, shock rings) replaces the solid icosahedron particles and the fire cones.
+  - Capture mode: animation time now follows sim ticks. Before, frame strips showed false poses.
+
+
+## 2026-12-23: finished anime models replace the code-built body (EMBER, TIDE, GALE, BOULDER)
+
+- Bhagath said the code-built characters and movement still looked bad. He said: do not ask, make it good, do nothing illegal, spend no money.
+- So CLAUDE.md rule 5 (no downloaded models or animations) does not apply to these CC0 sources. Bhagath must confirm and change the rule text.
+- Sources: VRoid CC0 sample models and Quaternius CC0 clips. See THIRD-PARTY-NOTICES.md.
+- tools/make-heroes.py builds public/models/. It recolours, reshapes and adds costume parts to match references/heroes/.
+- src/render/char/actor.ts plays the clips from the same state machine. The sim does not change. No hero stat changes.
+- The other heroes keep the code-built body. There are no reference sheets for them.
+- To build: put the four source files in tools/model-cache/ (git-ignored), then run `python3 tools/make-heroes.py`.
+- Limits: the free clips have no kicks, so kick moves play other attack clips. Scarves and cloth panels have no physics. The hair does not move.
+
+## 2026-12-23 (later): full visual rebuild
+
+- Bhagath said the game looked like a cheap mobile game and asked for a full rebuild with sub-agents. He gave Claude the decisions.
+- New default map: sky-temple. Shape: src/data/maps/sky-temple-layout.ts. Solids, breakable houses and props: sky-temple.ts. Level.mood turns on the scenery in src/render/world (nature, architecture, distance).
+- src/render/atmosphere.ts: sky, sun, haze. src/render/post.ts: contact shadows (high), bloom, colour grade.
+- src/render/fx: all fight effects. Everything is pooled. Measured: no new shader pipeline during a 4-player fight, about 0.6 MB upload per frame.
+- Hero models: tools/make-heroes.py and tools/herokit.py. Poses, kicks and cloth springs: src/render/char/actor*.ts.
+- HUD, menu, sound: src/render/ui, hud.ts, menu.ts, src/audio (all sound is made in code).
+- Camera: soft vertical spring, landing dip, bank, FOV punch, shake, slow motion on a KO. It uses the sim ray, not mesh rays. Short key taps between two ticks now count.
+- Quality: the old check could never choose high on a 60 Hz screen. Now the game starts on high and steps down if it is slow.
+- Sim fix: a falling chunk that breaks now leaves its falling group (src/sim/physics/chunks.ts).
+- Bots play only the four heroes that have finished models. You can still choose every hero.
+- No hero stats changed.
+
+## 2026-12-23 (evening): new skills, dragons, living scenery
+
+- Bhagath asked for many attack and defence skills, scenery that reacts to attacks, and dragon specials. He gave Claude the decisions.
+- Ember, Tide, Boulder and Gale each have 5 more skills. Keys: 1 and 2 attack, 3 and 4 defence, V dragon. Old skills and stats did not change. Data: src/data/heroes. Rules: src/sim/abilities/engine.ts.
+- Dragon: src/sim/abilities/dragon.ts. It rises, hunts enemies, bites, breaks buildings and then ends. It starts half charged (cooldown 28-30 s).
+- Defence: block with less damage, stop or send back shots, hurt the attacker, heal, or counter.
+- Heroes of fire do not burn in fire on the ground.
+- Light and heavy attacks close a short gap to the target (src/data/moves.ts).
+- Wall run: the camera stays upright. Settings > Wall run camera has the old roll.
+- Scenery reactions are only drawing (src/render/world/react*.ts). They read sim events and never change the sim. Grass bends, burns and stays black. Water splashes and freezes. Trees shake.
+- Bot balance, 192 matches, wins: Gale 47%, Tide 42%, Boulder 39%, Ember 32%. Ember is a little weak. Only new skills were tuned.
+- tests/golden.json changed because the sim has new rules.
+- Measured: no new shader pipeline while all new skills run, 0.64 MB upload per frame. Sim: 12.5 ms at worst in one tick when a house breaks.
+- Not measured: speed on a real graphics card. Sound was not heard by a person.
+- The other heroes do not have these 5 skills yet.
+
+## 2026-12-23 (night): movement bug hunt
+
+A test robot ran each hero over the island for 24 minutes of game time and logged jumps in position, state flicker and stuck spots. Fixed:
+
+- Ledge: the hero teleported up to 2 m to the top. Now it is a 13-tick pull-up (Fighter.climb). It starts sooner, so the total time is about the same.
+- Stairs and roofs: each step pushed him 0.21 m too far, so he was faster on stairs. The extra way is taken back (Fighter.ahead). The view smooths each step (Fighter.rise).
+- Walls: he climbed a wall when he only touched it. Now he needs 0.2 s of straight running and free space above. A wall that he cannot climb is ignored for 40 ticks.
+- Low stone edges lifted him off the floor and he flickered between ground and air. They now push only sideways.
+- A 0.4 m edge could stop him when he stood still. He now vaults it.
+- Full turn from a sprint: quick stop and turn, not a wide curve.
+- Air: the sideways speed fades while a key is held, so the jump goes where the keys point (AIR_STEER).
+- Animation: no jump pose when he walks off a small edge. Air time no longer depends on the frame rate.
+- Camera: with a wall behind the hero it stays 2.2 m away and the near plane cuts the wall.
+- No hero stats changed. tests/move-bugs.test.ts keeps 5 of these bugs away. tests/golden.json changed because the movement rules changed.
+
+## 2026-12-23 (night, 2): flow combat, air launch, Shift stamina, Vercel
+
+- Bhagath asked for: no sideways run after a wall, flowing combat, PROPEL away from the camera, a pillar that lifts Boulder, air hold for attacks and dragon calls, the 2D air launch, a Shift stamina bar, and a public link.
+- Air launch: two light hits in a row on one enemy (one for heroes with a two-step string), then a heavy tap = launcher. The attacker flies up (Fighter.follow), both hang, up to 4 air hits, or a heavy for the slam. Hold S to stay down. Rules: src/sim/combat/moves.ts, onFollow in flow.ts.
+- Air hold: Fighter.hang. Air attacks, charging and casts stop the fall. Limit MOVES.airHold per jump. Skills that move the caster do not hold.
+- A skill press waits 14 ticks, and may follow a hit that landed or the end of another skill. Attacks and skills leave a Shift move, slide, roll or air dash at once.
+- Shift: stamina 0..100 replaces the cooldown for every hero (STAMINA in flow.ts). Tap = the old short move. Hold = goes on until the bar is empty. Ember flies along the aim, Gale glides.
+- PROPEL goes along the aim. Damage did not change. STONE PILLAR lifts Boulder, a second pillar throws the target.
+- Floor damage after an air string falls with the juggle count, so one combo from full health is not a kill.
+- Buffs to new skills: ICE LANCES 6 -> 8, TIDAL WAVE 15 -> 19, BOULDER TOSS 19 -> 23.
+- Bots, 120 matches on the island: Ember 60%, Gale 50%, Tide 38%, Boulder 38%.
+- vercel.json and docs/DEPLOY.md: static Vite site. No source maps on Vercel.

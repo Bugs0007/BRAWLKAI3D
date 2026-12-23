@@ -2,6 +2,7 @@
 // texture in world space on every surface, so distances read at a glance.
 import * as THREE from 'three/webgpu'
 import type { Level } from '../sim/level/greybox'
+import { solidMaterial } from './world/arch-tex'
 
 function gridTexture(): THREE.CanvasTexture {
   const s = 256
@@ -50,16 +51,17 @@ function worldUVs(geo: THREE.BufferGeometry): void {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
 }
 
-export type ArenaView = { group: THREE.Group; collidables: THREE.Object3D[]; edges: THREE.Group; obbMeshes: THREE.Mesh[]; terrainGeo: THREE.BufferGeometry; boxMat: THREE.Material }
+export type ArenaView = { group: THREE.Group; collidables: THREE.Object3D[]; edges: THREE.Group; obbMeshes: THREE.Mesh[]; terrainGeo: THREE.BufferGeometry; boxMat: THREE.Material; /** finished maps: the scenery redraws its own ground after a crater */ onTerrain?: () => void }
 
 /** Material of a solid by surface (wood houses, ice walls). */
 const surfaceMats = new Map<string, THREE.Material>()
 export function surfaceMat(surface: string, base: THREE.Material): THREE.Material {
-  if (surface !== 'wood' && surface !== 'ice') return base
+  // the grey-box maps keep their grid; finished maps get carved stone
+  if (surface !== 'wood' && surface !== 'ice' && (base as THREE.MeshStandardMaterial).map) return base
   // one material per surface: a new one per wall was a shader build (a hitch) at the first raise
   let m = surfaceMats.get(surface)
   if (!m) {
-    m = surface === 'wood' ? new THREE.MeshStandardMaterial({ color: 0xa5703c, roughness: 0.9 }) : new THREE.MeshStandardMaterial({ color: 0xbfe9ff, roughness: 0.15, transparent: true, opacity: 0.8 })
+    m = solidMaterial(surface === 'wood' || surface === 'ice' ? surface : 'stone')
     surfaceMats.set(surface, m)
   }
   return m

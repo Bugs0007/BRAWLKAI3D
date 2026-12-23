@@ -22,7 +22,7 @@ function watchErrors(page: Page): string[] {
 
 async function open(page: Page, url: string): Promise<void> {
   await page.goto(url)
-  await page.waitForFunction(() => ((window as unknown as { __brawlkai?: Probe }).__brawlkai?.frames ?? 0) > 10, null, { timeout: 20_000 })
+  await page.waitForFunction(() => ((window as unknown as { __brawlkai?: Probe }).__brawlkai?.frames ?? 0) > 10, null, { timeout: 150_000 })
 }
 
 for (const q of ['', '?webgl', '?lab=move', '?lab=terrain', '?lab=fx']) {

@@ -1,0 +1,273 @@
+// Full-screen layers over play: the start gate and "3 2 1 FIGHT", pause,
+// victory, plus the controls list and settings shared with the menu.
+import { el, injectTheme } from './theme'
+import { title } from './glyphs'
+import { portrait } from './portraits'
+import { heroDef } from '../../data/heroes'
+import { sound } from '../../audio/sound'
+import { QUALITY_KEY, remember, type Tier } from '../quality'
+import { rememberWallCam, storedWallCam } from '../wallcam'
+
+const CSS = `
+.bk-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:12;pointer-events:auto}
+.bk-screen[hidden]{display:none}
+.bk-dim{background:radial-gradient(ellipse at center,rgba(20,12,30,.55),rgba(12,7,20,.86))}
+.bk-sheet{display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--panel) 0 0/100% 100% no-repeat;padding:34px 46px 30px;animation:bk-in .25s ease-out both;transform:scale(var(--fit,1))}
+.bk-keys{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:7px 10px;align-items:center;font-size:14px;color:#e9defa}
+.bk-keys kbd{justify-self:end}
+.bk-set{display:grid;grid-template-columns:auto auto 42px;gap:8px 12px;align-items:center;font-size:14px;font-weight:700}
+.bk-seg{display:flex;gap:4px;grid-column:2/4}
+.bk-seg .bk-btn{padding:5px 10px;font-size:12px}
+.bk-row{display:flex;gap:12px;align-items:center}
+.bk-table{border-collapse:separate;border-spacing:0 5px;font-size:17px;font-weight:700;min-width:520px}
+.bk-table th{font-size:11px;letter-spacing:.2em;color:var(--gold-l);text-align:right;padding:0 14px}
+.bk-table td{background:rgba(255,240,210,.07);padding:4px 14px;text-align:right;white-space:nowrap}
+.bk-table tr.me td{background:linear-gradient(rgba(233,184,92,.3),rgba(233,184,92,.18))}
+.bk-table td:first-child{text-align:left;display:flex;gap:10px;align-items:center;border-left:4px solid var(--team,#e9b85c)}
+.bk-count{animation:bk-pop .55s cubic-bezier(.2,1.6,.4,1) both;filter:drop-shadow(0 6px 14px rgba(0,0,0,.55))}
+@keyframes bk-pop{from{opacity:0;transform:scale(2.4) rotate(-6deg)}to{opacity:1;transform:none}}
+.bk-go{animation:bk-go .9s ease-in both}
+@keyframes bk-go{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.08)}75%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.4)}}
+.bk-pulse{animation:bk-pulse 1.3s ease-in-out infinite alternate}
+@keyframes bk-pulse{from{opacity:.65}to{opacity:1}}
+`
+let styled = false
+function css(): void {
+  injectTheme()
+  if (styled) return
+  styled = true
+  el('style', '', CSS, document.head)
+}
+
+export function controlsHtml(): string {
+  const rows: [string, string][] = [
+    ['WASD', 'Move'], ['LMB', 'Light string'], ['SPACE', 'Jump, double jump'], ['RMB', 'Heavy (hold to charge)'],
+    ['SHIFT', 'Hold: hero movement (uses stamina)'], ['LMB LMB RMB', 'Launch into the air, then LMB'], ['X', 'Guard'], ['Q', 'Air dash'], ['E  F', 'Abilities'],
+    ['1  2', 'Attack skills'], ['R', 'Super (needs a power orb)'], ['3  4', 'Defence skills'], ['V', 'Element dragon / special'],
+    ['C', 'Slide, ground pound'], ['WHEEL', 'Camera distance'],
+    ['M', 'Mute sound'], ['ESC', 'Pause, free the mouse'],
+  ]
+  return `<div class="bk-keys">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`
+}
+
+function slider(parent: HTMLElement, label: string, value: number, on: (v: number) => void): void {
+  el('span', '', label, parent)
+  const i = el('input', '', '', parent)
+  i.type = 'range'
+  i.min = '0'
+  i.max = '100'
+  i.value = String(Math.round(value * 100))
+  i.setAttribute('aria-label', label)
+  const out = el('span', '', i.value + '%', parent)
+  i.oninput = () => {
+    out.textContent = i.value + '%'
+    on(Number(i.value) / 100)
+  }
+  i.onchange = () => sound.uiClick()
+}
+
+export function storedQuality(): Tier | 'auto' {
+  try {
+    const v = localStorage.getItem(QUALITY_KEY)
+    return v === 'high' || v === 'medium' || v === 'low' ? v : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+/** Volume, music, mute and quality. Quality applies from the next match or reload. */
+export function settingsBlock(): HTMLDivElement {
+  css()
+  const box = el('div', 'bk-set')
+  slider(box, 'Volume', sound.settings.volume, v => sound.setVolume(v))
+  slider(box, 'Music', sound.settings.music, v => sound.setMusic(v))
+  el('span', '', 'Sound', box)
+  const mute = el('div', 'bk-seg', '', box)
+  const mb = el('button', 'bk-btn', '', mute)
+  const paint = (): void => {
+    mb.textContent = sound.settings.muted ? 'MUTED (M)' : 'ON (M)'
+    mb.classList.toggle('on', !sound.settings.muted)
+  }
+  mb.onclick = () => {
+    sound.setMuted(!sound.settings.muted)
+    sound.uiClick()
+  }
+  window.addEventListener('bk:mute', paint)
+  paint()
+  el('span', '', 'Quality', box)
+  const seg = el('div', 'bk-seg', '', box)
+  const btns = (['auto', 'high', 'medium', 'low'] as const).map(q => {
+    const b = el('button', 'bk-btn' + (storedQuality() === q ? ' on' : ''), q.toUpperCase(), seg)
+    b.onclick = () => {
+      if (q === 'auto') {
+        try {
+          localStorage.removeItem(QUALITY_KEY)
+        } catch {
+          /* private mode */
+        }
+      } else remember(q)
+      for (const o of btns) o.classList.toggle('on', o === b)
+      sound.uiClick()
+    }
+    return b
+  })
+  el('span', '', 'Wall run camera', box)
+  const ws = el('div', 'bk-seg', '', box)
+  const wb = (['steady', 'roll'] as const).map(q => {
+    const b = el('button', 'bk-btn' + (storedWallCam() === q ? ' on' : ''), q.toUpperCase(), ws)
+    b.onclick = () => {
+      rememberWallCam(q)
+      for (const o of wb) o.classList.toggle('on', o === b)
+      sound.uiClick()
+    }
+    return b
+  })
+  return box
+}
+
+export const goMenu = (): void => {
+  location.href = location.pathname
+}
+
+function screen(host: HTMLElement, id: string, dim = true): HTMLDivElement {
+  css()
+  const d = el('div', `bk bk-screen${dim ? ' bk-dim' : ''}`, '', host)
+  d.id = id
+  d.hidden = true
+  // Space presses a focused button here; the game's key handler must not eat it
+  d.addEventListener('keydown', e => e.code === 'Space' && e.stopPropagation())
+  return d
+}
+
+function fit(sheet: HTMLElement): void {
+  sheet.style.setProperty('--fit', '1')
+  const s = Math.min(window.innerWidth / (sheet.offsetWidth + 24), window.innerHeight / (sheet.offsetHeight + 24))
+  sheet.style.setProperty('--fit', String(Math.min(2, Math.max(0.5, Math.min(s, window.innerHeight / 760)))))
+}
+
+export class PauseScreen {
+  readonly root: HTMLDivElement
+  openedAt = 0
+  onResume: () => void = () => {}
+
+  constructor(host: HTMLElement) {
+    this.root = screen(host, 'bk-pause')
+  }
+
+  get open(): boolean {
+    return !this.root.hidden
+  }
+
+  show(): void {
+    if (this.open) return
+    this.openedAt = performance.now()
+    this.root.innerHTML = ''
+    const s = el('div', 'bk-sheet', title('PAUSED', 46), this.root)
+    const resume = el('button', 'bk-btn bk-cta', title('RESUME', 20, { fill: 'url(#bk-pale)' }), s)
+    resume.setAttribute('aria-label', 'Click to resume')
+    resume.onclick = () => this.onResume()
+    el('div', 'bk-pulse', 'click to resume', s).style.cssText = 'font-size:13px;letter-spacing:.2em;margin-top:-8px'
+    const row = el('div', 'bk-row', '', s)
+    row.style.cssText = 'align-items:flex-start;gap:34px'
+    const a = el('div', '', '<div class="bk-h" style="margin-bottom:10px">Controls</div>' + controlsHtml(), row)
+    a.style.width = '430px'
+    const b = el('div', '', '<div class="bk-h" style="margin-bottom:10px">Settings</div>', row)
+    b.appendChild(settingsBlock())
+    const menu = el('button', 'bk-btn', 'BACK TO MENU', s)
+    menu.onclick = goMenu
+    this.root.hidden = false
+    fit(s)
+    resume.focus()
+  }
+
+  hide(): void {
+    this.root.hidden = true
+  }
+}
+
+export type ResultRow = { hero: string; team: number; kills: number; deaths: number; damage: number; me: boolean }
+
+export class VictoryScreen {
+  readonly root: HTMLDivElement
+
+  constructor(host: HTMLElement) {
+    this.root = screen(host, 'bk-victory')
+  }
+
+  get open(): boolean {
+    return !this.root.hidden
+  }
+
+  show(won: boolean, rows: ResultRow[], teamColor: (team: number) => string): void {
+    this.root.innerHTML = ''
+    const s = el('div', 'bk-sheet', title(won ? 'VICTORY' : 'DEFEAT', 84, won ? {} : { fill: '#c9b8d8' }), this.root)
+    const sorted = [...rows].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
+    el(
+      'table',
+      'bk-table',
+      '<tr><th></th><th>KOs</th><th>FALLS</th><th>DAMAGE</th></tr>' +
+        sorted
+          .map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="animation:bk-in .3s ${0.15 + i * 0.07}s both"><td style="--team:${teamColor(r.team)}">${portrait(r.hero, 38, teamColor(r.team))}<span>${heroDef(r.hero).name}${r.me ? ' <small style="color:#ffd879">YOU</small>' : ''}</span></td><td>${r.kills}</td><td>${r.deaths}</td><td>${Math.round(r.damage)}</td></tr>`)
+          .join(''),
+      s,
+    )
+    const row = el('div', 'bk-row', '', s)
+    const again = el('button', 'bk-btn bk-cta', title('REMATCH', 20, { fill: 'url(#bk-pale)' }), row)
+    again.id = 'bk-rematch'
+    again.setAttribute('aria-label', 'REMATCH')
+    again.onclick = () => location.reload()
+    const menu = el('button', 'bk-btn', 'MENU', row)
+    menu.style.cssText = 'padding:12px 28px;font-size:18px'
+    menu.onclick = goMenu
+    this.root.hidden = false
+    fit(s)
+    again.focus()
+  }
+}
+
+/** "Click to fight", then 3 2 1 FIGHT. `active` stays true until FIGHT. */
+export class Intro {
+  readonly root: HTMLDivElement
+  active = false
+  private timers: number[] = []
+
+  constructor(host: HTMLElement) {
+    this.root = screen(host, 'bk-intro', false)
+  }
+
+  gate(subtitle: string, onClick: () => void): void {
+    this.active = true
+    this.root.hidden = false
+    this.root.style.cursor = 'pointer'
+    this.root.innerHTML =
+      `<div style="display:flex;flex-direction:column;align-items:center;gap:16px;background:var(--panel-soft) 0 0/100% 100% no-repeat;padding:26px 70px">${title('READY?', 58)}` +
+      `<div style="font-size:16px;font-weight:700;letter-spacing:.18em">${subtitle}</div><div class="bk-pulse" style="font-size:14px;letter-spacing:.3em;color:#ffe3a3">CLICK TO FIGHT</div></div>`
+    this.root.onclick = () => {
+      this.root.onclick = null
+      this.root.style.cursor = ''
+      this.root.style.pointerEvents = 'none'
+      onClick()
+      this.count()
+    }
+  }
+
+  private count(): void {
+    const say = (text: string, h: number, cls: string): void => {
+      this.root.innerHTML = `<div class="${cls}">${title(text, h)}</div>`
+    }
+    const at = (ms: number, f: () => void): void => void this.timers.push(window.setTimeout(f, ms))
+    ;['3', '2', '1'].forEach((n, i) =>
+      at(i * 600, () => {
+        say(n, 120, 'bk-count')
+        sound.drum(0.7)
+      }),
+    )
+    at(1800, () => {
+      say('FIGHT!', 130, 'bk-go')
+      sound.drum(1)
+      sound.uiClick()
+      this.active = false
+    })
+    at(2700, () => (this.root.hidden = true))
+  }
+}

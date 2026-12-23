@@ -74,3 +74,10 @@
 - 2026-12-05 | All heroes: Ember locomotion | stand idle + clean walk/run/sprint for every MakeHuman hero (animator.ts); tests/loco-all.test.ts (21 tests). | typecheck pass; unit tests pass except the known destruction timing flake.
 - 2026-12-05 | Ember loincloth, Gale look | segmented colliding loincloth flaps; Gale redesigned to the reference, slimmer trousers. | typecheck pass; 631/631 unit tests pass. Coat skirt clipping in run open.
 - 2026-12-05 | Boulder look | redesigned to the reference (look block only). | typecheck pass; unit tests run below.
+- 2026-12-22 | Anatomy, movement and particle pass | See DECISIONS.md. | typecheck pass; 627 unit tests pass (tests/retarget-cmu.test.ts needs the local mocap cache, not run); determinism pass; build ok, 401.7 KB gz total. e2e (Chromium): 11 pass, 5 "page renders" fail on a 404 console error, also without these changes. Firefox, WebKit and frame-gap check not run.
+
+- 2026-12-23: EMBER, TIDE, GALE and BOULDER use new anime models and new clips (tools/make-heroes.py, src/render/char/actor.ts). Waits for Bhagath's play test.
+- 2026-12-23: visual rebuild (sky-temple map, scenery, effects, heroes, HUD, menu, sound, camera). Waits for a play test on a real graphics card.
+- 2026-12-23: 20 new skills (keys 1-4 and V), 4 dragons, scenery that reacts to attacks. 664 unit tests pass. Waits for a play test on a real graphics card.
+- 2026-12-23: movement bug hunt (ledge, stairs, walls, edges, turns, air control, camera at walls). Waits for Bhagath's play test.
+- 2026-12-23: air launch combo, air hold, skill chains, Shift stamina, forward PROPEL, lifting pillar, Vercel files. 688 unit tests pass. Waits for a play test.

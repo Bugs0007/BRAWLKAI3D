@@ -92,7 +92,7 @@ export function buildOutfitHero(heroId: string, outfit: OutfitId): OutfitHero | 
     .makeTranslation(mh.skull.c.x - hb.x, mh.skull.c.y - hb.y, mh.skull.c.z - hb.z)
     .multiply(new THREE.Matrix4().makeScale((mh.skull.r.x * k) / HEAD.rx, (mh.skull.r.y * k) / HEAD.ry, (mh.skull.r.z * k) / HEAD.rz))
     .multiply(new THREE.Matrix4().makeTranslation(0, -HEAD.cy, 0))
-  const brow = mh.eyes.l.y + mh.eyes.radius * 1.35 + 0.035
+  const brow = mh.eyes.l.y + mh.eyes.radius * 1.35 + 0.016
   const fit: HairFit = { hairline: new THREE.Vector3(0, brow - hb.y, mh.eyes.l.z - hb.z).applyMatrix4(rig.headXf.clone().invert()).y }
   if (!L.bald) buildHair(rig, d.hair ? { ...L, hair: d.hair.color, hairTip: d.hair.tip, hairLocks: d.hair.locks } : L, fit)
   flushSkin(rig)

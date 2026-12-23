@@ -48,10 +48,12 @@ export type Projectile = Scaling & {
   burn?: number // seconds of burning on hit
   delay?: number // seconds between shots of one cast
   size?: number // visual scale
-  shape?: 'orb' | 'crescent' | 'spear' | 'arrow' | 'shuriken' | 'leaf' | 'bolt' | 'giantfist'
+  shape?: 'orb' | 'crescent' | 'spear' | 'arrow' | 'shuriken' | 'leaf' | 'bolt' | 'giantfist' | 'firebird' | 'icelance' | 'wave' | 'rock' | 'spikes' | 'windblade'
   sky?: boolean // falls from above onto the aim point (meteor, thunder)
   elem?: Elem
   crater?: number // crater depth (m) where the blast lands on the ground
+  ground?: boolean // runs along the ground (waves, rock spikes)
+  slow?: number // seconds the target moves slowly
 }
 export type DashStrike = Scaling & {
   kind: 'dash'
@@ -66,6 +68,7 @@ export type DashStrike = Scaling & {
   invuln?: boolean
   arcs?: number // shock jumps to more enemies (Chidori)
   arcRange?: number
+  aimed?: boolean // the dash follows the aim up and down too
   back?: boolean // dash away from the aim (Propel)
   lift?: number // upward speed held during the dash (leaps)
 }
@@ -116,7 +119,22 @@ export type Summon = { kind: 'summon'; count: number; cpf?: number; hpFrac: numb
 export type Transform = { kind: 'transform'; levels?: number; scale?: number; time?: number; giant?: string; heal?: number }
 /** Raises a solid or a zone in the world (stone wall, pillar, ice wall, frost pool, ward, fire ring). */
 export type Obj = { kind: 'object'; what: 'stone-wall' | 'pillar' | 'ice-wall' | 'frost-pool' | 'ward' | 'fire-ring'; at?: 'self' | 'aim' | 'foe'; range?: number; size?: number; hp?: number; life?: number }
-export type Pattern = Obj | Projectile | DashStrike | AreaBlast | Beam | Blink | Stretch | Flurry | Strikes | Buff | Summon | Transform
+/** A defence that stays on the fighter for some seconds. It does not replace a Buff. */
+export type Guardian = {
+  kind: 'defend'
+  what: 'cloak' | 'shell' | 'stone' | 'mirror' // fire, water, earth, air
+  time: number
+  reduce?: number // part of the damage that is removed (0..1)
+  thorns?: number // damage to anyone who hits from close range
+  regen?: number // HP per second
+  shots?: 'absorb' | 'reflect' // what happens to shots
+  poise?: number
+}
+/** Counter stance: the first hit in this time is stopped, and a blast answers it. */
+export type Counter = { kind: 'counter'; time: number; radius: number; damage: number; knockback?: number; up?: number; stun?: number; elem?: Elem; burn?: number; slow?: number; crater?: number }
+/** A spirit dragon that hunts (src/sim/abilities/dragon.ts). */
+export type DragonCall = { kind: 'dragon'; elem: Elem; speed: number; life: number; radius: number; damage: number; tail: number; knockback: number; up: number; stun: number; explode: number; boom: number; burn?: number; slow?: number; crater?: number }
+export type Pattern = Guardian | Counter | DragonCall | Obj | Projectile | DashStrike | AreaBlast | Beam | Blink | Stretch | Flurry | Strikes | Buff | Summon | Transform
 
 export type Ability = {
   name: string
@@ -177,6 +195,11 @@ export type Kit = {
   ult?: Ability[]
   /** Q: the chord / roster special (2D PUNCH + ABILITY) */
   q?: Ability
+  /** 1 and 2: attack skills. 3 and 4: defence skills. */
+  a1?: Ability
+  a2?: Ability
+  d1?: Ability
+  d2?: Ability
   /** F by form: replaces `f` at this form level and up (Sasuke Amaterasu) */
   fForm?: { from: number; ability: Ability }
   forms?: Form[]

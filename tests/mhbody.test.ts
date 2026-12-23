@@ -193,7 +193,7 @@ describe('face, hair and decorations (character brief step 4)', () => {
           }
           bands++
           // arm cuffs hug the skin (slim, brief step 2); leg bands sit just outside the trousers
-          const cloth = b === 'calf_l' ? pantsOffset(mh, 1.25, s.axis.y) : 0
+          const cloth = b === 'calf_l' ? pantsOffset(mh, ch.look!.pantsBaggy ?? 1.25, s.axis.y) : 0
           expect(rMax - s.r - cloth, `${b} band gap`).toBeGreaterThan(0)
           expect(rMax - s.r - cloth, `${b} band gap`).toBeLessThan(b === 'calf_l' ? 0.012 : 0.008)
         }

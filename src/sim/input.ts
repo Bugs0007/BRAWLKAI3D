@@ -13,7 +13,11 @@ export const BTN = {
   SKILL1: 128, // E (kits: Phase 6)
   SKILL2: 256, // F
   ULT: 512, // R
-  SPECIAL: 1024, // V (chord special)
+  SPECIAL: 1024, // V (chord special; the element dragon)
+  ART1: 2048, // 1 attack skill
+  ART2: 4096, // 2 attack skill
+  WARD1: 8192, // 3 defence skill
+  WARD2: 16384, // 4 defence skill
 } as const
 
 export const AIM_UNITS = 65536

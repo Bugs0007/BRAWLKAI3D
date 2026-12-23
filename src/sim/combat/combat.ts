@@ -11,8 +11,9 @@ import { terrainAt, raycast } from '../physics/geom'
 import type { World } from '../world'
 import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
-import { LAUNCH, launchFighter } from '../physics/launch'
-import { abilityInput, cancelCast, castTick } from '../abilities/engine'
+import { hangUp, LAUNCH, launchFighter } from '../physics/launch'
+import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
+import { SHIFT_STATES } from '../movement/flow'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd } from '../abilities/forms'
 
@@ -84,11 +85,26 @@ function autoFace(w: World, f: Fighter, i: Intent): void {
   f.facing += df > step ? step : df < -step ? -step : df
 }
 
+const ATTACKS = BTN.LIGHT | BTN.HEAVY
+
+/** An attack or a skill leaves a Shift move, slide, roll or air dash at once and keeps the speed. */
+function leaveMove(w: World, f: Fighter, pressed: number): void {
+  if (f.act !== ACT.NONE || f.st < 5) return
+  const shift = SHIFT_STATES[f.state] === true
+  if (!shift && f.state !== 'slide' && f.state !== 'roll' && f.state !== 'airdash') return
+  if ((pressed & ATTACKS) === 0 && !skillReady(f, pressed)) return
+  f.state = f.grounded ? 'ground' : 'air'
+  f.st = 0
+  f.airTopY = f.pos.y
+  if (shift) emit(w, 'shift_end', f)
+}
+
 export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   const hc = heroCombat(f.hero)
   const pressed = i.buttons & ~f.prevButtons
   const yaw = aimYawRad(i)
   autoFace(w, f, i)
+  leaveMove(w, f, pressed)
   if (f.invuln > 0) f.invuln -= 1
   if (f.chain > 0) f.chain -= 1
   else if (f.act === ACT.NONE) f.combo = 0
@@ -96,7 +112,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   juggleTick(f)
   const hasMoves = movesOf(f) !== undefined
   if (f.act !== ACT.ATTACK) {
-    if (pressed & BTN.LIGHT) f.bufL = MOVES.buffer
+    if (pressed & BTN.LIGHT) f.bufL = f.follow ? 40 : MOVES.buffer
     else if (f.bufL > 0) f.bufL -= 1
     if (f.bufH > 0) f.bufH -= 1
     if (f.bufJ > 0) f.bufJ -= 1
@@ -107,7 +123,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   if (maxPoise > 0 && f.poise < maxPoise && f.act !== ACT.STAGGER) f.poise = Math.min(maxPoise, f.poise + C.poise_regen / 60)
   if (f.act !== ACT.GUARD && f.guardHp < C.guard.max) f.guardHp = Math.min(C.guard.max, f.guardHp + C.guard.regen / 60)
 
-  const canAct = (f.state === 'ground' || f.state === 'air') && f.act !== ACT.STAGGER
+  const canAct = (f.state === 'ground' || f.state === 'air') && f.act !== ACT.STAGGER && !f.follow
   let mv = 1
   let mask = i.buttons
   switch (f.act) {
@@ -162,6 +178,10 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
     }
     case ACT.CHARGE: {
       mv = C.move_scale_charge
+      if (!f.grounded && f.hangN < MOVES.airHold) {
+        hangUp(f, 2)
+        f.hangN += 1
+      }
       f.facing = yaw
       f.charge = Math.min(ticks(C.heavy.charge_max), f.charge + 1)
       f.actT += 1
@@ -206,7 +226,14 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
       break
     }
     case ACT.CAST: {
+      // a light or heavy press cuts the end of a cast
+      if (pressed & ATTACKS && castRecovering(f)) {
+        cancelCast(f)
+        endAct(f)
+        break
+      }
       mv = castTick(w, f, i)
+      if (f.hang > 0 && !f.grounded) mask &= ~(BTN.JUMP | BTN.DASH | BTN.SHIFT | BTN.CROUCH)
       break
     }
     case ACT.STAGGER: {
@@ -275,6 +302,28 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     return
   }
   if (t.bT > 0 && t.bReduce > 0) dmg *= 1 - t.bReduce
+  // counter stance: the hit does nothing, the answer comes from the cast
+  if (t.pyT > 0 && dmgIn > 0) {
+    t.pyT = 0
+    t.pyHit = true
+    t.invuln = Math.max(t.invuln, ticks(0.25))
+    a.hitstop = Math.max(a.hitstop, 7)
+    w.events.push({ kind: 'warded', f: t.id, x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, a: 4, src: a.id })
+    return
+  }
+  // defence skill
+  if (t.dfT > 0) {
+    dmg *= 1 - t.dfReduce
+    if (t.dfThorn > 0 && a !== t && a.invuln <= 0) {
+      const dx = a.pos.x - t.pos.x
+      const dz = a.pos.z - t.pos.z
+      if (dx * dx + dz * dz < 9) {
+        applyDamage(w, t, a, t.dfThorn)
+        if (t.dfKind === 1) a.burnT = Math.max(a.burnT, ticks(1.5))
+        w.events.push({ kind: 'warded', f: t.id, x: a.pos.x, y: a.pos.y + 1, z: a.pos.z, a: 3, src: a.id })
+      }
+    }
+  }
   // guard: attacker must be in front of the guarding fighter
   const [gx, gz] = fwd(t.facing)
   if (t.act === ACT.GUARD && -(kx * gx + kz * gz) >= C.guard.arc_cos) {
@@ -305,6 +354,9 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     t.act = ACT.STAGGER
     t.actT = 0
     t.stagger = stagger
+    t.follow = 0
+    t.hang = 0
+    t.strN = 0
     t.charge = 0
     t.lightBuf = false
     breakAttack(t)
@@ -369,6 +421,8 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
   cancelCast(t)
   t.fly = 0
   t.burnT = 0
+  t.dfT = 0
+  t.pyT = 0
   t.giant = 1
   t.act = ACT.DEAD
   t.actT = 0
@@ -419,6 +473,8 @@ export function deadTick(w: World, f: Fighter): void {
   f.lastHitBy = -1
   f.guardHp = C.guard.max
   f.poise = heroCombat(f.hero).poise
+  f.stam = 100
+  f.hang = f.follow = f.strN = f.bufST = 0
   emit(w, 'respawn', f)
 }
 
@@ -464,7 +520,19 @@ export function stepWorldCombat(w: World): void {
         const dx = p.x - t.pos.x
         const dz = p.z - t.pos.z
         const rr = h.radius + C.target_radius
-        if (dx * dx + dy * dy + dz * dz <= rr * rr) {
+        if (dx * dx + dy * dy + dz * dz <= (rr + (t.dfShots > 0 ? 0.6 : 0)) * (rr + (t.dfShots > 0 ? 0.6 : 0))) {
+          if (t.dfT > 0 && t.dfShots > 0) {
+            // shells stop a bolt, mirrors turn it to the shooter
+            w.events.push({ kind: 'warded', f: t.id, x: p.x, y: p.y, z: p.z, a: t.dfShots })
+            if (t.dfShots === 2) {
+              p.owner = t.id
+              p.dx = -p.dx
+              p.dy = -p.dy
+              p.dz = -p.dz
+              p.born = w.tick
+            } else dead = true
+            break
+          }
           const d = Math.sqrt(dx * dx + dz * dz) || 1
           deal(w, o, t, p.dmg, nx / (Math.sqrt(nx * nx + nz * nz) || 1), nz / (Math.sqrt(nx * nx + nz * nz) || 1), p.kb, h.up, ticks(h.stagger), ticks(h.hitstop), true)
           void d

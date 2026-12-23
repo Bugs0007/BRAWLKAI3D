@@ -2,7 +2,8 @@
 // for menus and the lab panel.
 // Keys: WASD move, Space jump, Shift move, Q air dash, C slide /
 // ground pound / drop, X guard, LMB light, RMB heavy (hold to charge),
-// E / F skills, R ultimate, V chord special, wheel zooms.
+// E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
+// 3 / 4 defence skills, wheel zooms.
 import { BTN, quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
 
 export class KeyboardMouse {
@@ -11,6 +12,9 @@ export class KeyboardMouse {
   sensitivity = 1
   private keys = new Set<string>()
   private mouse = 0
+  /** pressed since the last sim tick: a tap shorter than one tick still counts */
+  private taps = new Set<string>()
+  private clicks = 0
   onZoom: (d: number) => void = () => {}
 
   constructor(private readonly canvas: HTMLElement) {
@@ -18,10 +22,12 @@ export class KeyboardMouse {
       if (isTyping(e.target)) return
       if (e.code === 'Space' || e.code === 'KeyQ') e.preventDefault()
       this.keys.add(e.code)
+      if (!e.repeat) this.taps.add(e.code)
     })
     window.addEventListener('keyup', e => this.keys.delete(e.code))
     window.addEventListener('blur', () => {
       this.keys.clear()
+      this.used()
       this.mouse = 0
     })
     canvas.addEventListener('click', () => {
@@ -35,7 +41,10 @@ export class KeyboardMouse {
       this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - e.movementY * k))
     })
     canvas.addEventListener('mousedown', e => {
-      if (document.pointerLockElement === canvas) this.mouse |= 1 << e.button
+      if (document.pointerLockElement === canvas) {
+        this.mouse |= 1 << e.button
+        this.clicks |= 1 << e.button
+      }
     })
     window.addEventListener('mouseup', e => (this.mouse &= ~(1 << e.button)))
     canvas.addEventListener('wheel', e => this.onZoom(e.deltaY), { passive: true })
@@ -45,8 +54,15 @@ export class KeyboardMouse {
     return document.pointerLockElement === this.canvas
   }
 
+  /** Call after a sim tick used the sample. */
+  used(): void {
+    this.taps.clear()
+    this.clicks = 0
+  }
+
   sample(): Intent {
-    const k = this.keys
+    const k = { has: (c: string): boolean => this.keys.has(c) || this.taps.has(c) }
+    const mouse = this.mouse | this.clicks
     let buttons = 0
     if (k.has('Space')) buttons |= BTN.JUMP
     if (k.has('KeyC')) buttons |= BTN.CROUCH
@@ -57,8 +73,12 @@ export class KeyboardMouse {
     if (k.has('KeyF')) buttons |= BTN.SKILL2
     if (k.has('KeyR')) buttons |= BTN.ULT
     if (k.has('KeyV')) buttons |= BTN.SPECIAL
-    if (this.mouse & 1) buttons |= BTN.LIGHT
-    if (this.mouse & 4) buttons |= BTN.HEAVY
+    if (k.has('Digit1')) buttons |= BTN.ART1
+    if (k.has('Digit2')) buttons |= BTN.ART2
+    if (k.has('Digit3')) buttons |= BTN.WARD1
+    if (k.has('Digit4')) buttons |= BTN.WARD2
+    if (mouse & 1) buttons |= BTN.LIGHT
+    if (mouse & 4) buttons |= BTN.HEAVY
     const mx = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0)
     const mz = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0)
     return { buttons, mx: quantAxis(mx), mz: quantAxis(mz), yaw: quantYaw(this.yaw), pitch: quantPitch(this.pitch) }

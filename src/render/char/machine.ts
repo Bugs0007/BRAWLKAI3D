@@ -37,6 +37,8 @@ export type AnimIn = {
   fly: boolean
   crouch: boolean // crouch held (previous tick)
   wallMode: number
+  /** ledge climb 0..1 */
+  climb?: number
   castSlot: number // 0 = none
   castI: number // -1 windup, 0.. pattern index, >=len recovery
   castLen: number // pattern count
@@ -65,6 +67,8 @@ export const HOLD: Partial<Record<AnimState, number>> = {
   pound_start: 0.18, pound_impact: 0.42, wall_kick: 0.38, fly_stop: 0.3, fly_land: 0.32, knocked_down: 0.5, getup: 0.85, respawn: 0.7,
 }
 
+const LOCO = new Set<AnimState>(['idle', 'walk', 'run', 'sprint', 'flowsprint'])
+
 export class Machine {
   state: AnimState = 'idle'
   t = 0
@@ -72,6 +76,7 @@ export class Machine {
   force: AnimState | null = null
   // memory
   private airT = 0
+  private dt = 1 / 60
   private fallV = 0
   private lastAirJumps = 0
   private launched = false
@@ -88,6 +93,7 @@ export class Machine {
   landed = 0
 
   update(i: AnimIn, dt: number): AnimState {
+    this.dt = dt
     const next = this.force ?? this.pick(i)
     if (next !== this.state) {
       this.prev = this.state
@@ -175,7 +181,7 @@ export class Machine {
     const m = i.move
     // landing memory
     if (!i.grounded && m !== 'wallrun' && m !== 'ledge') {
-      this.airT += 1 / 60
+      this.airT += this.dt
       if (i.vy < 0) this.fallV = Math.max(this.fallV, -i.vy)
     }
     const justLanded = i.grounded && (this.lastMove === 'air' || this.lastMove === 'pound' || this.lastMove === 'airdash' || this.lastMove === 'wallrun')
@@ -236,7 +242,9 @@ export class Machine {
         if (i.airJumps < this.lastAirJumps && i.vy > 0) return 'jump2'
         if (cur === 'jump2' && this.sticky('jump2') && i.vy > -2) return 'jump2'
         if (i.vy > 0.5 && this.airT < 0.9) return 'jump'
-        return i.vy < -1 || this.airT > 0.4 ? 'fall' : 'jump'
+        // off a small edge without a jump: keep running for a moment, do not flash a jump pose
+        if (cur !== 'jump' && this.airT < 0.13 && LOCO.has(cur)) return cur
+        return i.vy < -1 || this.airT > 0.4 || cur !== 'jump' ? 'fall' : 'jump'
       }
     }
     // --- ground
@@ -254,9 +262,10 @@ export class Machine {
 
   /** Locomotion by speed, with a little hysteresis so it does not flicker. */
   private loco(hs: number, cur: AnimState): AnimState {
-    // gameplay speeds (docs/specs/movement-tuning.json: run 8.5, sprint 11.5 m/s)
+    // gameplay speeds (docs/specs/movement-tuning.json: run 8.5, sprint 11.5 m/s). The run edge sits between the two,
+    // so a normal run does not flicker into the sprint pose.
     const E_WALK = 3.5
-    const E_RUN = 8
+    const E_RUN = 9
     const E_FLOW = 11.8
     const up = (a: AnimState, edge: number): boolean => hs > edge * (cur === a ? 1.0 : 1.0)
     void up

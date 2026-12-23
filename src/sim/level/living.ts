@@ -2,6 +2,7 @@
 // craters and element objects (stone and ice walls, pillars, frost pool, ward).
 // Pure and deterministic (seeded rng, tick-derived timers). Destruction here is
 // sim state; the render layer adds debris as visuals only (docs/DECISIONS.md).
+import { heroDef } from '../../data/heroes'
 import { cos, sin } from '../dmath'
 import { next } from '../rng'
 import { makeObb, type Obb } from '../physics/geom'
@@ -118,6 +119,11 @@ export function envHit(w: World, t: ReturnType<typeof aliveList>[number], dmg: n
   if (t.hp <= 0) w.killQueue.push(t.id)
 }
 const aliveList = (w: World): World['fighters'] => w.fighters.filter(f => f.act !== ACT.DEAD)
+
+const fireProof = (hero: string): boolean => {
+  const sh = heroDef(hero).shift
+  return sh?.kind === 'element' && sh.element === 'fire'
+}
 
 // --- per tick ------------------------------------------------------------------
 export function stepLiving(w: World): void {
@@ -409,6 +415,7 @@ function stepFires(w: World): void {
     fr.t -= 1
     for (const f of w.fighters) {
       if (f.act === ACT.DEAD) continue
+      if (fireProof(f.hero)) continue // fire heroes walk through fire
       if (sq(f.pos.x - fr.x) + sq(f.pos.z - fr.z) < 1.6 && Math.abs(f.pos.y - fr.y) < 1.8) f.burnT = Math.max(f.burnT, T(2.5))
     }
     // ignite flammable walls near the fire; a burning wall spreads fire
@@ -469,6 +476,7 @@ function stepObjs(w: World): void {
     const o = lv.objs[k]!
     const age = w.tick - o.born
     let dead = age >= o.life || o.hp <= 0
+    if (o.kind === OBJ.PILLAR && o.obb >= 0 && w.tick - o.born <= PILLAR_RISE) risePillar(w, o)
     if (o.kind === OBJ.FROST_POOL) {
       for (const f of w.fighters) {
         if (f.act === ACT.DEAD) continue
@@ -519,11 +527,50 @@ export function spawnObject(w: World, owner: number, kind: number, x: number, y:
   let obb = -1
   if (kind === OBJ.STONE_WALL || kind === OBJ.PILLAR || kind === OBJ.ICE_WALL) {
     const b = makeObb(w.geo.obbs.length, { x, y: y + hy, z }, { x: hx, y: hy, z: hz }, yaw, 0, 0, kind === OBJ.ICE_WALL ? 'ice' : 'stone')
+    if (kind === OBJ.PILLAR) {
+      // starts below the floor, risePillar lifts it
+      b.c.y -= hy * 2
+      b.min.y -= hy * 2
+      b.max.y -= hy * 2
+    }
     w.geo.obbs.push(b)
     obb = w.geo.obbs.length - 1
   }
   lv.objs.push({ kind, obb, x, y, z, r: hx, hp, born: w.tick, life: T(life), owner })
   w.events.push({ kind: 'break', f: owner, x, y, z, a: 3 })
+}
+
+const PILLAR_RISE = 13 // ticks
+
+/** The pillar grows out of the ground. It carries its maker up and throws an enemy into the air. */
+function risePillar(w: World, o: Obj): void {
+  const b = w.geo.obbs[o.obb]!
+  const k = Math.min(1, (w.tick - o.born + 1) / PILLAR_RISE)
+  const top = o.y + b.half.y * 2 * k * (2 - k)
+  b.c.y = top - b.half.y
+  b.min.y = b.c.y - b.half.y
+  b.max.y = top
+  for (const f of w.fighters) {
+    if (f.act === ACT.DEAD || sq(f.pos.x - o.x) + sq(f.pos.z - o.z) > sq(b.half.x + 0.4) || f.pos.y > top + 0.05 || f.pos.y < o.y - 1) continue
+    f.pos.y = top
+    f.airTopY = top
+    if (f.team === w.fighters[o.owner]?.team) {
+      f.vel.y = 0
+      f.hang = 0
+      f.grounded = true
+      if (f.state === 'air') {
+        f.state = 'ground'
+        f.st = 0
+      }
+    } else {
+      f.vel.y = 13
+      f.grounded = false
+      if (f.state !== 'launched') {
+        f.state = 'air'
+        f.st = 0
+      }
+    }
+  }
 }
 
 /**

@@ -2,7 +2,7 @@
 // fracture (big -> 8 smaller -> debris), a support graph, falling groups, debris
 // bodies. Deterministic: fixed iteration order, seeded rng only, no wall clock.
 import { makeObb, terrainAt, capsuleContacts, type Contact } from './geom'
-import { LIMITS, type Chunk, type Debris } from './phys'
+import { LIMITS, type Chunk, type Debris, type Group } from './phys'
 import { MAT, matIndex, type MaterialId } from './materials'
 import { next } from '../rng'
 import { cos, sin } from '../dmath'
@@ -107,6 +107,19 @@ function markDirty(w: World, st: number): void {
   }
 }
 
+/** A falling chunk that breaks or splits must leave its group (its slot can be reused at once). */
+function leaveGroup(p: World['phys'], i: number): Group | null {
+  if (p.chunks[i]!.struct >= 0) return null
+  for (const g of p.groups) {
+    const k = g.chunks.indexOf(i)
+    if (k >= 0) {
+      g.chunks.splice(k, 1)
+      return g
+    }
+  }
+  return null
+}
+
 /** Split a chunk into up to 8 smaller ones (keeps its damage ratio). Returns false if it is a leaf or the pool is full. */
 export function fracture(w: World, i: number): boolean {
   const p = w.phys
@@ -123,6 +136,7 @@ export function fracture(w: World, i: number): boolean {
   const bottom = c.y - c.hy
   const anchored = c.anchored
   const st = c.struct, mat = c.mat, burn = c.burn
+  const g = leaveGroup(p, i)
   freeObbSlot(w, c)
   c.alive = false
   p.live -= 1
@@ -136,7 +150,8 @@ export function fracture(w: World, i: number): boolean {
         const y = py - c.hy + hy * (2 * b + 1)
         const z = pz - c.hz + hz * (2 * d + 1)
         const maxHp = hpOf(mat, hx, hy, hz)
-        addChunk(w, { mat, x, y, z, hx, hy, hz, hp: maxHp * ratio, maxHp, struct: st, anchored: anchored && y - hy <= bottom + 1e-6, burn })
+        const id = addChunk(w, { mat, x, y, z, hx, hy, hz, hp: maxHp * ratio, maxHp, struct: st, anchored: anchored && y - hy <= bottom + 1e-6, burn })
+        if (g) g.chunks.push(id) // the pieces keep falling
       }
   markDirty(w, st)
   return true
@@ -163,6 +178,7 @@ export function breakChunk(w: World, i: number, vx: number, vy: number, vz: numb
   const n = Math.min(4, Math.max(1, Math.round(vol / (m.leaf * m.leaf * m.leaf) * 2)))
   const r = Math.min(0.3, Math.max(0.08, m.leaf * 0.3))
   const x = c.x, y = c.y, z = c.z, st = c.struct, mat = c.mat
+  leaveGroup(p, i)
   freeObbSlot(w, c)
   c.alive = false
   p.live -= 1
@@ -354,7 +370,7 @@ function landGroup(w: World, gi: number, vy: number): void {
     if (f.hp <= 0) w.killQueue.push(f.id)
   }
   const n = g.chunks.length
-  for (const i of g.chunks) {
+  for (const i of [...g.chunks]) {
     const c = p.chunks[i]!
     c.struct = -1
     breakChunk(w, i, 0, 2, 0)
@@ -368,6 +384,11 @@ function stepGroups(w: World): void {
   const p = w.phys
   for (let gi = 0; gi < p.groups.length; gi++) {
     const g = p.groups[gi]!
+    if (g.chunks.length === 0) {
+      p.groups.splice(gi, 1)
+      gi--
+      continue
+    }
     g.vy = Math.max(-25, g.vy - G * DT)
     const dy = g.vy * DT
     let land = false

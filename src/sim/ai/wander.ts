@@ -6,7 +6,9 @@ import { ACT } from '../fighter'
 import type { Fighter } from '../fighter'
 import { AIM_UNITS, BTN, type Intent } from '../input'
 import { next } from '../rng'
+import { SLOTS } from '../abilities/engine'
 import type { World } from '../world'
+import { launchReady } from '../combat/moves'
 import { abilityOf, SLOT_KEYS } from '../abilities/engine'
 import { formLevel } from '../abilities/forms'
 import { heroDef } from '../../data/heroes'
@@ -78,12 +80,16 @@ export function botIntent(w: World, f: Fighter): Intent {
     const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)
     pitch = Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS)
     if (dist < 2.3) {
-      mz = 20
+      // high above the enemy (on a pillar or a roof): walk off and slam
+      mz = f.grounded && f.pos.y - foe!.pos.y > 1.2 ? 127 : 20
       const ph = (w.tick + f.id * 11) % 96
-      const foeAir = !foe!.grounded && foe!.pos.y - f.pos.y > 0.6
+      const foeAir = !foe!.grounded && foe!.pos.y - f.pos.y > (f.grounded ? 0.6 : -0.6)
       if (heroDef(f.hero).moves && skill > 0.25) {
         // M4 moves: string, then a heavy or a launcher; air light on a juggled foe; slam from above; counter after a block
         if (f.act === ACT.GUARD && f.counterT > 0) buttons |= BTN.LIGHT
+        // the air launch combo: two hits, launcher, three or four hits in the air, slam
+        else if (f.grounded && launchReady(f) && f.act === ACT.ATTACK && r < 0.35 * skill) buttons |= BTN.HEAVY
+        else if (!f.grounded && foeAir && foe!.juggle >= 4) buttons |= (f.prevButtons & BTN.HEAVY) !== 0 ? 0 : BTN.HEAVY
         else if (!f.grounded && f.pos.y - foe!.pos.y > 1.2 && ph % 24 < 4) buttons |= BTN.HEAVY // slam
         else if (foeAir || !f.grounded) {
           if ((w.tick + f.id) % 8 < 3) buttons |= BTN.LIGHT
@@ -102,16 +108,25 @@ export function botIntent(w: World, f: Fighter): Intent {
     if (f.act === ACT.GUARD && foe!.act === ACT.LIGHT) buttons |= BTN.GUARD
     // abilities: try one slot now and then when it is ready
     if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && r < 0.05 + 0.1 * skill) {
-      const s0 = Math.floor(next(w.rng) * 4) % 4
-      for (let k = 0; k < 4; k++) {
-        const s = (s0 + k) % 4
+      const s0 = Math.floor(next(w.rng) * SLOTS) % SLOTS
+      for (let k = 0; k < SLOTS; k++) {
+        const s = (s0 + k) % SLOTS
+        if (s >= 6) continue // defence has its own rules below
         const ab = abilityOf(f, s)
         if (!ab || f.ch[s]! <= 0 || (ab.minForm ?? 0) > formLevel(f) || (f.clone > 0 && s !== 0)) continue
-        if (s === 3 && dist > 8) continue
+        if (s === 3 && dist > 8 && ab.do[0]?.kind !== 'dragon') continue
         buttons |= SLOT_KEYS[s]!
         break
       }
     }
+  }
+  // defence skills: against a close attack, against shots, or when hurt
+  if (foe !== null && f.act === ACT.NONE && f.dfT <= 0 && next(w.rng) < 0.03 + 0.12 * skill) {
+    const close = dist < 3.4 && (foe.act === ACT.LIGHT || foe.act === ACT.ATTACK || foe.act === ACT.CAST)
+    const shot = w.shots.some(s => w.fighters[s.owner]?.team !== f.team && (s.x - f.pos.x) * (s.x - f.pos.x) + (s.z - f.pos.z) * (s.z - f.pos.z) < 64)
+    const low = f.hp < f.maxHp * 0.5 && dist < 14
+    if (close && abilityOf(f, 7) && f.ch[7]! > 0) buttons = SLOT_KEYS[7]!
+    else if ((shot || low || close) && abilityOf(f, 6) && f.ch[6]! > 0) buttons = SLOT_KEYS[6]!
   }
   if (f.touchWallX !== 0 || f.touchWallZ !== 0 || r < 0.01 * skill) buttons |= BTN.JUMP
   if (!fighting && r > 1 - 0.004 * skill) buttons |= BTN.SHIFT

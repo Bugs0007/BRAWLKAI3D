@@ -29,6 +29,7 @@ export type EventKind =
   | 'shift_end'
   | 'shift_denied'
   | 'fall'
+  | 'follow' // air launch: a = 0 the attacker flies up after src, 1 he is there
   | 'swing' // a = combo step 0..2
   | 'hit' // a = damage dealt
   | 'block'
@@ -47,6 +48,9 @@ export type EventKind =
   | 'transform'
   | 'denied'
   | 'clash'
+  | 'dragon' // a: 0 called, 1 bite, 2 end
+  | 'defend' // a defence skill starts, a = 1 cloak 2 shell 3 stone 4 mirror
+  | 'warded' // a defence worked: a = 1 shot absorbed, 2 shot reflected, 3 thorns, 4 counter
   | 'break' // a: 0 wall, 1 ice, 2 prop, 3 object raised
   | 'crater'
   | 'impact' // a = energy in joules, x y z = point

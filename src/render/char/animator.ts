@@ -2,7 +2,7 @@
 // layers, cross-fades from the last output pose (no pops), then adds lean,
 // look-at and foot placement. Render only: reads the fighter, never writes it.
 import { standPose } from './stand'
-import { cleanLoco, cleanSprint, levelHead, LOCO, type LocoStyle } from './walk'
+import { cleanAir, cleanLoco, cleanSprint, levelHead, LOCO, type LocoStyle } from './walk'
 import * as THREE from 'three/webgpu'
 import { combat as C, heroCombat } from '../../sim/combat/tuning'
 import { currentMove } from '../../sim/combat/moves'
@@ -70,7 +70,7 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     reactDir: f.reactDir,
     reactH: f.reactH,
     reactT: f.reactT,
-    move: wall ? 'ground' : f.state === 'skyflight' ? 'air' : f.state, // sky flight plays the flight states
+    move: wall ? 'ground' : f.state === 'skyflight' ? 'air' : f.follow ? 'airdash' : f.state, // sky flight plays the flight states
     st: f.st / 60,
     grounded: wall || f.grounded,
     vx: wall ? 0 : f.vel.x,
@@ -91,6 +91,7 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     fly: f.fly === 1 || f.state === 'skyflight',
     crouch: (f.prevButtons & 2) !== 0,
     wallMode: wall ? 0 : f.wallMode,
+    climb: f.state === 'ledge' ? f.climb / 13 : 0,
     castSlot: f.cast,
     castI: f.castI,
     castLen,
@@ -322,6 +323,7 @@ export class Animator {
     // clean sprint builds the upper body itself, the mocap sprint plays the clip as it is: no state layers
     const dl = (def.fallbackOnly && clipBaked) || this.sprinting || mocapSprint ? undefined : def.layers?.(p)
     if (dl) applyLayers(this.a, dl)
+    if (this.clean && (state === 'jump' || state === 'jump2' || state === 'fall')) cleanAir(this.a, this.ch.rig, ease(sat(0.5 - i.vy / 6)))
     if (loco && !this.sprinting) levelHead(this.a, this.ch.rig, loco)
     // sprint arm pump: elbows near 90 degrees, the arm opposite the forward leg swings forward (driven by the gait phase)
     if (!loco && this.gaitW > 0.01 && (state === 'run' || state === 'sprint' || state === 'flowsprint')) {
@@ -352,7 +354,7 @@ export class Animator {
     const grounded = def.ground && i.grounded
     // lean into turns and acceleration (grounded locomotion only)
     const locoLike = state === 'run' || state === 'sprint' || state === 'flowsprint' || state === 'walk'
-    const wantLean = locoLike ? Math.max(-0.25, Math.min(0.3, this.accel * 0.012 + (state === 'sprint' || state === 'flowsprint' ? 0.05 : 0.02))) : 0
+    const wantLean = locoLike ? Math.max(-0.25, Math.min(0.3, this.accel * 0.012 + (state === 'flowsprint' ? 0.14 : state === 'sprint' ? 0.05 : state === 'run' ? 0.11 : 0.02))) : 0
     const wantBank = locoLike ? Math.max(-0.35, Math.min(0.35, this.turn * 0.07 * sat(hs / 4))) : 0
     this.lean += (wantLean - this.lean) * (1 - Math.exp(-dt * 9))
     this.bankR += (wantBank - this.bankR) * (1 - Math.exp(-dt * 9))
@@ -436,11 +438,11 @@ export class Animator {
     // clean sprint: the foot lands closer in front of the hip (knee bent at contact)
     const af = (this.sprinting ? 0.25 : 0.36) * L
     const ab = (this.sprinting ? 0.46 : 0.56) * L
-    const spm = 200 + 75 * sat((Math.max(v, 4) - 6) / 6.5)
+    const spm = 180 + 55 * sat((Math.max(v, 4) - 6) / 6.5)
     const T = 120 / spm
     const d = Math.max(0.1, Math.min(0.35, (af + ab) / (Math.max(v, 4) * T)))
     // clean sprint: the heel rises less (the foot tips over the toes instead) and folds higher in recovery
-    return { T, d, L, af, ab, hl: (this.sprinting ? 0.12 : 0.22) * L, hj: (this.sprinting ? 0.985 : 0.92) * L, rec: this.sprinting ? 0.55 : 0.42 }
+    return { T, d, L, af, ab, hl: (this.sprinting ? 0.12 : 0.18) * L, hj: (this.sprinting ? 0.985 : 0.955) * L, rec: this.sprinting ? 0.55 : 0.3 }
   }
 
   /** Put the feet on the gait: stance feet fixed on the ground, swing feet in an arc. w blends from the clip legs. */
@@ -717,15 +719,16 @@ function locoStyle(state: AnimState): LocoStyle | null {
 export const SPRINT_SWING: [number, number, number][] = [
   // k, z (x leg length L, + = behind the hip), y (x L, from the hip joint down: negative)
   [0, NaN, NaN], // toe-off: filled in (gait ab, ankle height)
-  [0.22, 0.24, -0.4], // heel under the buttock (the knee folds right after toe-off)
-  [0.55, -0.12, -0.42], // knee drive: foot under and behind the knee
-  [0.8, -0.42, -0.62], // shin opens forward
+  [0.2, 0.56, -0.72], // the leg trails after toe-off: the legs make a split in the flight
+  [0.42, 0.18, -0.35], // heel under the buttock
+  [0.66, -0.3, -0.46], // knee drive: foot in front of and below the hip
+  [0.86, -0.46, -0.82], // shin reaches forward and down
   [1, NaN, NaN], // strike: filled in (gait af)
 ]
 export function sprintSwing(k: number, hipY: number, fh: number, L: number, ab: number, af: number, land: number, hl: number, vTs: number): [number, number] {
   const P = SPRINT_SWING.map(([t, z, y]) => [t, z * L, hipY + y * L] as [number, number, number])
   P[0] = [0, ab, fh + hl]
-  P[4] = [1, -af, fh + land]
+  P[P.length - 1] = [1, -af, fh + land]
   // end tangents (per unit k): leaving toe-off still moving back and up a little; arriving with a small paw-back
   const t0 = [0.08 * vTs, 1.4 * L], t4 = [0.1 * vTs, -0.4 * L]
   let i = 0
