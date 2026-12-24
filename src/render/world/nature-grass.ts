@@ -6,14 +6,16 @@ import { SIZE, VILLAGE } from '../../data/maps/sky-temple-layout'
 import type { Tier } from '../quality'
 import type { FrameInfo, WorldCtx } from './index'
 import { marksV, pushV } from './react-field'
-import { clamp, clock, type GroundMap, lerp, meadow, type N, nzv, rgb, rng, type Rng, sstep, WIND, type Zones } from './nature-common'
+import { clamp, clock, isleAt, ISLES, type GroundMap, lerp, meadow, type N, nzv, rgb, rng, type Rng, sstep, WIND, type Zones } from './nature-common'
 
 const SPEC: Record<Tier, { density: number; far: number; full: number; flowers: number }> = {
   high: { density: 15, far: 62, full: 13, flowers: 1 },
   medium: { density: 9, far: 44, full: 9, flowers: 0.6 },
   low: { density: 4.5, far: 28, full: 6, flowers: 0.35 },
 }
-const CHUNKS = 14
+const CHUNKS = 23
+/** tufts per island, 1 = the full meadow */
+const THICK: Record<string, number> = { main: 1, gorge: 1, market: 0.7, forge: 0.13, crystal: 0, arena: 0.75 }
 const PUSH = 6
 
 /** one tuft: blades fan out, each a bent tapered strip. position.y is 0..1 along the blade */
@@ -148,13 +150,15 @@ export function buildGrass(ctx: WorldCtx, map: GroundMap, zones: Zones): Meadow 
   const chunks: Chunk[] = []
   for (let cj = 0; cj < CHUNKS; cj++) for (let ci = 0; ci < CHUNKS; ci++) {
     const x0 = ci * cs - SIZE / 2, z0 = cj * cs - SIZE / 2
-    if (Math.hypot(x0 + cs / 2, z0 + cs / 2) > 68) continue
+    const land = isleAt(x0 + cs / 2, z0 + cs / 2)
+    if (Math.hypot(x0 + cs / 2 - land.x, z0 + cs / 2 - land.z) > land.r + 11) continue
     const list: number[] = []
-    const want = Math.round(cs * cs * spec.density)
+    const want = Math.round(cs * cs * spec.density * THICK[land.id]!)
     for (let k = 0; k < want; k++) {
       const x = x0 + r() * cs, z = z0 + r() * cs
       const e = zones.edge(x, z)
       if (e < 0.3) continue
+      if (land.id === 'forge' && zones.bed(x, z) < 2.4 + r()) continue
       const p = zones.path(x, z) - 1.75 + (r() - 0.5) * 0.8, b = zones.bed(x, z) - 0.55 + (r() - 0.5) * 0.5, q = zones.court(x, z) - 0.05
       const room = Math.min(p, b, q * 1.6)
       if (room < 0) continue
@@ -184,8 +188,10 @@ export function buildGrass(ctx: WorldCtx, map: GroundMap, zones: Zones): Meadow 
     chunks.push({ geo, mesh, x: cx, z: cz, n })
   }
 
-  // ---- flowers: drifts of one colour, and a few loners
-  {
+  // ---- flowers: drifts of one colour, and a few loners. One mesh per island
+  const petals = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide })
+  for (const [id, some] of [['main', 1], ['gorge', 0.3], ['market', 0.22]] as const) {
+    const land = ISLES.find(i => i.id === id)!, wide = land.r / 55
     const cols = [rgb(0xe8402c), rgb(0xfff6ea), rgb(0x3f63e8), rgb(0xffc62e), rgb(0xf58ab8)]
     const at: number[] = [], tint: number[] = []
     const add = (x: number, z: number, c: number): void => {
@@ -194,19 +200,23 @@ export function buildGrass(ctx: WorldCtx, map: GroundMap, zones: Zones): Meadow 
       at.push(x, z, r() * 6.283, 0.34 + r() * 0.24)
       tint.push(cols[c]![0] * k, cols[c]![1] * k, cols[c]![2] * k)
     }
-    for (let d = 0; d < 135 * spec.flowers; d++) {
-      const a = r() * 6.283, q = 14 + Math.sqrt(r()) * 41, x = Math.cos(a) * q, z = Math.sin(a) * q, c = (r() * 5) | 0, R = 1.2 + r() * 2.8
+    for (let d = 0; d < 135 * spec.flowers * some; d++) {
+      const a = r() * 6.283, q = (14 + Math.sqrt(r()) * 41) * wide, x = land.x + Math.cos(a) * q, z = land.z + Math.sin(a) * q, c = (r() * 5) | 0, R = 1.2 + r() * 2.8
       for (let i = 0; i < 24; i++) { const b = r() * 6.283, l = R * Math.sqrt(r()) * (0.6 + r()); add(x + Math.cos(b) * l, z + Math.sin(b) * l, r() < 0.86 ? c : (r() * 5) | 0) }
     }
-    for (let i = 0; i < 700 * spec.flowers; i++) add((r() - 0.5) * 110, (r() - 0.5) * 110, (r() * 5) | 0)
+    for (let i = 0; i < 700 * spec.flowers * some; i++) add(land.x + (r() - 0.5) * 110 * wide, land.z + (r() - 0.5) * 110 * wide, (r() * 5) | 0)
     const f = flower(), geo = new THREE.InstancedBufferGeometry(), n = at.length / 4
     geo.setAttribute('position', f.getAttribute('position'))
     geo.setAttribute('kind', f.getAttribute('kind'))
     geo.setAttribute('iData', new THREE.InstancedBufferAttribute(new Float32Array(at), 4))
     geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(new Float32Array(tint), 3))
     geo.instanceCount = n
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 62)
-    const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide })
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(land.x, land.y, land.z), land.r + 7)
+    const mesh = new THREE.Mesh(geo, petals)
+    mesh.receiveShadow = true
+    group.add(mesh)
+    if (id !== 'main') continue
+    const m = petals
     const d: N = attribute('iData', 'vec4'), pos: N = attribute('position', 'vec3'), kind: N = attribute('kind', 'float')
     const c = cos(d.z), s = sin(d.z)
     const camD = vec3(d.x, 0, d.y).sub(cameraPosition).xz.length()
@@ -223,9 +233,6 @@ export function buildGrass(ctx: WorldCtx, map: GroundMap, zones: Zones): Meadow 
     m.colorNode = mix(mix(m.colorNode as N, vec3(0.02, 0.015, 0.015), smoothstep(0.15, 0.45, ff.x)), vec3(0.75, 0.9, 1), smoothstep(0.08, 0.4, ff.y).mul(0.85)).mul(mix(float(1), float(0.6), smoothstep(0.1, 0.5, ff.z)))
     m.emissiveNode = varying(attribute('iTint', 'vec3') as N).mul(smoothstep(0.4, 0.6, k)).mul(0.1).mul(smoothstep(0.4, 0.1, ff.x)).add(vec3(3, 0.7, 0.08).mul(smoothstep(0.92, 0.99, ff.x)))
     m.normalNode = transformNormalToView(vec3(0, 1, 0))
-    const mesh = new THREE.Mesh(geo, m)
-    mesh.receiveShadow = true
-    group.add(mesh)
   }
 
   return {

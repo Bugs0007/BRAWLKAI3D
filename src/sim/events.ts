@@ -13,7 +13,6 @@ export type EventKind =
   | 'slidejump'
   | 'vault'
   | 'ledge'
-  | 'airdash'
   | 'pound'
   | 'firedash'
   | 'firedash_end'
@@ -58,7 +57,12 @@ export type EventKind =
   | 'bonk' // ceiling hit
   | 'groundbounce' // heavy slam into the floor
   | 'shatter' // a chunk broke, a = material index
+  | 'solid' // a column, wall or roof slab of a landmark broke: a = box index, x y z = the hit
+  | 'demolish' // a whole landmark comes down: a = landmark index
   | 'collapse' // a group of chunks fell and broke, a = chunk count
+  | 'pad' // a wind pad throws a fighter: a = pad index
+  | 'rail' // a fighter lands on a slide rail: a = rail index
+  | 'lava' // a fighter touched lava
   | 'debris_hit' // debris hit a fighter, a = damage
   | 'hitfx' // move hit: f = target, src = attacker, a = damage, x y z = contact point
   | 'bodyhit' // two fighters collided, a = damage

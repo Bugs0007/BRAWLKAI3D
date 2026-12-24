@@ -15,7 +15,7 @@ import { hangUp, LAUNCH, launchFighter } from '../physics/launch'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { SHIFT_STATES } from '../movement/flow'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
-import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd } from '../abilities/forms'
+import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
 
 export type Proj = { id: number; owner: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; speed: number; born: number; dmg: number; kb: number; charge: number }
 export type Orb = { x: number; y: number; z: number; on: boolean }
@@ -27,8 +27,8 @@ function emit(w: World, kind: Parameters<typeof w.events.push>[0]['kind'], f: Fi
   w.events.push({ kind, f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a })
 }
 
-export function makeOrbs(w: Pick<World, 'geo'>): Orb[] {
-  return C.orbs.spots.map(([x, z]) => {
+export function makeOrbs(w: Pick<World, 'geo'> & Partial<Pick<World, 'level'>>): Orb[] {
+  return (w.level?.orbs ?? C.orbs.spots).map(([x, z]) => {
     const h = terrainAt(w.geo.hf, x!, z!)
     return { x: x!, y: (h?.h ?? 0) + 1, z: z!, on: false }
   })
@@ -87,11 +87,11 @@ function autoFace(w: World, f: Fighter, i: Intent): void {
 
 const ATTACKS = BTN.LIGHT | BTN.HEAVY
 
-/** An attack or a skill leaves a Shift move, slide, roll or air dash at once and keeps the speed. */
+/** An attack or a skill leaves a Shift move, slide or roll at once and keeps the speed. */
 function leaveMove(w: World, f: Fighter, pressed: number): void {
   if (f.act !== ACT.NONE || f.st < 5) return
   const shift = SHIFT_STATES[f.state] === true
-  if (!shift && f.state !== 'slide' && f.state !== 'roll' && f.state !== 'airdash') return
+  if (!shift && f.state !== 'slide' && f.state !== 'roll') return
   if ((pressed & ATTACKS) === 0 && !skillReady(f, pressed)) return
   f.state = f.grounded ? 'ground' : 'air'
   f.st = 0
@@ -119,7 +119,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   }
   const started = abilityInput(w, f, i, pressed)
   void started
-  const maxPoise = hc.poise
+  const maxPoise = Math.max(hc.poise, formDef(f)?.poise ?? 0)
   if (maxPoise > 0 && f.poise < maxPoise && f.act !== ACT.STAGGER) f.poise = Math.min(maxPoise, f.poise + C.poise_regen / 60)
   if (f.act !== ACT.GUARD && f.guardHp < C.guard.max) f.guardHp = Math.min(C.guard.max, f.guardHp + C.guard.regen / 60)
 
@@ -218,7 +218,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
     case ACT.ATTACK: {
       const r = attackTick(w, f, i, pressed, yaw)
       mv = r.mv
-      mask = (i.buttons & ~(BTN.JUMP | BTN.DASH | BTN.SHIFT | BTN.CROUCH)) | (i.buttons & r.free)
+      mask = (i.buttons & ~(BTN.JUMP | BTN.SHIFT | BTN.CROUCH)) | (i.buttons & r.free)
       if (!f.grounded && f.act === ACT.ATTACK) {
         const m = movesOf(f)
         void m
@@ -233,7 +233,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
         break
       }
       mv = castTick(w, f, i)
-      if (f.hang > 0 && !f.grounded) mask &= ~(BTN.JUMP | BTN.DASH | BTN.SHIFT | BTN.CROUCH)
+      if (f.hang > 0 && !f.grounded) mask &= ~(BTN.JUMP | BTN.SHIFT | BTN.CROUCH)
       break
     }
     case ACT.STAGGER: {
@@ -302,6 +302,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     return
   }
   if (t.bT > 0 && t.bReduce > 0) dmg *= 1 - t.bReduce
+  dmg *= 1 - (formDef(t)?.reduce ?? 0)
   // counter stance: the hit does nothing, the answer comes from the cast
   if (t.pyT > 0 && dmgIn > 0) {
     t.pyT = 0
@@ -403,6 +404,18 @@ function pushBack(t: Fighter, kx: number, kz: number, kb: number, up: number, al
 }
 
 function applyDamage(w: World, a: Fighter, t: Fighter, dmg: number): void {
+  // Boulder's hovering stones are armour: one of them takes half of a real hit and breaks
+  if (dmg >= 4) {
+    const i = w.rocks.findIndex(r => r.owner === t.id)
+    if (i >= 0) {
+      const r = w.rocks[i]!
+      w.rocks.splice(i, 1)
+      w.events.push({ kind: 'break', f: t.id, x: r.x, y: r.y, z: r.z, a: 0 })
+      dmg *= 0.5
+    }
+  }
+  if (a !== t) addPower(a, dmg * POWER.deal)
+  addPower(t, dmg * POWER.take)
   const before = formOf(t)
   const take = Math.min(t.formHp, dmg)
   t.formHp -= take
@@ -428,6 +441,7 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
   t.actT = 0
   t.respawnT = ticks(C.respawn_time)
   t.deaths += 1
+  t.power *= POWER.keep
   t.formHp = 0
   t.kbT = 0
   if (t.lastHitBy >= 0 && t.lastHitT > 0) {
@@ -563,6 +577,7 @@ export function stepWorldCombat(w: World): void {
       const dz = f.pos.z - o.z
       if (dx * dx + dz * dz <= C.orbs.radius * C.orbs.radius && Math.abs(f.pos.y + 0.9 - o.y) < 2) {
         f.formHp = Math.min(maxFormHp(f.hero), f.formHp + layerOf(f.hero))
+        addPower(f, POWER.orb)
         if (!w.infOrbs) o.on = false
         emit(w, 'orb', f, formOf(f))
         break

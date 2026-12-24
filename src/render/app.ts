@@ -6,14 +6,16 @@ import { MoveLab } from '../dev/move-lab'
 import { ghostArcs, shiftPreview } from '../dev/ghost'
 import { SHIFT_STATES } from '../sim/movement/flow'
 import { PlayHud } from './hud'
-import { KeyboardMouse } from '../input/keyboard-mouse'
+import { InputHub } from '../input/hub'
+import { TouchUi } from './ui/touch-ui'
 import { NO_INPUT, quantYaw as quantYawOf, type Intent } from '../sim/input'
 import { DT, snapshotHash, step, type World } from '../sim/world'
 import { buildArena, type ArenaView } from './arena'
 import { Atmosphere } from './atmosphere'
 import { Post } from './post'
 import { buildWorldView } from './world'
-import { storedWallCam, wallYaw } from './wallcam'
+import { storedPowerCam, storedWallCam, wallYaw } from './wallcam'
+import { PowerMoment } from './fx/awaken'
 import { CameraRig } from './camera'
 import { quantYaw } from '../sim/input'
 import { raycast } from '../sim/physics/geom'
@@ -122,12 +124,13 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   scene.add(hb.group)
   const tp = opts.train ? new TrainPanel(document.body, world) : null
   if (tp) tp.onHitboxes = on => (hb.on = on)
-  if (tp) window.addEventListener('keydown', e => e.code === 'KeyT' && !e.repeat && tp.reset())
+  if (tp) window.addEventListener('keydown', e => e.code === 'KeyB' && !e.repeat && tp.reset())
 
   const rig = new CameraRig(window.innerWidth / window.innerHeight)
   const post = new Post(renderer, scene, rig.camera, tier)
+  const moment = new PowerMoment()
   const look = new THREE.Vector3()
-  const km = new KeyboardMouse(renderer.domElement)
+  const km = new InputHub(renderer.domElement)
   km.onZoom = d => rig.zoom(d)
   km.yaw = world.fighters[0]?.facing ?? 0
 
@@ -148,6 +151,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const hudText = document.getElementById('hudtext')!
   const playHud = new PlayHud(hud, lab || tp ? 300 : 0)
   playHud.setCamera(rig.camera)
+  const touchUi = new TouchUi(document.body, km)
   // faint preview of the Shift path while Shift is ready
   const previewGeo = new THREE.BufferGeometry()
   previewGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 64), 3))
@@ -184,6 +188,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   /** Camera and screen feel from this tick's events. */
   const feel = (events: readonly SimEvent[]): void => {
     const me = world.fighters[0]
+    moment.onEvents(events, world)
     for (const e of events) {
       const mine = e.f === 0 || e.src === 0
       const near = me ? Math.max(0, 1 - Math.hypot(e.x - me.pos.x, e.y - me.pos.y, e.z - me.pos.z) / 28) : 0
@@ -200,7 +205,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         else if (e.a > 9) post.punch.value = 0.45
       } else if (e.kind === 'hit' && e.f === 0) post.hurt.value = Math.min(1, post.hurt.value + 0.3)
       else if (e.kind === 'land' && e.f === 0) rig.land(e.a)
+      else if (e.kind === 'pad' && e.f === 0) rig.punch(9)
       else if (e.kind === 'pound' && near > 0) rig.shake(0.55 * near)
+      else if (e.kind === 'demolish') {
+        rig.shake(1.2 * near)
+        if (near > 0.3) post.punch.value = Math.max(post.punch.value, 0.5)
+      } else if (e.kind === 'solid') rig.shake(0.3 * near)
       else if (e.kind === 'crater' || e.kind === 'collapse') rig.shake(0.7 * near)
       else if (e.kind === 'blast' || e.kind === 'clash') rig.shake(Math.min(0.7, 0.12 + e.a * 0.07) * near)
       else if (e.kind === 'splat' || e.kind === 'groundbounce') rig.shake(0.45 * near)
@@ -223,7 +233,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       } else if (e.kind === 'follow' && (mine || e.src === 0)) {
         rig.punch(e.a === 0 ? 12 : 5)
         rig.shake(0.25)
-      } else if (e.f === 0 && (e.kind === 'airdash' || e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) rig.punch(9)
+      } else if (e.f === 0 && (e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) rig.punch(9)
       else if (e.kind === 'impact' && e.a > 15000) holdT = 0.07 // short hit stop on big impacts
     }
   }
@@ -240,6 +250,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     hb.onEvents(world.events)
     tp?.tick(world.events)
     playHud.onEvents(world.events, world)
+    km.onEvents(world.events, world)
   }
 
   probe.tick = world.tick
@@ -328,6 +339,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       savePrev()
     }
 
+    km.poll(dt, playHud.paused, world)
     if (!opts.capture && !playHud.paused) {
       if (holdT > 0) holdT -= dt
       else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : slowT > 0 ? 0.3 : 1)
@@ -354,8 +366,15 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     }
 
     // capture: animation time follows the sim ticks, so a frame strip shows the real poses
-    const vdt = opts.capture ? (world.tick - viewTick) * DT : dt
+    const fxdt = opts.capture ? (world.tick - viewTick) * DT : dt
     viewTick = world.tick
+    // a transformation near the player: dark moment, shake, and the picture (not the sim) runs slower for some frames
+    moment.update(world, alpha, fxdt)
+    const vdt = fxdt * moment.slow
+    post.dim.value = moment.dim
+    post.dimTint.value.setRGB(moment.tint[0], moment.tint[1], moment.tint[2])
+    if (moment.shake > 0) rig.shake(moment.shake)
+    if (moment.burst > 0) rig.punch(moment.burst * 4 + 6)
     views.update(world, prev, alpha, vdt, rig.camera.quaternion)
     lview.update(world, vdt, rig.camera.quaternion)
     post.punch.value = Math.max(post.punch.value, views.punch * 0.35)
@@ -400,6 +419,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       const camOff = opts.capture ? Number(new URLSearchParams(location.search).get('camyaw') ?? 0) : 0
       const yaw = opts.capture || opts.script ? (onWall ? 0 : me.facing + camOff) : km.yaw
       const pitch = opts.capture || opts.script ? -0.2 : km.pitch
+      if (moment.begins) moment.side = storedPowerCam() && !onWall ? rig.cineSide(target, yaw, moment.around(world, clear)) : 0
+      rig.cine(moment.side === 0 ? 0 : moment.cam, moment.side, views.sizeOf(0))
       rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, clear, wall, me.vel.x * Math.cos(yaw) - me.vel.z * Math.sin(yaw))
       if (cview.shake > 0.05) rig.shake(cview.shake * dt * 4)
     }
@@ -407,6 +428,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (me) {
       playHud.update(me, world.profiles[me.hero]!, now)
       playHud.updateCombat(world, me)
+      touchUi.update(me)
       previewTimer -= dt
       if (previewTimer <= 0) {
         previewTimer = 0.05

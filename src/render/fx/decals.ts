@@ -58,6 +58,9 @@ export class Decals {
   /** ground height at a point, near a given height */
   ground: (x: number, z: number, y: number) => number = (_x, _z, y) => y
 
+  /** the real floor (terrain or box) under a point */
+  floor: (x: number, z: number, y: number) => number = (_x, _z, y) => y
+
   constructor(readonly cap: number) {
     this.arr = new Float32Array(cap * V * STRIDE)
     this.buf = new THREE.InterleavedBuffer(this.arr, STRIDE)
@@ -81,6 +84,7 @@ export class Decals {
   }
 
   add(x: number, y: number, z: number, o: DecalSpec): void {
+    y = this.floor(x, z, y)
     const s = this.next
     this.next = (this.next + 1) % this.cap
     const rot = o.rot ?? Math.random() * 6.283
@@ -110,5 +114,27 @@ export class Decals {
     }
     this.buf.addUpdateRange(s * V * STRIDE, V * STRIDE)
     this.buf.needsUpdate = true
+  }
+
+  /** The ground was dug: marks near it go down with it. */
+  drop(x: number, z: number, r: number): void {
+    const d = this.arr
+    for (let s = 0; s < this.cap; s++) {
+      let moved = false
+      for (let v = 0; v < V; v++) {
+        const k = (s * V + v) * STRIDE
+        if (uTime.value - d[k + 6]! > Math.abs(d[k + 7]!)) break // faded
+        const px = d[k]!, pz = d[k + 2]!
+        if (Math.abs(px - x) > r || Math.abs(pz - z) > r) continue
+        const y = this.ground(px, pz, d[k + 1]!) + 0.025 + (s % 8) * 0.0015
+        if (y >= d[k + 1]! - 0.03) continue
+        d[k + 1] = y
+        moved = true
+      }
+      if (moved) {
+        this.buf.addUpdateRange(s * V * STRIDE, V * STRIDE)
+        this.buf.needsUpdate = true
+      }
+    }
   }
 }

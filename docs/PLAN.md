@@ -24,7 +24,7 @@ src/
   sim/            pure TS, no three.js imports. Deterministic. Runs in browser, Node server, tests.
     world.ts        one round: terrain, fighters, projectiles, element objects, orbs
     fighter/        state machine driven by an Intent each tick; flow movement; combat states
-    movement/       flow.ts (momentum, slide, wall run, wall kick, air dash, ground pound, vault), shift.ts (element moves)
+    movement/       flow.ts (momentum, slide, wall run, wall kick, ground pound, vault), shift.ts (element moves)
     physics/        own capsule controller: heightfield + OBB contacts, queries
     terrain/        heightfield, dig/gash/cap/slide, structures, element objects (hp, life, owner)
     elements/       rules table, clash matrix, status (wet, frozen, burning, slowed)

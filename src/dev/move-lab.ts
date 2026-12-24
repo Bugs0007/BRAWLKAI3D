@@ -42,7 +42,7 @@ export class MoveLab {
     this.root = document.createElement('div')
     this.root.id = 'lab'
     this.root.innerHTML = `<h3>MOVE LAB</h3><div class="help">Click the game to play. Esc frees the mouse for this panel.<br>
-WASD move · Space jump (twice = double jump, near a wall = wall kick) · Shift move · Q air dash · C slide / ground pound / drop · wheel zoom<br>Windows: pressing Shift 5 times opens Sticky Keys and steals focus. Turn it off in Settings &gt; Accessibility &gt; Keyboard.</div>`
+WASD move · Space jump (twice = double jump, near a wall = wall kick) · Shift move · C slide / ground pound / drop · wheel zoom<br>Windows: pressing Shift 5 times opens Sticky Keys and steals focus. Turn it off in Settings &gt; Accessibility &gt; Keyboard.</div>`
     const heroes = document.createElement('div')
     for (const h of HERO_IDS) {
       const b = document.createElement('button')
@@ -168,7 +168,7 @@ WASD move · Space jump (twice = double jump, near a wall = wall kick) · Shift 
       `vert     ${f.vel.y.toFixed(2)} m/s\n` +
       `height   ${f.pos.y.toFixed(2)} m\n` +
       `state    ${f.state}${f.grounded ? ' (grounded)' : ''}\n` +
-      `jumps    ${f.airJumps}  dashes ${f.airDashes}\n` +
+      `jumps    ${f.airJumps}\n` +
       `shift cd ${(f.shiftCd / 60).toFixed(2)} s\n` +
       `pos      ${f.pos.x.toFixed(1)}, ${f.pos.z.toFixed(1)}\n` +
       `fps      ${fps.toFixed(0)}`

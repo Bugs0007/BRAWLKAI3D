@@ -81,3 +81,6 @@
 - 2026-12-23: 20 new skills (keys 1-4 and V), 4 dragons, scenery that reacts to attacks. 664 unit tests pass. Waits for a play test on a real graphics card.
 - 2026-12-23: movement bug hunt (ledge, stairs, walls, edges, turns, air control, camera at walls). Waits for Bhagath's play test.
 - 2026-12-23: air launch combo, air hold, skill chains, Shift stamina, forward PROPEL, lifting pillar, Vercel files. 688 unit tests pass. Waits for a play test.
+- 2026-12-24: buildings blow up, hold E/F to grow, Caps Lock block, no air dash, Boulder's stones. Golden hash 855c6e82 -> 6749d65d (on purpose: air dash removed, new state). Waits for a play test.
+- 2026-12-24: power-up forms (rules, HUD bar, T key). The new looks are in work. Golden hash 6749d65d -> 8e5c9b22 (new state).
+- 2026-12-24: merge of map, heroes, forms, supers, pad and touch. 751 tests pass. Pushed at Bhagath's request.

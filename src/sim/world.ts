@@ -5,6 +5,8 @@ import { addBox, newStruct, stepPhys } from './physics/chunks'
 import { stepBodies } from './physics/bodies'
 import { botIntent } from './ai/wander'
 import { explodeEnv } from './level/living'
+import { restoreSolids, stepSolids } from './level/landmarks'
+import { stepRocks, type Rock } from './abilities/rocks'
 import { killFighter, combatPost, combatPre, deadTick, makeOrbs, stepWorldCombat, type Orb, type Proj } from './combat/combat'
 import type { Dragon } from './abilities/dragon'
 import { bufferSkill, stepAbilitiesWorld, initAbilities, type Shot, type Zone } from './abilities/engine'
@@ -47,6 +49,8 @@ export type World = {
   shots: Shot[]
   nextShot: number
   zones: Zone[]
+  /** stones that hover after a thump */
+  rocks: Rock[]
   dragons: Dragon[]
   /** training: no cooldowns */
   free: boolean
@@ -70,9 +74,9 @@ export function createWorld(setup: WorldSetup): World {
   const profiles = {} as Record<HeroId, Tuning>
   for (const h of HERO_IDS) profiles[h] = heroTuning(h)
   const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, level.spawns[(s.spawn ?? i) % level.spawns.length]!, s.bot ?? 0, s.team ?? i))
-  const w0 = { geo: level.geo }
+  const w0 = { geo: level.geo, level }
   for (const f of fighters) initAbilities(f)
-  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], dragons: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
   w.living = makeLiving(w)
   for (const s of level.structures ?? []) {
     const id = newStruct(w, s.name)
@@ -100,6 +104,8 @@ export function resetYard(w: World): void {
     for (const b of s.parts) addBox(w, id, b.mat, b.x, b.y, b.z, b.hx, b.hy, b.hz, b.fixed)
   }
   const lv = makeLiving(w)
+  restoreSolids(w)
+  w.living.solid = lv.solid
   w.living.props = lv.props
   w.living.fires = []
 }
@@ -149,8 +155,10 @@ export function step(w: World, intents: readonly Intent[]): void {
   stepBodies(w)
   stepWorldCombat(w)
   stepAbilitiesWorld(w)
+  stepRocks(w)
   stepLiving(w)
   stepPhys(w)
+  stepSolids(w)
   resolveLiving(w)
   // ice roads melt
   let k = 0
@@ -166,5 +174,5 @@ export function step(w: World, intents: readonly Intent[]): void {
 
 /** Hash of everything that decides the future of the round. */
 export function snapshotHash(w: World): string {
-  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, dragons: w.dragons, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
+  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, rocks: w.rocks, dragons: w.dragons, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
 }

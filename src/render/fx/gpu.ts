@@ -37,7 +37,7 @@ export class Inst {
     this.buf = new THREE.InstancedInterleavedBuffer(this.a, this.stride, 1)
     this.buf.setUsage(THREE.DynamicDrawUsage)
     this.geo.index = base.index
-    for (const k of ['position', 'normal', 'uv', 'edge']) {
+    for (const k of ['position', 'normal', 'uv', 'edge', 'bk']) {
       const at = base.getAttribute(k)
       if (at) this.geo.setAttribute(k, at)
     }

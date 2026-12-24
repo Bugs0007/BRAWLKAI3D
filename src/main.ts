@@ -86,6 +86,10 @@ async function main(): Promise<void> {
     const { startAnimLab } = await import('./dev/anim-lab')
     return startAnimLab(probe, params.has('webgl'))
   }
+  if (params.get('lab') === 'forms') {
+    const { startFormLab } = await import('./dev/form-lab')
+    return startFormLab(probe, params.has('webgl'))
+  }
   const labRaw = params.get('lab')
   const lab = labRaw === 'move' || labRaw === 'terrain' || labRaw === 'fx' ? labRaw : 'none'
   const { tier, auto } = initialTier(params)

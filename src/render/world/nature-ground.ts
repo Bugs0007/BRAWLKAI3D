@@ -1,11 +1,12 @@
 // The walkable surface: meadow, paths, stream bed, and the stone court with its emblem. Vertices are the sim's own.
 import * as THREE from 'three/webgpu'
-import { abs, atan, attribute, clamp as sclamp, cos, float, floor, fract, hash, max, min, mix, positionWorld, sin, smoothstep, step, texture, transformNormalToView, uniform, vec2, vec3 } from './nature-tsl'
-import { COURT, edgeDist, SIZE, TERRACE } from '../../data/maps/sky-temple-layout'
+import { abs, atan, attribute, cameraPosition, clamp as sclamp, cos, float, floor, fract, hash, max, min, mix, positionWorld, sin, smoothstep, step, texture, transformNormalToView, uniform, vec2, vec3 } from './nature-tsl'
+import { COURT, edgeDist, paved, SIZE, TERRACE } from '../../data/maps/sky-temple-layout'
+import { ARENA, RING, SQUARE } from '../../data/maps/isles'
 import type { Heightfield } from '../../sim/physics/geom'
 import { marks } from './react-field'
 import { reactSurface } from './react-look'
-import { clock, GroundMap, meadow, type N, nz, rimPoint, zoneNode, type Zones } from './nature-common'
+import { biome, clock, GroundMap, isleAt, ISLES, meadow, type N, nz, rimPoint, zoneNode, type Zones } from './nature-common'
 
 /** Emblem radius in metres. Ring stones go on to RINGS. */
 const EMBLEM = 4.3
@@ -123,20 +124,21 @@ function ringStones(p: N): Stone {
   return { edge: min(e1, e2), id: hash(i.mod(n).add(ring.mul(61)).add(900)), dir }
 }
 
-function courtMaterial(emblem: boolean): THREE.Material {
+type Paved = { x: number; z: number; hx: number; hz: number; emblem?: boolean; round?: boolean; /** the pavement ends in the meadow, not at a wall */ soft?: boolean }
+function courtMaterial(B: Paved): THREE.Material {
+  const emblem = B.emblem === true
   const m = new THREE.MeshLambertNodeMaterial()
   const w: N = positionWorld
-  const p: N = emblem ? vec2(w.x, w.z) : vec2(w.x, w.z.sub(TERRACE.z))
-  const B = emblem ? COURT : TERRACE
+  const p: N = vec2(w.x.sub(B.x), w.z.sub(B.z))
   const r = p.length()
   const lowF = nz(p.mul(0.021)), mid = nz(p.mul(0.11).add(0.3)), fine = nz(p.mul(0.6))
   // border of long kerb slabs
-  const toEdge = min(float(B.hx).sub(abs(p.x)), float(B.hz).sub(abs(p.y)))
+  const toEdge = B.round ? float(B.hx).sub(r) : min(float(B.hx).sub(abs(p.x)), float(B.hz).sub(abs(p.y)))
   const side = step(float(B.hx).sub(abs(p.x)), float(B.hz).sub(abs(p.y)))
-  const along = mix(p.x, p.y, side)
+  const along = B.round ? atan(p.y, p.x).mul(B.hx) : mix(p.x, p.y, side)
   const kerb = flags(vec2(along, toEdge), 1.15, 3.1)
   const body = flags(emblem ? vec2(p.x.add(0.6), p.y.add(0.55)) : p.yx, 1.55, 2.25)
-  const inKerb = step(toEdge, 1.15)
+  const inKerb = step(toEdge, B.round ? 1.1 : 1.15)
   let edge: N = mix(body.edge, kerb.edge, inKerb), id: N = mix(body.id, kerb.id.add(0.13), inKerb)
   let dir: N = mix(body.dir, vec2(0, 0), inKerb)
   let inlay: N = vec3(0), inEmblem: N = float(0), inRing: N = float(0)
@@ -179,6 +181,7 @@ function courtMaterial(emblem: boolean): THREE.Material {
   const lush = smoothstep(6.5, 0.4, toEdge.add(mid.r.sub(0.5).mul(7)))
   c = mix(c, mix(vec3(0.115, 0.09, 0.07), meadow(w.xz).mul(0.75), lush), joint)
   c = mix(c, meadow(w.xz).mul(0.9), smoothstep(0.62, 0.8, mid.g.add(lush.mul(0.32)).add(joint.mul(0.1))).mul(lush).mul(0.7))
+  if (B.soft) c = mix(c, meadow(w.xz).mul(mix(float(0.7), float(1), fine.g)), smoothstep(0.02, -0.12, toEdge.add(fine.g.sub(0.5).mul(0.3))))
   // crater: broken slab, then soil
   const dig = attribute('dig', 'float') as N
   const rs = reactSurface(c, marks(w.xz), w.xz, mid, fine, { puddle: true, crack: true })
@@ -209,6 +212,7 @@ function landMaterial(zones: Zones): THREE.Material {
   const nrm: N = attribute('normal', 'vec3')
   const warp = big.r.sub(0.5).mul(1.1).add(mid.g.sub(0.5).mul(0.7)).add(fine.g.sub(0.5).mul(0.22))
   const path = s.x.add(warp), bed = s.y.add(warp.mul(0.55))
+  const hot = biome(xz, float(0), float(0), float(0), float(1), float(0), float(0)), cold = biome(xz, float(0), float(0), float(0), float(0), float(1), float(0))
   // meadow floor: strokes that read as short grass between the blades
   const stroke = nz(vec2(xz.x.add(xz.y.mul(0.3)).mul(1.9), xz.y.mul(0.55)))
   let c: N = meadow(xz).mul(mix(float(0.62), float(1.02), stroke.g)).mul(mix(float(0.85), float(1.1), mid.r))
@@ -219,22 +223,35 @@ function landMaterial(zones: Zones): THREE.Material {
   const stoneK = smoothstep(0.3, 0.24, peb.b).mul(step(0.74, peb.a))
   dirt = mix(dirt.mul(float(1).sub(smoothstep(0.42, 0.3, peb.b).mul(step(0.74, peb.a)).mul(0.35))), mix(vec3(0.42, 0.36, 0.3), vec3(0.3, 0.3, 0.34), chips.a).mul(mix(float(0.8), float(1.2), fine.r)), stoneK)
   dirt = mix(dirt, dirt.mul(1.25), smoothstep(0.22, 0.12, chips.b).mul(step(0.7, chips.a)))
-  c = mix(c, vec3(0.13, 0.095, 0.04), smoothstep(2.25, 1.75, path).mul(0.6))
+  dirt = biome(xz, dirt, dirt.mul(vec3(0.62, 0.78, 0.7)), dirt, dirt.mul(vec3(0.42, 0.38, 0.4)), dirt.r.mul(vec3(0.75, 0.95, 1.25)), dirt.mul(vec3(1.15, 1.1, 1)))
+  c = mix(c, vec3(0.13, 0.095, 0.04), smoothstep(2.25, 1.75, path).mul(cold.mul(-0.6).add(0.6)))
   c = mix(c, dirt, smoothstep(1.78, 1.58, path))
   // bank and stream bed: wet earth, then round river stones
   let river: N = mix(vec3(0.2, 0.15, 0.09), vec3(0.34, 0.27, 0.17), mid.r)
   const rs = nz(xz.mul(0.145).add(0.6))
   river = mix(river.mul(0.62), mix(vec3(0.24, 0.26, 0.29), vec3(0.42, 0.37, 0.3), rs.a).mul(mix(float(0.8), float(1.15), fine.r)), smoothstep(0.44, 0.34, rs.b))
-  c = mix(c, vec3(0.16, 0.115, 0.055), smoothstep(0.95, 0.5, bed))
+  // forge: black crust beside the lava, with glowing cracks
+  const crust = nz(xz.mul(0.085).add(0.1)), seam = smoothstep(0.035, 0.0, abs(crust.g.sub(0.5)))
+  river = mix(river, mix(vec3(0.022, 0.018, 0.02), vec3(0.09, 0.07, 0.066), fine.r), hot)
+  // crystal shrine: a frozen lake. Deep clear ice, white frost, long cracks
+  const crackA = smoothstep(0.012, 0.0, abs(big.g.sub(0.5))), crackB = smoothstep(0.02, 0.0, abs(mid.r.sub(0.52)))
+  let ice: N = mix(vec3(0.035, 0.16, 0.27), vec3(0.11, 0.36, 0.5), mid.g)
+  ice = mix(ice, vec3(0.62, 0.8, 0.9), smoothstep(0.52, 0.78, big.r.mul(0.7).add(fine.r.mul(0.35))).mul(0.8))
+  ice = mix(ice, vec3(0.8, 0.95, 1), crackA.max(crackB.mul(0.5)).mul(0.75))
+  river = mix(river, ice, cold)
+  c = mix(c, biome(xz, vec3(0.16, 0.115, 0.055), vec3(0.09, 0.09, 0.05), vec3(0.16, 0.115, 0.055), vec3(0.03, 0.022, 0.022), vec3(0.6, 0.72, 0.84), vec3(0.16, 0.115, 0.055)), smoothstep(mix(float(0.95), float(2.6), hot), 0.5, bed))
   c = mix(c, river, smoothstep(0.4, 0.05, bed))
   // steep ground shows layered rock
   const steep = smoothstep(0.78, 0.66, nrm.y.add(mid.g.sub(0.5).mul(0.12)))
   const lay = nz(vec2(w.x.add(w.z).mul(0.05), w.y.mul(0.42)))
-  c = mix(c, mix(vec3(0.2, 0.18, 0.19), vec3(0.42, 0.35, 0.28), lay.r).mul(mix(float(0.75), float(1.15), fine.g)), steep)
+  const rock = mix(vec3(0.2, 0.18, 0.19), vec3(0.42, 0.35, 0.28), lay.r).mul(mix(float(0.75), float(1.15), fine.g))
+  c = mix(c, biome(xz, rock, rock.mul(vec3(0.62, 0.78, 0.66)), rock, rock.mul(vec3(0.4, 0.33, 0.35)), rock.r.mul(vec3(1.0, 1.35, 1.9)), rock), steep)
   const re = reactSurface(c, marks(xz), xz, mid, fine, { puddle: false, crack: true })
   c = soil(re.c, attribute('dig', 'float') as N, w, mid, fine)
   m.colorNode = c
-  m.emissiveNode = re.glow
+  const near = smoothstep(3.4, 0.2, s.y).mul(hot), beat = sin(clock.mul(0.9).add(crust.r.mul(9))).mul(0.25).add(0.75)
+  const eye = cameraPosition.sub(w).normalize().y, sheen = float(1).sub(eye).max(0).pow(4).mul(smoothstep(0.25, -0.1, bed)).mul(cold)
+  m.emissiveNode = re.glow.add(vec3(2.6, 0.5, 0.05).mul(seam).mul(near).mul(near).mul(beat)).add(vec3(0.5, 0.08, 0.01).mul(smoothstep(1.4, 0.0, s.y)).mul(hot).mul(0.5)).add(vec3(0.42, 0.55, 0.68).mul(sheen))
   const bump = vec3(fine.g.sub(0.5), 0, fine.r.sub(0.5)).mul(mix(float(0.18), float(0.42), smoothstep(1.8, 1.4, path)))
   m.normalNode = transformNormalToView(nrm.add(bump).normalize())
   void clock; void cos; void sin; void sclamp; void uniform
@@ -258,30 +275,33 @@ export function buildGround(hf: Heightfield, map: GroundMap, zones: Zones): Grou
     pos[q * 3] = x
     pos[q * 3 + 2] = z
   }
-  const land: number[] = [], court: number[] = [], terrace: number[] = []
+  const lands = new Map(ISLES.map(i => [i.id, [] as number[]])), court: number[] = [], terrace: number[] = [], square: number[] = [], ring: number[] = []
   for (let j = 0; j + 1 < w; j++) for (let i = 0; i + 1 < w; i++) {
     const a = j * w + i, b = a + 1, c = a + w, d = c + 1
     if (!solid(a) && !solid(b) && !solid(c) && !solid(d)) continue
     const x = hf.ox + i + 0.5, z = hf.oz + j + 0.5
-    const out = Math.abs(x) < COURT.hx && Math.abs(z) < COURT.hz ? court : Math.abs(x) < TERRACE.hx - 1 && Math.abs(z - TERRACE.z) < TERRACE.hz - 1 ? terrace : land
+    const id = isleAt(x, z).id
+    const out = id === 'market' && paved(x, z) < 0.75 ? square : id === 'arena' && paved(x, z) < 0.75 ? ring : Math.abs(x) < COURT.hx && Math.abs(z) < COURT.hz ? court : Math.abs(x) < TERRACE.hx - 1 && Math.abs(z - TERRACE.z) < TERRACE.hz - 1 ? terrace : lands.get(id)!
     out.push(a, c, b, d, b, c)
   }
   void SIZE; void edgeDist
   const P = new THREE.BufferAttribute(pos, 3), Nn = new THREE.BufferAttribute(nor, 3), D = new THREE.BufferAttribute(dig, 1)
-  const make = (index: number[], mat: THREE.Material): THREE.Mesh => {
+  const make = (index: number[], mat: THREE.Material, at: { x: number; z: number; r: number } = ISLES[0]!): THREE.Mesh => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', P)
     g.setAttribute('normal', Nn)
     g.setAttribute('dig', D)
     g.setIndex(index)
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 80)
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(at.x, 4, at.z), at.r + 14)
     const m = new THREE.Mesh(g, mat)
     m.receiveShadow = true
     return m
   }
-  const mesh = make(land, landMaterial(zones))
+  const landMat = landMaterial(zones)
+  const mesh = make(lands.get('main')!, landMat)
   mesh.name = 'terrain'
-  const kids = [make(court, courtMaterial(true)), make(terrace, courtMaterial(false))]
+  const kids = [make(court, courtMaterial({ ...COURT, emblem: true })), make(terrace, courtMaterial(TERRACE)), make(square, courtMaterial({ ...SQUARE, soft: true }), { ...SQUARE, r: 14 }), make(ring, courtMaterial({ x: ARENA.x, z: ARENA.z, hx: RING.r, hz: RING.r, emblem: true, round: true, soft: true }), ARENA)]
+  for (const i of ISLES) if (i.id !== 'main') kids.push(make(lands.get(i.id)!, landMat, i))
   for (const k of kids) {
     k.raycast = () => {}
     mesh.add(k)
@@ -289,11 +309,11 @@ export function buildGround(hf: Heightfield, map: GroundMap, zones: Zones): Grou
   // The camera asks this mesh three times per frame. Walk the height map instead of testing 37,000 triangles.
   const p = new THREE.Vector3()
   mesh.raycast = (ray, hits) => {
-    const { origin, direction } = ray.ray, end = Math.min(ray.far, 200)
+    const { origin, direction } = ray.ray, end = Math.min(ray.far, 60)
     let prev = ray.near
     for (let t = ray.near; ; t = Math.min(end, t + 0.35)) {
       ray.ray.at(t, p)
-      if (Math.hypot(p.x, p.z) < 60 && p.y < map.at(p.x, p.z) && p.y > map.at(p.x, p.z) - 3 && edgeDist(p.x, p.z) > 0.3) {
+      if (p.y < map.at(p.x, p.z) && p.y > map.at(p.x, p.z) - 3 && edgeDist(p.x, p.z) > 0.3) {
         let lo = prev, hi = t
         for (let k = 0; k < 8; k++) {
           const mdl = (lo + hi) / 2

@@ -144,7 +144,9 @@ export class Machine {
         }
         if (this.guardBroke && i.guardHp <= 1) return 'guard_break'
         this.guardBroke = false
-        if (i.kbT > 0 && Math.hypot(i.vx, i.vz, i.vy) > 6) {
+        // on the floor after the flight: he lies, he does not stand up to stagger
+        if (this.launched && i.grounded && i.vy < 1 && (cur === 'knock_fly' || cur === 'knocked_down')) return 'knocked_down'
+        if (i.kbT > 0 && Math.hypot(i.vx, i.vz, i.vy) > 6 && (!i.grounded || i.vy > 1)) {
           this.launched = true
           return 'knock_fly'
         }

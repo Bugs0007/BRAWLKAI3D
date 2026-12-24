@@ -7,7 +7,8 @@ import io, json, struct
 import numpy as np
 from PIL import Image
 
-CLOTH, SKIN, HAIR, GLOW, ICE = 0, 64, 128, 192, 255  # what the shader does with a face (vertex colour alpha)
+CLOTH, SKIN, HAIR, GLOW, ICE, METAL = range(6)  # what the shader does with a face
+# The alpha of the vertex colour holds the class and the baked light: alpha = (class + 0.05 + 0.9 * light) / 6
 
 
 # ---- glTF in ------------------------------------------------------------------
@@ -158,6 +159,25 @@ def frames(path, up):
     return t, s, n
 
 
+def corner_normals(weld, fn, cos):
+    """A normal per triangle corner: the average of the faces around the point that turn away less than the crease angle."""
+    n = len(weld)
+    face = np.repeat(np.arange(n // 3), 3)
+    u = unit(fn)
+    order = np.argsort(weld, kind='stable')
+    w = weld[order]
+    start = np.r_[0, np.where(np.diff(w))[0] + 1]
+    size = np.diff(np.r_[start, n])
+    out = np.zeros((n, 3))
+    for m in np.unique(size):  # all points with m corners at once
+        idx = order[start[size == m][:, None] + np.arange(m)]
+        f = face[idx]
+        d = np.einsum('gik,gjk->gij', u[f], u[f]) > cos
+        area = np.sqrt(np.linalg.norm(fn[f], axis=-1))[..., None]
+        out[idx] = np.einsum('gij,gjk->gik', d.astype(float), u[f] * area)
+    return unit(out)
+
+
 # ---- the mesh being built -----------------------------------------------------
 class Mesh:
     """Collects closed low-poly pieces. Every vertex has a colour, a class and bone weights."""
@@ -210,17 +230,17 @@ class Mesh:
             w[:, self.idx[root]] += r
         return w
 
-    def add(self, P, T, C, W, cls=CLOTH, smooth_n=False, jitter=0.0, ink=True, orient=True, facet=0.62):
+    def add(self, P, T, C, W, cls=CLOTH, smooth_n=False, jitter=0.0, ink=1.0, orient=True, facet=0.0, crease=48, lw=None, uv=None):
         """P (n,3), T (m,3), C colour per vertex (n,3) or per face (m,3), W (n,bones).
-        facet: 1 = hard planes, 0 = round. The cel shading makes clean shapes at about 0.6."""
+        crease: faces that meet at more than this angle (degrees) keep a hard edge, all others are round. facet: 1 = hard planes.
+        ink: width of the outline (0 = none). lw: outline width per vertex. jitter: small changes of tone per face, for stone."""
         P, T, C = np.asarray(P, float), np.asarray(T, int), np.asarray(C, float)
         a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
         keep = np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10
         T = T[keep]
-        if len(C) == len(keep) and len(C) != len(P):
-            C, face = C[keep], True
-        else:
-            face = False
+        face = len(C) == len(keep) and len(C) != len(P)
+        if face:
+            C = C[keep]
         a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
         if orient:
             mid = P.mean(0)
@@ -228,26 +248,30 @@ class Mesh:
                 T = T[:, [0, 2, 1]]
                 a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
         fn = np.cross(b - a, c - a)
-        # smooth normals over welded corners: for the ink line, and for smooth parts
         _, weld = np.unique(np.round(P, 5), axis=0, return_inverse=True)
         weld = weld.ravel()
         sn = np.zeros((weld.max() + 1, 3))
         for k in range(3):
-            np.add.at(sn, weld[T[:, k]], unit(fn) if not smooth_n else fn)
+            np.add.at(sn, weld[T[:, k]], unit(fn))
         sn = unit(sn)[weld]
-        if smooth_n and not face and jitter == 0:
-            part = {'P': P, 'N': sn, 'S': sn, 'C': np.broadcast_to(C, P.shape) if C.ndim == 1 else C, 'W': W, 'T': T}
+        v = T.ravel()
+        cc = np.repeat(C, 3, axis=0) if face else (np.broadcast_to(C, P.shape)[v] if C.ndim == 1 else C[v])
+        if jitter and facet:
+            j = 1 + jitter * (self.rng.random(len(T)) * 2 - 1)
+            cc = cc * np.repeat(j, 3)[:, None]
+        if smooth_n:
+            N = sn[v]
         else:
-            v = T.ravel()
-            cc = np.repeat(C, 3, axis=0) if face else (np.broadcast_to(C, P.shape)[v] if C.ndim == 1 else C[v])
-            if jitter:
-                j = 1 + jitter * (self.rng.random(len(T)) * 2 - 1)
-                cc = cc * np.repeat(j, 3)[:, None]
-            part = {'P': P[v], 'N': sn[v] if smooth_n else unit(np.repeat(unit(fn), 3, axis=0) * facet + sn[v] * (1 - facet)), 'S': sn[v], 'C': cc, 'W': W[v], 'T': np.arange(len(v)).reshape(-1, 3)}
+            N = corner_normals(weld[v], fn, np.cos(np.radians(crease)))
+            if facet:
+                N = unit(np.repeat(unit(fn), 3, axis=0) * facet + N * (1 - facet))
+        width = np.full(len(P), float(ink)) if lw is None else np.asarray(lw, float) * float(ink)
+        U = np.zeros((len(P), 2)) if uv is None else np.asarray(uv, float)
+        part = {'U': U[v], 'P': P[v], 'N': N, 'S': sn[v] * width[v][:, None], 'C': cc, 'W': W[v], 'T': np.arange(len(v)).reshape(-1, 3)}
         if np.ndim(cls):  # a class per corner: a face glows only when all its corners do
             cl = np.asarray(cls)[T]
             cls = np.repeat(np.where((cl == cl[:, :1]).all(1), cl[:, 0], CLOTH), 3)
-        part['cls'], part['ink'] = np.broadcast_to(cls, len(part['P'])), ink
+        part['cls'], part['ink'] = np.broadcast_to(cls, len(part['P'])), bool(ink)
         self.parts.append(part)
         return part
 
@@ -311,7 +335,7 @@ class Mesh:
             T += [[a, a + m, b + m], [a, b + m, b]]
         return self.add(P, T, Cs, Ws, **kw)
 
-    def ribbon(self, pts, normals, width, lift, colour, W, cls=GLOW, taper=False):
+    def ribbon(self, pts, normals, width, lift, colour, W, cls=GLOW, taper=False, ink=0.0):
         """A thin raised line on a surface (glowing marks, trims). pts lie on the surface."""
         pts, nn = np.asarray(pts, float), unit(normals)
         t = unit(np.gradient(pts, axis=0))
@@ -325,20 +349,84 @@ class Mesh:
             w[k] /= max(0.62, np.sqrt(max(0.0, (1 + c) / 2)))
         top = pts + nn * lift
         rings = np.stack([top - side * w[:, None], top + side * w[:, None], pts + side * w[:, None] * 1.15 - nn * 0.002, pts - side * w[:, None] * 1.15 - nn * 0.002], 1)
-        return self.loft(rings, rgb(colour), W, cls=cls, ink=False)
+        return self.loft(rings, rgb(colour), W, cls=cls, ink=ink)
 
     # -- output ------------------------------------------------------------------
-    def merged(self):
-        off, P, N, S, C, W, T, I = 0, [], [], [], [], [], [], []
-        for p in self.parts:
-            n = len(p['P'])
-            P.append(p['P']); N.append(p['N']); S.append(p['S']); W.append(p['W'])
-            C.append(np.hstack([np.clip(p['C'], 0, 1) * 255, p['cls'][:, None]]))
-            T.append(p['T'] + off)
-            if p['ink']:
-                I.append(p['T'] + off)
-            off += n
-        return {'P': np.vstack(P), 'N': np.vstack(N), 'S': np.vstack(S), 'C': np.round(np.vstack(C)).astype(np.uint8), 'W': np.vstack(W), 'T': np.vstack(T), 'ink': np.vstack(I)}
+    def merged(self, faces=()):
+        """All parts in one mesh with baked light; equal corners become one vertex."""
+        P = np.vstack([p['P'] for p in self.parts])
+        N = np.vstack([p['N'] for p in self.parts])
+        S = np.vstack([p['S'] for p in self.parts])
+        C = np.vstack([p['C'] for p in self.parts])
+        cls = np.concatenate([p['cls'] for p in self.parts])
+        U = np.vstack([p['U'] for p in self.parts])
+        ink = np.concatenate([np.full(len(p['T']), p['ink']) for p in self.parts])
+        light = bake_light(P, N, [P.reshape(-1, 3, 3)] + [f['P'][f['T']] for f in faces])
+        _, at = np.unique(np.round(P, 4), axis=0, return_inverse=True)
+        at = at.ravel()
+        for _ in range(2):
+            tri = light.reshape(-1, 3).mean(1)
+            sm = np.bincount(at, np.repeat(tri, 3)) / np.bincount(at)
+            light = light * 0.4 + sm[at] * 0.6
+        J, q = top4(np.vstack([p['W'] for p in self.parts]))
+        col = np.hstack([np.clip(C, 0, 1) * 255, ((cls + 0.05 + 0.9 * light) / 6 * 255)[:, None]])
+        key = np.hstack([np.round(P * 2e4), np.round(N * 60), np.round(S * 60), np.round(col / [3, 3, 3, 1.5]), J, np.round(q / 4), np.round(U * 255)]).astype(np.int32)
+        _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        T = inv.ravel().reshape(-1, 3)
+        return {'P': P[first], 'N': N[first], 'S': S[first], 'C': np.round(col[first]).astype(np.uint8), 'J': J[first], 'q': q[first], 'U': U[first], 'T': T, 'ink': T[ink]}
+
+
+def bake_light(P, N, tris, dirs=72, size=224, reach=0.45):
+    """How much of the sky and of the bounce light each point sees, 0..1. Depth pictures from many sides, no ray tracing."""
+    A = np.vstack(tris)
+    # points spread over every triangle, closer than one picture cell
+    pts = [A.mean(1)]
+    edge = np.linalg.norm(A - np.roll(A, 1, 1), axis=2).max(1)
+    lo, hi = A.min((0, 1)) - 0.02, A.max((0, 1)) + 0.02
+    span = (hi - lo).max()
+    cell = span / size
+    for need, m in ((0, 2), (cell * 1.6, 4), (cell * 4, 9), (cell * 9, 20)):
+        t = A[edge > need] if need else A
+        for i in range(m + 1):
+            for j in range(m + 1 - i):
+                u, v = i / m, j / m
+                pts.append(t[:, 0] * (1 - u - v) + t[:, 1] * u + t[:, 2] * v)
+    Q = np.vstack(pts)
+    k = np.arange(dirs) + 0.5
+    y = 1 - 1.75 * k / dirs  # mostly from above, a little from below
+    a = np.pi * (1 + 5 ** 0.5) * k
+    D = np.stack([np.cos(a) * np.sqrt(1 - y * y), y, np.sin(a) * np.sqrt(1 - y * y)], 1)
+    mid = (lo + hi) / 2
+    see, tot = np.zeros(len(P)), np.zeros(len(P))
+    X = P + N * 0.009
+    for d in D:
+        s = unit(np.cross(d, [0.123, 0.456, 0.88]))
+        t = np.cross(d, s)
+        def uv(p):
+            return np.clip(((p - mid) @ np.stack([s, t], 1) / (span * 1.5) + 0.5) * size, 0, size - 1.001)
+        c = uv(Q).astype(int)
+        depth = np.full((size, size), -9.0)
+        np.maximum.at(depth, (c[:, 0], c[:, 1]), Q @ d)
+        w = np.clip(N @ d, 0, 1)
+        on = w > 0
+        g = uv(X[on]) - 0.5
+        g0 = np.clip(np.floor(g).astype(int), 0, size - 2)
+        f = g - g0
+        h = X[on] @ d
+        vis = 0
+        for i in (0, 1):
+            for j in (0, 1):
+                over = depth[g0[:, 0] + i, g0[:, 1] + j] - h
+                dark = np.where(over > 0.014, np.clip(1.25 - over / reach, 0.25, 1), 0)
+                vis = vis + (1 - dark) * np.where(i, f[:, 0], 1 - f[:, 0]) * np.where(j, f[:, 1], 1 - f[:, 1])
+        see[on] += vis * w[on]
+        tot[on] += w[on]
+    light = see / np.maximum(tot, 1e-6)
+    # one value per place, so that it runs smoothly over a surface
+    _, weld = np.unique(np.hstack([np.round(P, 4), np.round(N * 2)]), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    n = np.bincount(weld)
+    return np.clip((np.bincount(weld, light) / n)[weld], 0, 1)
 
 
 def top4(W):
@@ -385,22 +473,30 @@ def write_hero(path, mesh, faces, extras):
         return mats[-1]
 
     def pad(n):
-        return w.acc(np.hstack([np.round(n * 32767).astype(np.int16), np.zeros((len(n), 1), np.int16)]), 5122, 'VEC4', norm=True)
+        # small normals: one signed byte per axis (KHR_mesh_quantization), padded to four
+        d = np.zeros((len(n), 4), np.int8)
+        d[:, :3] = np.round(np.clip(n, -1, 1) * 127)
+        a = {'bufferView': w.view(d.tobytes(), 4), 'componentType': 5120, 'count': len(n), 'type': 'VEC3', 'normalized': True}
+        w.accessors.append(a)
+        return len(w.accessors) - 1
 
-    def shared(P, W):
-        J, q = top4(W)
+    def shared(P, J, q):
         return {'POSITION': w.acc(P, 5126, 'VEC3', True), 'JOINTS_0': w.acc(J, 5121, 'VEC4'), 'WEIGHTS_0': w.acc(q, 5121, 'VEC4', norm=True)}
 
     def index(T):
         return w.acc(T.reshape(-1, 1), 5125 if T.max() > 65535 else 5123, 'SCALAR')
 
-    m = mesh.merged()
-    base = shared(m['P'], m['W'])
+    m = mesh.merged(faces)
+    base = shared(m['P'], m['J'], m['q'])
     col = w.acc(m['C'], 5121, 'VEC4', norm=True)
-    put('hero_body', {'attributes': {**base, 'NORMAL': w.acc(m['N'], 5126, 'VEC3'), 'COLOR_0': col}, 'indices': index(m['T'])})
-    put('hero_ink', {'attributes': {**base, 'NORMAL': w.acc(m['S'], 5126, 'VEC3'), 'COLOR_0': col}, 'indices': index(m['ink'])})
+    d = np.zeros((len(m['U']), 4), np.uint8)
+    d[:, :2] = np.round(np.clip(m['U'], 0, 1) * 255)
+    w.accessors.append({'bufferView': w.view(d.tobytes(), 4), 'componentType': 5121, 'count': len(d), 'type': 'VEC2', 'normalized': True})
+    uvs = len(w.accessors) - 1
+    put('hero_body', {'attributes': {**base, 'NORMAL': pad(m['N']), 'COLOR_0': col, 'TEXCOORD_0': uvs}, 'indices': index(m['T'])})
+    put('hero_ink', {'attributes': {**base, 'NORMAL': pad(m['S']), 'COLOR_0': col}, 'indices': index(m['ink'])})
     for f in faces:
-        at = shared(f['P'], f['W'])
+        at = shared(f['P'], *top4(f['W']))
         at['NORMAL'] = w.acc(f['N'], 5126, 'VEC3')
         at['TEXCOORD_0'] = w.acc(f['UV'], 5126, 'VEC2')
         prim = {'attributes': at, 'indices': index(f['T'])}
@@ -415,6 +511,6 @@ def write_hero(path, mesh, faces, extras):
         images.append({'bufferView': w.view(buf.getvalue()), 'mimeType': 'image/png' if f['alpha'] else 'image/jpeg'})
         textures.append({'source': len(images) - 1})
         mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': len(textures) - 1}
-    print(path.stem, 'triangles', len(m['T']), '+ face', sum(len(f['T']) for f in faces), 'bones', len(mesh.bones))
-    w.save(path, {'scene': 0, 'scenes': [{'nodes': roots, 'extras': extras}], 'nodes': nodes, 'meshes': meshes, 'skins': [skin], 'materials': mats,
+    print(path.stem, 'triangles', len(m['T']), 'vertices', len(m['P']), '+ face', sum(len(f['T']) for f in faces), 'bones', len(mesh.bones))
+    w.save(path, {'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'scene': 0, 'scenes': [{'nodes': roots, 'extras': extras}], 'nodes': nodes, 'meshes': meshes, 'skins': [skin], 'materials': mats,
                   'textures': textures, 'images': images})

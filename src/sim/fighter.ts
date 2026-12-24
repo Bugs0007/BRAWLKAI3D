@@ -13,7 +13,6 @@ export type MoveState =
   | 'air'
   | 'slide'
   | 'roll'
-  | 'airdash'
   | 'pound'
   | 'wallrun'
   | 'ledge'
@@ -48,7 +47,6 @@ export type Fighter = {
   grounded: boolean
   gny: number
   airJumps: number
-  airDashes: number
   wallRuns: number
   coyote: number
   jumpBuf: number
@@ -185,6 +183,10 @@ export type Fighter = {
   // a skill press waits here for a moment
   bufS: number // slot + 1
   bufST: number
+  growK: number // how much the held skill grew, 1 = normal
+  growT: number // tick when it started
+  power: number // 0..100, full: press T to transform
+  castL: number // form level at the start of the cast, so a lost form does not change the running skill
 }
 
 export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team = id): Fighter {
@@ -205,7 +207,6 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     grounded: false,
     gny: 1,
     airJumps: 0,
-    airDashes: 0,
     wallRuns: 1,
     coyote: 0,
     jumpBuf: 0,
@@ -243,6 +244,10 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     strV: -1,
     bufS: 0,
     bufST: 0,
+    growK: 1,
+    growT: 0,
+    power: 0,
+    castL: 0,
     rideY: spawn.y,
     jumpY: spawn.y,
     airTopY: spawn.y,

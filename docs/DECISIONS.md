@@ -233,3 +233,33 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - Buffs to new skills: ICE LANCES 6 -> 8, TIDAL WAVE 15 -> 19, BOULDER TOSS 19 -> 23.
 - Bots, 120 matches on the island: Ember 60%, Gale 50%, Tide 38%, Boulder 38%.
 - vercel.json and docs/DEPLOY.md: static Vite site. No source maps on Vercel.
+
+## 2026-12-24 (night, 3): buildings blow up, hold to grow, block key, Boulder's stones
+
+- Bhagath asked for: buildings that blow up, E and F that grow while held, no air dash, a block key on Caps Lock, Boulder attacks that use the environment.
+- Landmarks (src/sim/level/landmarks.ts): hall, pagodas, towers, galleries, bridge, walls and lanterns break part by part and fall when they lose their supports. Render: src/render/world/arch-boom.ts. Blasts do 1.7 times damage to the world.
+- Hold E or F: `grow` in the kit data. The bigger object keeps its rules. Tap = the old size. Damage of the old skills did not change.
+- Air dash removed (key, state, HUD, tuning). Its pose stays for the follow flight. This was asked for by Bhagath.
+- Boulder (`rocks: true`, src/sim/abilities/rocks.ts): overhead blows, ground pound and raised stone lift loose stones (max 8). They float with him, one takes half of a hit and breaks, his next blow shoots them. He can punch his pillar, his wall and parts of buildings into the enemy.
+- Buffs: a stone or ice wall that comes up under an enemy hits him (9). The frost pool bites (2.4 each 0.4 s).
+- Fix: a friend who throws an enemy into you gets no credit for your knock-out.
+- Bots, 120 matches on the island: Ember 62%, Tide 40%, Boulder 43%, Gale 42%.
+
+## 2026-12-24 (night, 4): power-up forms
+
+- Bhagath asked for proper power-up forms. Each Elementalist has four named forms with own stats, an own super (R) per form and two skills that change (src/data/heroes/awaken.ts).
+- Power bar (Fighter.power): damage given and taken, time and orbs fill it. T with a full bar = AWAKEN (slot 8): untouchable for about 1 s, one form up, a shock wave, 15 HP back. 60% of the bar stays after a knock-out. Orbs still give a form at once.
+- Forms add speed, damage, damage reduction, regeneration, dodge, flight (Ember, Tide and Gale from level 3) and size (Boulder up to 1.32). No value is lower than the shared form bonus that it replaces.
+- A cast keeps the form level that it started with.
+- Fix: skills with pulses (KRAKEN, TORNADO, TORNADO FIELD) hit each enemy only once, for about 1 damage, and the pull did nothing. Now each pulse hits. TORNADO is 1.8 per pulse (14 in all; it was 0.5 in all).
+- Reset in training moved from T to B.
+- Bots, 120 matches: Ember 52%, Tide 43%, Gale 47%, Boulder 45%.
+
+## 2026-12-24 (day): the big merge
+
+- Map: five islands around the court (src/data/maps/isles.ts, districts.ts): bamboo gorge, night market, volcano forge, crystal shrine, arena. Bridges, wind pads and slide rails (src/sim/level/flowlines.ts), bot routes (nav.ts). Dressing: src/render/world/isle-*.ts.
+- Heroes: new bodies, faces, hair and clothes (tools/herobody.py, make-heroes.py). Face shapes: blink, shout, grit, hurt, smile, angry. Motion: actor-poses.ts.
+- Forms: src/render/char/form-look.ts (frame) and form-<hero>.ts (parts). Transformation scene: fx/awaken.ts. Supers: fx/supers.ts.
+- Input: src/input/hub.ts joins keyboard, gamepad and touch. Aim help only for pad and touch, on the input side.
+- Marks on the ground look for the real floor (fx/decals.ts), and go down when the ground is dug.
+- Open: parts of the forge, crystal and arena islands break in the sim but may not show pieces. Bots are close to the lower limit on the forge island (tests/isles.test.ts). No test on a real phone or a real gamepad yet.

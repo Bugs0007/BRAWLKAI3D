@@ -9,6 +9,7 @@ import { accentOf, el, injectTheme } from './ui/theme'
 import { logo, title } from './ui/glyphs'
 import { abilityIcon, heroIcon, icon, shiftIcon } from './ui/icons'
 import { portrait } from './ui/portraits'
+import { kbd, startPrompts } from './ui/prompts'
 import { controlsHtml, settingsBlock } from './ui/screens'
 
 const ELEMENTALS = ['ember', 'tide', 'boulder', 'gale']
@@ -106,6 +107,7 @@ const save = (k: string, v: string): void => {
 
 export function showMenu(host: HTMLElement): void {
   injectTheme()
+  startPrompts()
   el('style', '', CSS, document.head)
   document.body.classList.add('bk-menu')
   const root = el('div', 'bk', '', host)
@@ -201,7 +203,7 @@ export function showMenu(host: HTMLElement): void {
     const notes: string[] = []
     const move = (ic: string, key: string, name: string, note: string): string => {
       notes.push(note || name)
-      return `<div class="mv" tabindex="0" data-n="${notes.length - 1}"><div class="ic">${icon(ic, 22)}</div><div><kbd>${key}</kbd><b>${name}</b></div></div>`
+      return `<div class="mv" tabindex="0" data-n="${notes.length - 1}"><div class="ic">${icon(ic, 22)}</div><div>${kbd(key)}<b>${name}</b></div></div>`
     }
     const ab = (key: string, a: Ability | undefined): string => (a ? move(abilityIcon(a), key, a.name, plain(a.note ?? '')) : '')
     const group = (name: string, body: string): string => (body ? `<div class="bk-h">${name}</div><div class="mvs">${body}</div>` : '')

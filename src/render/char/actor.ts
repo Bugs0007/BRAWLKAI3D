@@ -8,11 +8,12 @@ import { currentMove } from '../../sim/combat/moves'
 import { Machine, type AnimIn, type AnimState } from './machine'
 import { toAnimIn } from './animator'
 import { AT, BI, Body, BONES, Bones, NB, NP, qAngles, qMul, qNlerp, type Params } from './actor-rig'
-import { answered, attackFor, attackPose, castPose, chargePose, guardPose, idlePose, movePose, releasePose, smooth, STANCE, victoryPose, type AttackOut, type HeroId, type MoveName } from './actor-poses'
+import { answered, attackFor, attackPose, AWAKEN, awakenPose, castPose, chargePose, HOLD_FROM, holdPose, guardPose, idlePose, movePose, releasePose, smooth, STANCE, victoryPose, type AttackOut, type HeroId, type MoveName } from './actor-poses'
+import { brake, dutyOf, gaitPose, strideOf } from './actor-gait'
 import { combat as C, heroCombat } from '../../sim/combat/tuning'
 import { MOVE_KINDS } from '../../data/heroes/moves'
 import { Springs } from './actor-springs'
-import { dressHero } from './actor-look'
+import { dressHero, neutralForm, wearForm, type FormLook } from './actor-look'
 import { lerpParams } from './actor-rig'
 
 /** Heroes that have a finished model. Every other hero keeps the code-built body. */
@@ -20,8 +21,8 @@ export const ACTORS: Record<string, string> = Object.fromEntries(['ember', 'tide
 /** Every finished model has the same skeleton, so they share one clip file. */
 const ANIMS = '/models/anims.glb'
 
-/** Natural ground speed of each gait clip in m/s for a leg of 1 m (measured from the planted foot). */
-const GAIT = { Walk_Loop: 1.32, Jog_Fwd_Loop: 6.06, Sprint_Loop: 9.09, Crouch_Fwd_Loop: 1.22 } as const
+/** Natural ground speed of each gait clip in m/s for a leg of 1 m (measured from the planted foot). Walk and run: actor-gait.ts. */
+const GAIT = { Crouch_Fwd_Loop: 1.22 } as const
 type Gait = keyof typeof GAIT
 
 /** What plays: a clip, or a pose from the pose book. */
@@ -32,7 +33,7 @@ export type Play = {
   /** set: the clip position follows this 0..1 value instead of time */
   at?: number
   once?: boolean
-  pose?: 'idle' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | MoveName
+  pose?: 'idle' | 'gait' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | MoveName
   /** seconds to fade from the last pose */
   fade: number
   /** feet stand on the ground: no sole goes under it */
@@ -46,28 +47,26 @@ const near = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate)
 /** State and motion -> what to play. Pure, so tests can check it. leg: hip to ankle in metres. */
 export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Play {
   const hs = Math.hypot(i.vx, i.vz)
-  const gait = (clip: Gait, lo = 0.7, hi = 1.9, fade = 0.14): Play => ({ clip, rate: clamp(hs / (GAIT[clip] * leg), lo, hi), fade, ground: true })
+  const crawl = (clip: Gait, lo = 0.7, hi = 1.9, fade = 0.14): Play => ({ clip, rate: clamp(hs / (GAIT[clip] * leg), lo, hi), fade, ground: true })
   const p = (name: NonNullable<Play['pose']>, fade: number, ground = false): Play => ({ pose: name, fade, ground })
   switch (state) {
     case 'idle':
     case 'respawn':
       return p('idle', 0.18, true)
     case 'walk':
-      return hs < 1.7 ? gait('Walk_Loop', 0.6, 2.2) : gait('Jog_Fwd_Loop', 0.5, 1.4)
     case 'run':
-      return hs < 5 ? gait('Jog_Fwd_Loop') : gait('Sprint_Loop')
     case 'sprint':
     case 'flowsprint':
     case 'rush':
     case 'wall_run':
     case 'wall_run_up':
-      return gait('Sprint_Loop', 0.8)
+      return p('gait', 0.12, true)
     case 'crouch_enter':
     case 'crouch_idle':
     case 'crouch_exit':
       return { clip: 'Crouch_Idle_Loop', rate: 1, fade: 0.12, ground: true }
     case 'crouch_walk':
-      return gait('Crouch_Fwd_Loop', 0.6, 2.4)
+      return crawl('Crouch_Fwd_Loop', 0.6, 2.4)
     case 'slide_in':
     case 'slide':
       return p('slide', 0.09)
@@ -100,15 +99,17 @@ export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Pl
     case 'pound_impact':
       return t < 0.28 ? p('pounded', 0.03, true) : p('idle', 0.2, true)
     case 'airdash':
+      // flying up after a launched enemy
+      return i.vy > 5 && i.vy > hs * 0.8 ? p('follow', 0.08) : p('dash', 0.06)
     case 'firedash':
     case 'blinkstep':
-    case 'fly_boost':
-    case 'fly_fast':
       return p('dash', 0.06)
     case 'fly':
     case 'fly_stop':
     case 'hover':
-      return p('peak', 0.2)
+    case 'fly_boost':
+    case 'fly_fast':
+      return p(hs > 4 ? 'fly' : 'hover', 0.24)
     case 'wall_cling':
       return p('cling', 0.08)
     case 'ledge':
@@ -222,11 +223,20 @@ export class Actor {
   lookAt: { x: number; y: number; z: number } | null = null
   readonly ready: Promise<void>
   readonly hero: HeroId
+  /**
+   * Look of a power-up form, applied as uniforms of this hero only. Change it at any time:
+   * `actor.form.hair.set(0xffdd55); actor.form.hairMix = 1` ... mixes back to 0 = the normal look. See FormLook.
+   */
+  readonly form: FormLook = neutralForm()
   private body: Body | null = null
   private bones: THREE.Object3D[] = []
   private springs: Springs | null = null
+  private twists: (THREE.Object3D | undefined)[] = []
+  private twistRest: THREE.Vector3[] = []
+  private twistMoved = false
   private clips: ClipBook | null = null
-  private faces: { influence: number[] }[] = []
+  /** face meshes: the influences and where each expression is (names from the model file, -1 = the model has none) */
+  private faces: { influence: number[]; at: number[] }[] = []
   private readonly tilt = new THREE.Group()
   // the pose: what plays now, the last output, and the pose a fade starts from
   private readonly now = new Bones()
@@ -235,6 +245,8 @@ export class Actor {
   private readonly prm: Params = new Float64Array(NP)
   private fade = 1
   private fadeLen = 0.1
+  /** seconds since the pose or clip that plays now began */
+  private sinceStart = 0
   private source = ''
   private clipT = 0
   private clock = Math.random() * 20
@@ -249,6 +261,17 @@ export class Actor {
   private lastFwd = 0
   private sideV = 0
   private legYaw = 0
+  /** gait cycle 0..1 (0 = the right foot lands), the share of the brake pose, and the smoothed loss of speed */
+  private phase = 0
+  private slow = 0
+  private lastHs = 0
+  private braking = 0
+  /** own height of each foot that moves over the ground in a pose: it steps, it does not slide */
+  private readonly lift = new Float64Array(2)
+  private readonly feetAt = new Float64Array(4)
+  private feetKnown = false
+  /** the last cast was the transformation: more time to come home */
+  private awake = false
   private back = false
   private sink = 0
   private sinkV = 0
@@ -261,6 +284,7 @@ export class Actor {
   private shout = 0
   private hurt = 0
   private grit = 0
+  private smile = 0
   // attacks and casts
   private readonly start: Params = new Float64Array(NP)
   private readonly stretch: AttackOut = { stretch: new Float64Array([1, 1, 1, 1]) }
@@ -268,6 +292,7 @@ export class Actor {
   private endT = 0
   private castPart = ''
   private answer = true
+  private held = false
   private lastU = 0
   private strong = false
   private heavyHit = 1
@@ -282,19 +307,82 @@ export class Actor {
       scene.traverse(o => {
         find.set(o.name, o)
         const mesh = o as THREE.SkinnedMesh
-        if (mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) this.faces.push({ influence: mesh.morphTargetInfluences })
+        if (mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) this.faces.push({ influence: mesh.morphTargetInfluences, at: FACES.map((n, k) => mesh.morphTargetDictionary?.[n] ?? (k < 4 ? k : -1)) })
       })
       this.bones = BONES.map(b => find.get(b)!)
+      this.restPelvis.copy(find.get('pelvis')!.position)
+      this.twists = [find.get('twist_l'), find.get('twist_r')]
+      this.twistRest = this.twists.map(b => b?.position.clone() ?? new THREE.Vector3())
       scene.updateMatrixWorld(true)
       this.body = new Body(b => v3.setFromMatrixPosition(find.get(b)!.matrixWorld).toArray())
       this.springs = new Springs(scene, this.body, tpl.leg)
       this.clips = tpl.clips
+      wearForm(scene, this.form)
+      this.bone = name => find.get(name)
       this.tilt.add(scene)
     }).catch(e => console.warn(`[brawlkai] model ${url} did not load`, e))
   }
 
+  /**
+   * A joint of the skeleton by its name in actor-rig.ts BONES ('Head', 'hand_r', 'spine_03' ...), to attach things to:
+   * add an object as its child, or read its matrixWorld. Undefined until `ready`. Joint axes in the rest pose are the model's
+   * axes: x = the hero's right, y = up, -z = forward. The rest pose is a T-pose.
+   */
+  bone: (name: string) => THREE.Object3D | undefined = () => undefined
+
+  /** World matrix of a joint after the last update(). False when the model is not loaded or the joint does not exist. */
+  boneMatrix(name: string, out: THREE.Matrix4): boolean {
+    const b = this.bone(name)
+    if (!b) return false
+    b.updateWorldMatrix(true, false)
+    out.copy(b.matrixWorld)
+    return true
+  }
+
+  /** Parts that go with the body (form-look.ts) hang here: the space of the model, after the lean. */
+  get mount(): THREE.Group {
+    return this.tilt
+  }
+
+  /** Where bone i (BI[name]) is this frame, in the space of `mount`. */
+  joint(i: number, out: THREE.Matrix4): THREE.Matrix4 {
+    const b = this.body
+    if (!b) return out.makeTranslation(0, -500, 0)
+    return out.makeRotationFromQuaternion(jointQ.fromArray(b.rot as unknown as number[], i * 4)).setPosition(b.pos[i * 3]!, b.pos[i * 3 + 1]!, b.pos[i * 3 + 2]!)
+  }
+
+  /** The same for a swinging bone (spr_...). False: this hero has no such bone. */
+  swinging(name: string, out: THREE.Matrix4): boolean {
+    const l = this.springs?.links.find(x => x.bone.name === name)
+    if (l) out.makeRotationFromQuaternion(l.rot).setPosition(l.joint)
+    return !!l
+  }
+
+  /** Rest position of bone i in the model. */
+  rest(i: number): ArrayLike<number> {
+    return this.body ? this.body.rest.subarray(i * 3, i * 3 + 3) : ORIGIN
+  }
+
   get state(): AnimState {
     return this.machine.state
+  }
+
+  /** Labs: forget all motion, so that a pose starts from a calm stand. */
+  settle(): void {
+    this.fade = 1
+    this.source = ''
+    this.fwdV = this.lastFwd = this.sideV = this.lean = this.pitch = this.turn = this.legYaw = this.sink = this.sinkV = this.air = this.slow = this.lastHs = this.braking = 0
+    this.feetKnown = false
+    this.back = false
+    this.wasGrounded = true
+    this.springs?.reset()
+  }
+
+  /** Labs: the hips in the rest pose, and one step of only the cloth and the hair. */
+  readonly restPelvis = new THREE.Vector3()
+  shake(dt: number): void {
+    this.tilt.updateWorldMatrix(true, true)
+    if (this.body) this.springs?.update(this.body, m4.copy(this.tilt.matrixWorld), dt)
   }
 
   setForce(s: AnimState | null): void {
@@ -362,6 +450,8 @@ export class Actor {
       this.lastFwd = fv
       this.sideV += (sv - this.sideV) * near(step, 10)
       this.turn += (i.yawRate - this.turn) * near(step, 8)
+      this.slow += (clamp((this.lastHs - hs) / step, -60, 60) - this.slow) * near(step, 22)
+      this.lastHs = hs
     }
     this.air += ((i.grounded ? 0 : 1) - this.air) * near(step, 16)
     // --- what plays
@@ -374,13 +464,19 @@ export class Actor {
       if (this.source in GAIT || this.clips.has(this.source)) this.start.set(STANCE[this.hero])
       else this.start.set(this.prm)
       for (const k of [AT.R, AT.R + 1, AT.R + 2]) this.start[k] = Math.atan2(Math.sin(this.start[k]!), Math.cos(this.start[k]!))
-      this.since = this.endT = 0
+      this.since = this.endT = this.sinceStart = 0
       this.castPart = ''
       this.strong = Math.hypot(i.vx, i.vz) > 11 || i.vy > 9
       this.from.copy(this.out)
       this.fade = 0
       // a cast ends in a big pose: more time to come home
-      this.fadeLen = play.pose === 'idle' && this.source === 'cast' ? 0.28 : play.fade
+      this.fadeLen = play.pose === 'idle' ? (this.source === 'cast' ? (this.awake ? 0.5 : 0.28) : this.source === 'gait' ? 0.20 + 0.16 * this.braking : play.fade) : play.fade
+      this.awake = false
+      if (play.pose === 'gait') {
+        // he starts with a push of the right foot; after a landing the left foot is already ahead
+        this.phase = dutyOf(Math.max(hs, 3)) * 0.92
+        this.pitch = 0
+      }
       const phase = play.clip && play.clip in GAIT && this.source in GAIT ? (this.clipT / (this.clips.get(this.source)?.dur ?? 1)) % 1 : 0
       this.clipT = phase * (play.clip ? this.clips.get(play.clip)?.dur ?? 1 : 1)
       if (play.pose === 'hitSide') this.side = i.reactDir === 3 ? -1 : 1
@@ -388,6 +484,7 @@ export class Actor {
       if (state === 'jump' && this.lastState !== 'jump') this.side = -this.side
     }
     this.lastState = state
+    this.sinceStart += step
     // the fade runs on in hit stop: the victim must show the hit in the frozen frames
     this.fade = Math.min(1, this.fade + dt / Math.max(0.01, this.fadeLen))
     this.stretch.stretch.fill(1)
@@ -401,7 +498,7 @@ export class Actor {
       sampleClip(c, play.at !== undefined ? play.at * c.dur : this.clipT, !play.once, body, this.now)
       turnLegs = gait
     } else this.poseFor(play, i, state, x.limb ?? 'rh', x.slot ?? '', dt)
-    if (turnLegs) this.runStyle(i, hs, step)
+    if (turnLegs) this.runStyle(hs, step)
     else this.legYaw *= 1 - near(step, 14)
     this.out.copy(this.from).blend(this.now, this.fade >= 1 ? 1 : smooth(this.fade))
     this.layers(i, state, play, x, hs, step)
@@ -416,6 +513,15 @@ export class Actor {
       const e = body.scaleOf(b)
       this.bones[b]!.position.set(body.off[b * 3]! * e, body.off[b * 3 + 1]! * e, body.off[b * 3 + 2]! * e)
     }
+    // the forearm turns with the hand: the bone near the wrist takes most of the hand's twist
+    for (let k = 0; k < 2; k++) {
+      const h = this.bones[k ? BI['hand_r']! : BI['hand_l']!]!.quaternion
+      const l = Math.hypot(h.x, h.w)
+      if (l > 1e-3) this.twists[k]?.quaternion.set(h.x / l, 0, 0, h.w / l).slerp(IDENTITY, 0.15)
+      const e = body.scaleOf(k ? BI['hand_r']! : BI['hand_l']!)
+      if (e !== 1 || this.twistMoved) this.twists[k]?.position.copy(this.twistRest[k]!).multiplyScalar(e)
+    }
+    this.twistMoved = this.stretch.stretch[0] !== 1 || this.stretch.stretch[1] !== 1
     this.face(state, dt, i)
     // a frozen hero shakes a little
     this.tilt.position.x = stop ? Math.sin(performance.now() * 0.11) * (state === 'stagger' || state === 'knock_fly' ? 0.022 : 0.007) : 0
@@ -441,6 +547,10 @@ export class Actor {
     switch (play.pose) {
       case 'idle':
         idlePose(o, h, this.clock)
+        this.settleFeet(o)
+        break
+      case 'gait':
+        this.gait(o, i, dt)
         break
       case 'guard':
         o.set(guardPose(h))
@@ -476,12 +586,23 @@ export class Actor {
       }
       case 'cast': {
         const slotI = Math.max(0, i.castSlot - 1)
+        if (i.castSlot === AWAKEN.slot) {
+          const b = i.castT - AWAKEN.wind
+          this.endT = state === 'cast_wind' ? 0 : this.endT + dt
+          this.awake = true
+          awakenPose(o, h, state === 'cast_wind' ? clamp(1 + b / AWAKEN.wind, 0, 1) : -1, this.endT, this.start, this.clock, this.stretch)
+          break
+        }
         const actT = Math.max(0.017, i.castT - i.castWind)
         const part = state === 'cast_wind' ? 'wind' : state === 'cast_recover' ? 'end' : i.castI > 0 ? 'next' : 'act'
         if (part !== this.castPart) {
           this.castPart = part
           this.endT = 0
-          if (part === 'end') this.answer = answered(h, slotI, actT)
+          if (part === 'end') {
+            this.answer = answered(h, slotI, actT)
+            this.held = slotI < 2 && actT > HOLD_FROM + 0.1
+            if (this.held) this.start.set(o)
+          }
         }
         this.endT += dt
         if (part === 'wind') castPose(o, h, slotI, 'wind', clamp(i.castT / Math.max(0.05, i.castWind), 0, 1), this.start, this.clock, this.stretch)
@@ -491,6 +612,9 @@ export class Actor {
           lerpParams(o, o, STANCE[h], smooth(this.endT / 0.22))
         } else {
           castPose(o, h, slotI, part, part === 'act' ? actT : this.endT, this.start, this.clock, this.stretch, actT)
+          if (part === 'act' && i.castI === 0) holdPose(o, h, slotI, actT, this.clock, this.stretch)
+          // he lets the load go: from the carrying pose into the last pose of the skill
+          else if (part === 'end' && this.held) lerpParams(o, this.start, o, 1 - Math.pow(1 - clamp(this.endT / 0.12, 0, 1), 3))
           if (part === 'end') lerpParams(o, o, STANCE[h], smooth((this.endT - 0.24) / 0.3))
         }
         break
@@ -501,6 +625,8 @@ export class Actor {
         this.live(name, i, state, t)
       }
     }
+    if (play.ground && i.grounded && play.pose !== 'gait') this.stepFeet(o, i, dt)
+    else this.feetKnown = false
     body.stretch.set(this.stretch.stretch)
     body.solve(o, this.now)
     if (this.stretch.drill) {
@@ -530,13 +656,40 @@ export class Actor {
         o[AT.fl + 2]! += a * Math.sin(w * 12 + 2)
         break
       }
+      case 'hover': {
+        // stands in the air: slow breath, the legs trail behind it
+        const a = w * 1.7
+        o[AT.p + 1]! += 0.05 * Math.sin(a)
+        o[AT.fr + 2]! += 0.06 * Math.sin(a - 1.1)
+        o[AT.fl + 2]! += 0.08 * Math.sin(a - 1.9)
+        o[AT.fl + 1]! += 0.05 * Math.sin(a - 1.4)
+        o[AT.hr + 1]! += 0.05 * Math.sin(a - 0.7)
+        o[AT.hl + 1]! += 0.05 * Math.sin(a - 0.9)
+        o[AT.pr + 1]! += 0.08 * Math.sin(w * 0.8)
+        this.flight(o, i, 0.055)
+        break
+      }
+      case 'fly': {
+        const hs = Math.hypot(i.vx, i.vz)
+        this.whole(o, 0.35 + 0.95 * smooth((hs - 4) / 9) - clamp(i.vy * 0.05, -0.5, 0.5))
+        o[AT.fr + 1]! += 0.03 * Math.sin(w * 7)
+        o[AT.fl + 1]! += 0.04 * Math.sin(w * 6.3 + 1)
+        o[AT.hr + 1]! += 0.02 * Math.sin(w * 15)
+        o[AT.hl + 1]! += 0.02 * Math.sin(w * 14 + 1)
+        o[AT.R + 2] = clamp(-this.turn * 0.16, -0.7, 0.7)
+        break
+      }
+      case 'follow':
+        o[AT.fl + 1]! += 0.05 * Math.sin(w * 16)
+        o[AT.fr + 1]! += 0.03 * Math.sin(w * 18)
+        break
       case 'dash': {
         // point the body along the flight
         const fx = -Math.sin(i.facing), fz = -Math.cos(i.facing)
         const f = i.vx * fx + i.vz * fz, s = i.vx * -fz + i.vz * fx
-        const l = Math.hypot(f, s) || 1
-        o[AT.pr] = 0.95 * (f / l) + 0.1
-        o[AT.pr + 2]! += 0.8 * (s / l)
+        const l = Math.hypot(f, s, i.vy * 0.7) || 1
+        this.whole(o, (this.hero === 'boulder' ? 0.70 : 1.0) * (f / l) + 0.05)
+        o[AT.R + 2] = 0.8 * (s / l)
         break
       }
       case 'surf':
@@ -594,11 +747,100 @@ export class Actor {
       }
       default:
     }
-    if (state === 'fly_fast' || state === 'fly_boost') o[AT.pr] = 1.35
+    void state
   }
 
-  /** Strafing, running backwards, and the hero's own way to carry the arms. */
-  private runStyle(i: AnimIn, hs: number, dt: number): void {
+  /** Walk and run, with the brake before a stop and the lean of a push. */
+  private gait(o: Params, i: AnimIn, dt: number): void {
+    const body = this.body!
+    const hs = Math.hypot(i.vx, i.vz)
+    const f = this.lastFwd, s = this.sideV
+    const dir = hs > 0.4 ? Math.atan2(-s, f) : 0
+    this.phase = (this.phase + (dt * hs) / strideOf(this.hero, hs, body.leg)) % 1
+    const e = BI['ball_l']!
+    gaitPose(o, this.hero, this.phase, hs, dir, body.leg, -body.off[e * 3 + 2]! / body.leg, body.ankle / body.leg, this.clock)
+    const want = f > 0 ? smooth((this.slow - 16) / 22) : 0
+    this.braking += (want - this.braking) * near(dt, want > this.braking ? 20 : 9)
+    // speeding up: the body falls ahead of the feet
+    const push = clamp(this.fwdV * 0.013, 0, 0.42)
+    this.pitch += (push - this.pitch) * near(dt, 13)
+    o[AT.pr]! += this.pitch
+    o[AT.p + 2]! += this.pitch * 0.35
+    o[AT.p + 1]! -= this.pitch * 0.16
+    // into the turn: the hips and the chest go first
+    const t = clamp(this.turn, -8, 8)
+    o[AT.s + 1]! += t * 0.035
+    o[AT.pr + 1]! += t * 0.02
+    brake(o, this.hero, this.braking)
+    // turning on the spot out of a run: low and wide over the planted foot, the chest already falls the new way
+    const spin = smooth((Math.abs(this.turn) - 4) / 8) * (1 - 0.75 * smooth((hs - 5) / 4))
+    if (spin > 0.01) {
+      const d = Math.sign(this.turn)
+      o[AT.p + 1]! -= 0.24 * spin
+      o[AT.fr]! += 0.20 * spin
+      o[AT.fl]! -= 0.20 * spin
+      o[d > 0 ? AT.fr + 2 : AT.fl + 2]! -= 0.22 * spin
+      o[AT.pr]! += 0.26 * spin
+      o[AT.pr + 2]! -= d * 0.20 * spin
+      o[AT.s + 1]! += d * 0.35 * spin
+      o[AT.hr]! += 0.25 * spin
+      o[AT.hl]! -= 0.25 * spin
+    }
+  }
+
+  /** Coming to a stand: one foot steps home, then the other one. */
+  private settleFeet(o: Params): void {
+    const t = this.sinceStart
+    if (t > 0.36) return
+    const s = this.start
+    const far = (f: number): number => Math.hypot(o[f]! - s[f]!, o[f + 2]! - s[f + 2]!)
+    const first = far(AT.fl) >= far(AT.fr) ? 0 : 1
+    for (let n = 0; n < 2; n++) {
+      const f = n === 0 ? AT.fl : AT.fr, tn = n === 0 ? AT.tl : AT.tr, a = n === 0 ? AT.al : AT.ar
+      if (s[a]! > 0.4 || far(f) < 0.05) continue
+      const k = smooth((t - (n === first ? 0.02 : 0.16)) / 0.18)
+      for (let q = 0; q < 3; q++) o[f + q] = (q === 1 ? Math.min(0.12, s[f + 1]!) : s[f + q]!) * (1 - k) + o[f + q]! * k
+      o[f + 1]! += 0.10 * Math.sin(Math.PI * k)
+      for (let q = 0; q < 2; q++) o[tn + q] = s[tn + q]! * (1 - k) + o[tn + q]! * k
+    }
+  }
+
+  /** A foot that a pose moves over the floor lifts a little: a step, not a slide. */
+  private stepFeet(o: Params, i: AnimIn, dt: number): void {
+    const leg = this.body!.leg, F = this.feetAt
+    const vf = this.lastFwd, vs = this.sideV
+    for (let n = 0; n < 2; n++) {
+      const f = n === 0 ? AT.fl : AT.fr, x = o[f]! * leg, z = o[f + 2]! * leg
+      if (this.feetKnown && dt > 0) {
+        const v = Math.hypot((x - F[n * 2]!) / dt + vs * 0.5 + i.yawRate * z, (z - F[n * 2 + 1]!) / dt + vf * 0.5 - i.yawRate * x)
+        const want = clamp((v - 0.9) * 0.028, 0, 0.10)
+        this.lift[n]! += (want - this.lift[n]!) * near(dt, want > this.lift[n]! ? 45 : 16)
+      }
+      F[n * 2] = x
+      F[n * 2 + 1] = z
+      const free = o[n === 0 ? AT.al : AT.ar]!
+      const k = this.lift[n]! * (1 - free)
+      o[f + 1]! += k
+      o[n === 0 ? AT.tl : AT.tr]! += k * 3.5
+    }
+    if (!this.feetKnown) this.lift.fill(0)
+    this.feetKnown = true
+  }
+
+  /** Tilts the whole body, legs too. The head still looks ahead. */
+  private whole(o: Params, a: number): void {
+    o[AT.R] = a
+    o[AT.h]! -= a * 0.8
+  }
+
+  /** In the air: the body leans the way it goes. */
+  private flight(o: Params, i: AnimIn, k: number): void {
+    o[AT.pr]! += clamp(this.lastFwd * k, -0.35, 0.5) - clamp(i.vy * 0.03, -0.2, 0.2)
+    o[AT.pr + 2]! += clamp(this.sideV * k, -0.45, 0.45)
+  }
+
+  /** Sideways and backwards on the crouch clip. */
+  private runStyle(hs: number, dt: number): void {
     const b = this.now
     const f = this.lastFwd, s = this.sideV
     let a = hs > 0.8 ? Math.atan2(-s, f) : 0 // + = moves to his left
@@ -621,52 +863,24 @@ export class Actor {
       b.hips[2] = this.body!.rest[2]! - n * dx + c * dz
       for (const k of [1, 2, 3]) turnBone(k, 0, -y * 0.3, 0, true)
     }
-    const fast = smooth((hs - 5) / 4)
-    if (fast > 0) {
-      // power: longer steps, the chest works against the hips
-      for (const k of [BI['thigh_l']!, BI['thigh_r']!]) {
-        const q = b.q
-        const p = Math.atan2(q[k * 4]!, q[k * 4 + 3]!) * 2
-        turnBone(k, -p * 0.12 * fast, 0, 0, true)
-      }
-      if (this.hero === 'gale') this.armsBack(b, 0.8 * fast)
-    }
-    void i
-  }
-
-  /** Gale runs with both arms swept behind him. */
-  private armsBack(b: Bones, k: number): void {
-    const p = this.prm
-    p.set(movePose('gale', 'dash'))
-    p[AT.pr] = 0.4
-    this.body!.solve(p, scratch)
-    for (const s of ['l', 'r']) for (const n of ['clavicle_', 'upperarm_', 'lowerarm_', 'hand_']) {
-      const x = BI[n + s]! * 4
-      qNlerp(b.q, x, b.q, x, scratch.q, x, k)
-    }
   }
 
   /** Additive layers: lean from turning and speeding up, landing, head to the enemy. */
   private layers(i: AnimIn, state: AnimState, play: Play, x: { yaw?: number; pitch?: number }, hs: number, dt: number): void {
     const o = this.out
-    const run = i.grounded && hs > 2 && play.clip !== undefined && play.clip in GAIT
+    const walk = play.pose === 'gait'
+    const run = i.grounded && hs > 2 && walk
     this.lean += ((run ? clamp(this.turn * hs * 0.016, -0.38, 0.38) : 0) - this.lean) * near(dt, 9)
-    const push = run ? clamp(this.fwdV * 0.011, -0.42, 0.34) + clamp((hs - 5) * 0.028, 0, 0.17) : 0
-    this.pitch += (push - this.pitch) * near(dt, 11)
+    if (!walk) this.pitch *= 1 - near(dt, 11)
     this.tilt.rotation.set(0, 0, 0)
     // lean about the feet
-    if (Math.abs(this.lean) > 0.002 || Math.abs(this.pitch) > 0.002) this.tilt.rotation.set(-this.pitch * 0.55, 0, this.lean, 'YXZ')
+    if (Math.abs(this.lean) > 0.002) this.tilt.rotation.set(0, 0, this.lean, 'YXZ')
     const add = (bone: number, pitch: number, yaw: number, roll: number): void => {
       qAngles(bq, 0, pitch, yaw, roll)
       const k = bone * 4
       for (let n = 0; n < 4; n++) cq[n] = o.q[k + n]!
       qMul(o.q, k, bq, 0, cq, 0)
     }
-    if (Math.abs(this.pitch) > 0.002) {
-      add(1, this.pitch * 0.35, 0, 0)
-      add(5, -this.pitch * 0.55, 0, 0)
-    }
-    if (Math.abs(this.turn) > 0.05 && run) add(3, 0, clamp(this.turn * 0.05, -0.3, 0.3), 0)
     // landing: the knees take the speed of the fall like a spring
     if (i.grounded && !this.wasGrounded && this.lastVy < -2) this.sinkV += Math.min(7, -this.lastVy * 0.42)
     this.wasGrounded = i.grounded
@@ -680,39 +894,75 @@ export class Actor {
     }
     if (!i.grounded) this.sink = this.sinkV = 0
     // the head follows the enemy when nothing else moves it
-    const free = play.pose === 'idle' || play.pose === 'guard' || run || play.pose === 'peak' || play.pose === 'fall'
+    const free = play.pose === 'idle' || play.pose === 'guard' || run || play.pose === 'peak' || play.pose === 'fall' || play.pose === 'hover' || play.pose === 'fly'
     this.headYaw += ((free ? clamp(x.yaw ?? 0, -1.0, 1.0) : 0) - this.headYaw) * near(dt, 7)
     this.headPitch += ((free ? clamp(x.pitch ?? 0, -0.5, 0.5) : 0) - this.headPitch) * near(dt, 7)
     if (Math.abs(this.headYaw) + Math.abs(this.headPitch) > 0.004) {
       add(4, this.headPitch * 0.4, this.headYaw * 0.4, 0)
       add(5, this.headPitch * 0.6, this.headYaw * 0.6, 0)
     }
-    void state
+    // a body that falls on its back bounces once
+    if (state === 'knocked_down' && this.machine.t < 0.34) o.hips[1]! += 0.15 * Math.sin((this.machine.t / 0.34) * Math.PI) * this.body!.leg
   }
 
-  /** Blinks, shouts on heavy blows, winces on hits. */
+  /** Blinks, angry brows in a fight, a shout on big blows, supers and the transformation, pain on hits, a smile at the win. */
   private face(state: AnimState, dt: number, i: AnimIn): void {
     if (!this.faces.length) return
     this.blinkT -= dt
-    if (this.blinkT < -0.14) this.blinkT = 1.6 + Math.random() * 3.4
+    // sometimes he blinks twice
+    if (this.blinkT < -0.14) this.blinkT = Math.random() < 0.2 ? 0.08 : 1.6 + Math.random() * 3.4
     const blink = this.blinkT < 0 ? Math.sin((-this.blinkT / 0.14) * Math.PI) : 0
     const attack = state === 'attack' || state === 'attack_b' || state === 'light1' || state === 'light2' || state === 'light3'
     const u = attack && i.actDur > 0 ? i.actT / i.actDur : 0
     const blow = attack && u > (i.atkHu ?? 0.35) * 0.8 && u < 0.75
-    const loud = blow && (i.atkKind ?? 0) > 0
+    const cast = state === 'cast_wind' || state === 'cast' || state === 'cast_recover'
+    const big = cast && (i.castSlot === 3 || i.castSlot === 4 || i.castSlot === AWAKEN.slot) // R, V and AWAKEN
+    const part = cast ? i.castT / Math.max(0.05, i.castWind) : 0
+    let shout = blow && (i.atkKind ?? 0) > 0 ? 1 : 0
+    let grit = attack && !shout ? 0.85 : 0
+    if (state === 'release' || state === 'pound_fall') shout = 1
+    if (state === 'charge' || state === 'pound_start') grit = 0.7 + 0.3 * i.charge
+    if (state === 'guard' || state === 'guard_in') grit = 0.8
+    if (cast) {
+      if (state === 'cast_wind') {
+        // teeth first; the mouth opens while the power grows
+        grit = 0.9
+        if (big && i.castSlot !== AWAKEN.slot && part > 0.72) shout = 0.6
+      } else if (big || this.castPart === 'next' || state === 'cast') {
+        const held = state === 'cast' && i.castSlot < 3 && i.castT - i.castWind > 0.3
+        if (held) grit = 1
+        else shout = 1
+      } else shout = this.endT < 0.22 ? 0.9 : 0
+    }
+    // after the burst of the transformation he goes on shouting for a moment
+    if (this.awake) shout = this.sinceStart < 0.25 || cast ? (state === 'cast_wind' ? 0 : 1) : shout
     const ease = near(dt, 26)
-    this.shout += ((loud || state === 'cast' || state === 'release' || state === 'pound_fall' ? 1 : 0) - this.shout) * ease
-    this.grit += (((attack && !loud) || state === 'cast_wind' || state === 'charge' || state === 'guard' ? 0.85 : 0) - this.grit) * ease
+    this.shout += (shout * (0.92 + 0.08 * Math.sin(this.clock * 40)) - this.shout) * ease
+    this.grit += (grit - this.grit) * ease
     const hit = state === 'stagger' || state === 'knock_fly' || state === 'guard_break' || state === 'ko' || state === 'knocked_down'
     this.hurt += ((hit ? 1 : 0) - this.hurt) * (hit ? 1 : near(dt, 10))
+    this.smile += ((state === 'victory' && this.machine.t > 0.4 ? 1 : 0) - this.smile) * near(dt, 8)
     const b = Math.max(blink * (1 - this.hurt), state === 'ko' && this.machine.t > 0.6 ? 1 : 0)
+    const calm = 1 - this.hurt
     for (const f of this.faces) {
-      f.influence[0] = b
-      f.influence[1] = this.shout * (1 - this.hurt)
-      f.influence[2] = this.grit * (1 - this.shout) * (1 - this.hurt)
-      f.influence[3] = this.hurt * (1 - (state === 'ko' ? b : 0))
+      const set = (k: number, v: number): void => {
+        const n = f.at[k]!
+        if (n >= 0) f.influence[n] = v
+      }
+      set(0, b)
+      set(1, this.shout * calm)
+      set(2, this.grit * (1 - this.shout) * calm)
+      // without an own smile: the closed happy eyes and the wide mouth of the wince, in part
+      set(3, Math.max(this.hurt * (1 - (state === 'ko' ? b : 0)), f.at[4]! < 0 ? this.smile * 0.62 : 0))
+      set(4, this.smile)
+      set(5, Math.max(this.grit, this.shout) * calm)
     }
   }
 }
+/** Expressions in the model file. smile and angry are used when a model has them. */
+const FACES = ['blink', 'shout', 'grit', 'hurt', 'smile', 'angry']
+const IDENTITY = new THREE.Quaternion()
 const scratch = new Bones()
+const jointQ = new THREE.Quaternion()
+const ORIGIN = new Float64Array(3)
 const LIMBS = ['lowerarm_l', 'hand_l', 'lowerarm_r', 'hand_r', 'calf_l', 'foot_l', 'calf_r', 'foot_r'].map(n => BI[n]!)

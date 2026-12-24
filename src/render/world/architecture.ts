@@ -3,11 +3,16 @@
 import * as THREE from 'three/webgpu'
 import { attribute, mix, positionLocal, sin, smoothstep, time, varying, vec3 } from 'three/tsl'
 import { BRIDGE, bridgeY, COLUMNS, CT, CX, CZ, FLOATS, FLOOR, FRONT, HOUSES, LANTERNS, PAGODA, ROOFS, STAIRS, STOREYS, STYLE, TZ, WALLS } from '../../data/maps/sky-temple'
-import { heightAt, TERRACE } from '../../data/maps/sky-temple-layout'
+import { heightAt, onMain, TERRACE } from '../../data/maps/sky-temple-layout'
+import { isleAt } from '../../data/maps/isles'
+import { RAILS, TOWERS } from '../../data/maps/districts'
+import { bridges, decks, padStones, slideRail, windLines } from './isles-ways'
 import type { Obb } from '../../sim/physics/geom'
 import type { World } from '../../sim/world'
 import { Batch, reseed, rnd, type P3 } from './arch-kit'
 import { archMaterial, L, lampFlicker, surface } from './arch-tex'
+import { chunkView } from '../chunks'
+import { Boom, boomNode } from './arch-boom'
 import { marksV, pushV } from './react-field'
 import type { N } from './nature-tsl'
 import { buildRoof, C } from './arch-roof'
@@ -75,6 +80,8 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   const group = new THREE.Group()
   group.name = 'architecture'
   reseed(11)
+  const boom = new Boom(ctx.world)
+  boom.smoke = (...a) => chunkView()?.blowUp(...a)
   const mat = archMaterial()
   const batches = new Map<string, Batch>()
   const B = (r: string): Batch => {
@@ -89,7 +96,8 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   const obbMeshes: (THREE.Object3D | undefined)[] = obbs.map(b => (b.chunk ? undefined : new THREE.Object3D()))
 
   const add = (b: Batch, m: THREE.Material, name: string): THREE.Mesh => {
-    const mesh = new THREE.Mesh(b.geometry(), m)
+    const g = b.geometry()
+    const mesh = new THREE.Mesh(name === 'float' || name === 'rim' || name.startsWith('way') ? Boom.still(g) : boom.cut(g, name.startsWith('hanging') ? 3.4 : 3), m)
     mesh.castShadow = mesh.receiveShadow = true
     mesh.name = name
     group.add(mesh)
@@ -106,7 +114,11 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
       masonry(b, c, h, { pz: c[2] > TERRACE.z + 5 && h[0] > 5 && Math.abs(c[0]) > 5, nz: c[2] < TERRACE.z - 5, px: c[0] > 5 && h[2] > 5, nx: c[0] < -5 && h[2] > 5 }, { ground: -0.3, frieze: h[0] > 5 && c[2] > TERRACE.z })
     } else if (style === 'cheek') masonry(B('temple'), c, h, { px: true, nx: true, pz: true }, { ground: 0, row: 0.45 })
     else if (style === 'rail') balustrade(B('temple'), c, h)
-    else if (style === 'podium') {
+    else if (style === 'podium' && !onMain(c[0], c[2])) {
+      const b = B(isleAt(c[0], c[2]).id)
+      masonry(b, c, h, { px: true, nx: true, pz: true, nz: true }, { ground: top - 0.62, row: 0.36, coping: true, tint: C.stoneLight })
+      paving(b, c[0] - h[0] + 0.45, c[0] + h[0] - 0.45, c[2] - h[2] + 0.45, c[2] + h[2] - 0.45, top + 0.012, 1.1, 0xb9a78c)
+    } else if (style === 'podium') {
       const b = B(c[0] > 30 ? 'pagoda' : Math.abs(c[0]) > 15 ? 'court' : 'temple')
       const g = c[0] > 30 ? PAGODA.base - 0.75 : Math.abs(c[0]) > 15 ? 0 : TERRACE.y
       masonry(b, c, h, { px: true, nx: true, pz: true, nz: true }, { ground: g, row: 0.36, coping: true, tint: C.stoneLight })
@@ -129,7 +141,7 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
       for (let k = -1; k <= 1; k++) if (h[0] > 2) b.paint(C.jade, L.PAINT).box(k * 1.9, 0, h[2], 0.75, h[1] * 0.5, 0.03, 0.02)
     } else if (style === 'lantern') {
       const l = LANTERNS.find(q => Math.abs(q.x - c[0]) < 0.01 && Math.abs(q.z - c[2]) < 0.01)!
-      stoneLantern(B(l.z < -20 ? 'temple' : 'court'), l.x, l.y, l.z, l.big ? 1.25 : 1)
+      stoneLantern(B(!onMain(l.x, l.z) ? isleAt(l.x, l.z).id : l.z < -20 ? 'temple' : 'court'), l.x, l.y, l.z, l.big ? 1.25 : 1)
     }
   })
 
@@ -146,14 +158,22 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   bridge(B('west'))
   village(B('village'), wind, banners)
 
+  const windOut = new Batch() // the outer islands and the ways to them
+  for (const t of TOWERS) towerFrame(B(t.region), t)
+  decks(B)
+  bridges(B, windOut)
+  RAILS.forEach((r, i) => slideRail(B(`way ${i}`), windOut, r))
+  padStones(B('way pads'))
+  group.add(windLines())
+
   // floating stones: still ones are merged, moving ones keep a mesh that LivingView moves with the collider
   STYLE.forEach((style, i) => {
-    if (style !== 'float') return
+    if (style !== 'float') return // icefloat: isle-crystal.ts
     const o = obbs[i]!
     const f = FLOATS.find(q => q.x === o.c.x && q.z === o.c.z)!
-    const b = f.bob > 0 ? new Batch() : B('rim')
+    const b = f.bob > 0 ? new Batch() : B(f.ice ? 'way ice' : Math.hypot(f.x, f.z) < 64 ? 'rim' : f.z < 0 ? 'way north' : f.x < 0 ? 'way west' : 'way east')
     const c: P3 = f.bob > 0 ? [0, 0, 0] : [o.c.x, o.c.y, o.c.z]
-    floatStone(b, c, o.half.x, o.half.y)
+    floatStone(b, c, o.half.x, o.half.y, f.ice)
     if (f.bob > 0) {
       const m = add(b, mat, 'float')
       m.position.set(o.c.x, o.c.y, o.c.z)
@@ -166,10 +186,11 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   // hanging things: the arch look, plus a small sway
   const windMat = archWind()
   if (!wind.empty) add(wind, windMat, 'hanging')
+  if (!windOut.empty) add(windOut, windMat, 'hanging out')
   if (banners.length) group.add(buildBanners(banners))
 
   const collider = new BoxCollider(ctx.world)
-  return { group, obbMeshes, collidables: [collider], update() {} }
+  return { group, obbMeshes, collidables: [collider], update: f => boom.update(f.dt), onEvents: (e, w) => boom.onEvents(e, w) }
 }
 
 let windMat: THREE.MeshStandardNodeMaterial | null = null
@@ -180,7 +201,7 @@ function archWind(): THREE.MeshStandardNodeMaterial {
   const s = attribute<'vec2'>('swy', 'vec2')
   const a = sin(time.mul(1.7).add(s.y)).add(sin(time.mul(2.9).add(s.y.mul(2.3))).mul(0.4))
   const g = pushV(positionLocal.xz), kick = s.x.mul(4.5).min(0.7)
-  m.positionNode = positionLocal.add(vec3(a.mul(s.x), 0, sin(time.mul(1.3).add(s.y)).mul(s.x).mul(0.7))).add(vec3(g.x, g.length().mul(0.25), g.y).mul(kick))
+  m.positionNode = boomNode(positionLocal.add(vec3(a.mul(s.x), 0, sin(time.mul(1.3).add(s.y)).mul(s.x).mul(0.7))).add(vec3(g.x, g.length().mul(0.25), g.y).mul(kick)) as N)
   // lanterns: water puts them out, fire burns the paper; both come back as the mark fades
   const f = varying(marksV(positionLocal.xz)) as N
   const out = smoothstep(0.22, 0.4, f.z).max(smoothstep(0.1, 0.25, f.x).mul(smoothstep(0.96, 0.85, f.x))).max(smoothstep(0.5, 0.8, f.y).mul(0.6))
@@ -476,10 +497,24 @@ function village(b: Batch, w: Batch, banners: Banner[]): void {
   charmRope(w, [-3.7, 4.7, 21.72], [3.7, 4.7, 21.72], 0.5, 0.13, 6)
 }
 
+/** Tie beams and brackets round the open ground floor of a tower house, and a gold point on a square top. */
+function towerFrame(b: Batch, t: (typeof TOWERS)[number]): void {
+  const [hx, hz] = t.tiers[0]!, y = t.floor + 3.6
+  for (const e of [-1, 1]) {
+    tieBeam(b, t.x, y - 0.4, t.z + e * hz, hx, 'x', 0.18, 0.12)
+    tieBeam(b, t.x + e * hx, y - 0.4, t.z, hz, 'z', 0.18, 0.12)
+    for (let k = 0; k < Math.round(hx / 1.1); k++) bracket(b, t.x - hx + ((k + 0.5) * 2 * hx) / Math.round(hx / 1.1), y - 0.12, t.z + e * hz, 0.55)
+    for (let k = 0; k < Math.round(hz / 1.1); k++) bracket(b, t.x + e * hx, y - 0.12, t.z - hz + ((k + 0.5) * 2 * hz) / Math.round(hz / 1.1), 0.55)
+  }
+  b.at(t.x, 0, t.z).noAO().paint(C.lacquerDark, L.PLANK, 0).bright(0.6).box(0, y + 0.3, 0, hx, 0.05, hz, 0)
+  const last = t.tiers[t.tiers.length - 1]!
+  if (last[0] === last[1]) b.at(t.x, t.top - 0.1, t.z).paint(C.gold, L.GOLD).lathe(0, 0, [[0.34, 0], [0.4, 0.12], [0.16, 0.3], [0.24, 0.5], [0.27, 0.68], [0.1, 0.9], [0.14, 1.05], [0.05, 1.2], [0, 1.9]], 10)
+}
+
 /** A rock that hangs in the sky: paved top, rough cone below. */
-function floatStone(b: Batch, c: P3, r: number, hy: number): void {
-  paving(b, c[0] - r, c[0] + r, c[2] - r, c[2] + r, c[1] + hy, r * 0.7, C.stoneLight)
-  masonry(b, c, [r, hy, r], { px: true, nx: true, pz: true, nz: true }, { ground: -1e8, row: 0.55, coping: false })
+function floatStone(b: Batch, c: P3, r: number, hy: number, ice = false): void {
+  paving(b, c[0] - r, c[0] + r, c[2] - r, c[2] + r, c[1] + hy, r * 0.7, ice ? 0xdcf1ff : C.stoneLight)
+  masonry(b, c, [r, hy, r], { px: true, nx: true, pz: true, nz: true }, { ground: -1e8, row: 0.55, coping: false, ...(ice ? { tint: 0xa5d2ee } : {}) })
   b.at(c[0], c[1] - hy, c[2]).noAO()
   const n = 9
   const ring = (y: number, k: number, ph: number): P3[] => Array.from({ length: n }, (_, i) => {
@@ -490,15 +525,15 @@ function floatStone(b: Batch, c: P3, r: number, hy: number): void {
   const rings = [ring(0.1, r * 1.12, 0), ring(-0.8, r * 1.0, 0.2), ring(-1.9, r * 0.66, 0.5), ring(-3.1, r * 0.34, 0.6)]
   for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i < n; i++) {
     const A = rings[j]![i]!, D = rings[j]![(i + 1) % n]!, E = rings[j + 1]![i]!, F = rings[j + 1]![(i + 1) % n]!
-    for (const t of [[A, D, E], [D, F, E]] as const) facet(b, t[0], t[1], t[2])
+    for (const t of [[A, D, E], [D, F, E]] as const) facet(b, t[0], t[1], t[2], ice)
   }
-  for (let i = 0; i < n; i++) facet(b, rings[3]![i]!, rings[3]![(i + 1) % n]!, [0, -4.4, 0])
+  for (let i = 0; i < n; i++) facet(b, rings[3]![i]!, rings[3]![(i + 1) % n]!, [0, -4.4, 0], ice)
 }
-function facet(b: Batch, p: P3, q: P3, s: P3): void {
+function facet(b: Batch, p: P3, q: P3, s: P3, ice = false): void {
   const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = s[0] - p[0], vy = s[1] - p[1], vz = s[2] - p[2]
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx
   const l = (Math.hypot(nx, ny, nz) || 1) * (nx * (p[0] + q[0] + s[0]) + nz * (p[2] + q[2] + s[2]) < 0 ? -1 : 1)
   nx /= l; ny /= l; nz /= l
-  b.paint(0x8d7a6e, L.STONE, 0.12).poly([p, q, s], [nx, ny, nz], o => [o[0] + o[2], o[1]])
+  b.paint(ice ? 0x8cc4ea : 0x8d7a6e, ice ? L.PLASTER : L.STONE, 0.12).poly([p, q, s], [nx, ny, nz], o => [o[0] + o[2], o[1]])
 }
 void coping

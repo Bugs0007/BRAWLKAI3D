@@ -44,3 +44,28 @@ export function wallYaw(f: Pick<Fighter, 'wnx' | 'wny' | 'wnz' | 'wfx' | 'wfy' |
   if (Math.abs(up) < 0.16) return side > 0 ? -Math.PI / 2 : Math.PI / 2
   return Math.atan2(-side, up)
 }
+
+// --- the camera of a transformation -----------------------------------------------------
+const POWER_KEY = 'bk3d.powercam'
+let power: boolean | null = null
+
+/** Does the camera swing to the front when you change form? Off by default for people who want less motion. */
+export function storedPowerCam(): boolean {
+  if (power !== null) return power
+  try {
+    const v = localStorage.getItem(POWER_KEY)
+    power = v ? v === 'on' : !matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    power = true
+  }
+  return power
+}
+
+export function rememberPowerCam(on: boolean): void {
+  power = on
+  try {
+    localStorage.setItem(POWER_KEY, on ? 'on' : 'off')
+  } catch {
+    /* private mode */
+  }
+}

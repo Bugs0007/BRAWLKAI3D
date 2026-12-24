@@ -165,21 +165,23 @@ export class Strips {
   }
 
   /** A line of light through given points (x,y,z triples), tail first. It stays where it is and fades. */
-  line(pts: ArrayLike<number>, count: number, width: number, pal: Pal, life: number, style: number = STRIP.TRAIL, add = 0.6, alpha = 1): void {
+  line(pts: ArrayLike<number>, count: number, width: number, pal: Pal, life: number, style: number = STRIP.TRAIL, add = 0.6, alpha = 1, tip = 0): void {
     if (count < 2) return
     const s = this.take(style, pal, life, add, alpha)
     for (let k = 0; k <= SEG; k++) {
       const f = (k / SEG) * (count - 1)
       const i = Math.min(count - 2, Math.floor(f)), u = f - i
       for (let c = 0; c < 3; c++) s.a[k * 3 + c] = pts[i * 3 + c]! * (1 - u) + pts[i * 3 + 3 + c]! * u
-      s.b[k * 3] = width
+      // tip: this part of the line runs out to a point at its head
+      const q = tip > 0 ? Math.max(0, (k / SEG - 1 + tip) / tip) : 0
+      s.b[k * 3] = width * Math.sqrt(1 - q * q * 0.99)
       s.b[k * 3 + 1] = 1
     }
   }
 
   /** Same as line(), for this frame only. Call every frame while a thing moves. */
-  lineNow(pts: ArrayLike<number>, count: number, width: number, pal: Pal, seed: number, style: number = STRIP.TRAIL, add = 0.6, alpha = 1): void {
-    this.line(pts, count, width, pal, 0, style, add, alpha)
+  lineNow(pts: ArrayLike<number>, count: number, width: number, pal: Pal, seed: number, style: number = STRIP.TRAIL, add = 0.6, alpha = 1, tip = 0): void {
+    this.line(pts, count, width, pal, 0, style, add, alpha, tip)
     for (const s of this.pool) if (s.on && s.life === 0 && s.t === 0) {
       s.seed = seed
       s.t = -1

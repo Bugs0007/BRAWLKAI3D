@@ -11,10 +11,14 @@ import { ACT, type Fighter } from '../../sim/fighter'
 import type { World } from '../../sim/world'
 import { MODE } from './cards'
 import { Attacks } from './attacks'
+import { Awaken, AWAKEN_CAST } from './awaken'
 import { Defences } from './defence'
 import { Dragons } from './dragon'
 import { SpecialShots } from './shots'
 import type { Hub } from './hub'
+import { PLATE, WALL } from './shapes'
+import { Supers } from './supers'
+import { Auras } from './auras'
 import { TILE } from './noise'
 import { AIR, STORM, BY_ELEM, DIRT, DUST, elementPal, energyPal, FIRE, GOLD, GUARD, HIT, ICE, STEAM, WATER, type Pal, type RGB } from './palette'
 import { IceRoad } from './roads'
@@ -51,7 +55,7 @@ type St = {
 }
 /** Stones of the earth ride: they rise, stay a moment and sink. */
 type Stone = { on: boolean; x: number; y: number; z: number; yaw: number; t: number; life: number; s: number; k: number; lean: number }
-type Seen = { x: number; y: number; z: number; pal: Pal; r: number; boom: boolean; hist: Float32Array; n: number; dx: number; dy: number; dz: number; shape: string; mx: number; my: number; mz: number }
+type Seen = { x: number; y: number; z: number; pal: Pal; r: number; boom: boolean; hist: Float32Array; n: number; dx: number; dy: number; dz: number; shape: string; key?: ReturnType<Supers['shotKey']>; mx: number; my: number; mz: number }
 
 export class FighterFx {
   private st: St[] = []
@@ -63,18 +67,24 @@ export class FighterFx {
   private zones = new Map<Zone, { seed: number; t: number }>()
   private road: IceRoad
   private atk: Attacks
+  private awk: Awaken
   private dragons: Dragons
   private def: Defences
   private special: SpecialShots
   private orbT: number[] = []
+  private sup: Supers
+  private auras: Auras
 
   constructor(private h: Hub, private v: Vfx) {
     this.road = new IceRoad(h, v)
     this.atk = new Attacks(h, v)
     this.atk.stone = (...a) => this.stone(...a)
+    this.awk = new Awaken(h, v, this.atk)
     this.dragons = new Dragons(h, v, this.atk)
     h.group.add(this.dragons.group)
     this.def = new Defences(h, v)
+    this.sup = new Supers(h, v, this.atk)
+    this.auras = new Auras(h, v)
     this.special = new SpecialShots(h, v, this.atk, this.def)
     h.group.add(this.road.mesh)
   }
@@ -140,6 +150,8 @@ export class FighterFx {
     this.drawStones(world, dt)
     this.road.update(world)
     this.atk.update(world, dt)
+    this.sup.update(world, dt)
+    this.awk.update(world.fighters, dt)
     this.dragons.update(world, dt, this.h.alpha)
     this.v.update(dt)
   }
@@ -194,10 +206,11 @@ export class FighterFx {
           this.power(e.x, e.y, e.z, GOLD, 1)
           break
         case 'transform':
-          this.power(e.x, e.y, e.z, f ? this.castPal(f) : GOLD, 1.5)
+          if (f?.cast === AWAKEN_CAST) this.awk.burst(f, pal, e.x, e.y, e.z, e.a)
+          else this.power(e.x, e.y, e.z, f ? this.castPal(f) : GOLD, 1.5)
           break
         case 'formbreak':
-          v.energyBlast(e.x, e.y + 1, e.z, 1.2, GOLD)
+          this.awk.fall(f, pal, e.x, e.y, e.z)
           break
         case 'respawn':
           this.power(e.x, e.y, e.z, energyPal(e.f === 0 ? 0x4ad6ff : 0xffb06a, 0xffffff), 0.9)
@@ -239,9 +252,6 @@ export class FighterFx {
         case 'bodyhit':
           v.hit(e.x, e.y + 1, e.z, 0.35, HIT)
           break
-        case 'airdash':
-          h.cards.ring.add(e.x, e.y + 1, e.z, { life: 0.26, w0: 0.4, w1: 2.1, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: f ? f.vel.x : 0, ay: 0.001, az: f ? f.vel.z : 1, add: 0.4 })
-          break
         case 'firedash':
           v.dust(e.x, e.y, e.z, 0.5)
           h.cards.ring.add(e.x, e.y + 0.9, e.z, { life: 0.28, w0: 0.5, w1: 2.6, a: FIRE.core, b: FIRE.edge, mode: MODE.FLAT, ax: f ? f.modeX : 0, ay: 0.001, az: f ? f.modeZ : 1, add: 0.6 })
@@ -258,6 +268,27 @@ export class FighterFx {
         case 'airball':
           v.windBurst(e.x, e.y + 0.7, e.z, 1.3)
           break
+        case 'pad':
+          v.windBurst(e.x, e.y + 0.4, e.z, 2)
+          v.swirl(e.x, e.y + 1.2, e.z, 1.5, AIR, 0.6)
+          v.dust(e.x, e.y, e.z, 0.8)
+          break
+        case 'rail':
+          v.swirl(e.x, e.y + 0.2, e.z, 0.7, AIR, 0.3)
+          break
+        case 'lava':
+          v.fireBlast(e.x, e.y + 0.3, e.z, 1.5)
+          v.embers(e.x, e.y + 0.4, e.z, 16, 6)
+          break
+        case 'demolish': {
+          // the blast that brings the building down
+          const g = h.groundAt(e.x, e.z, e.y)
+          v.slam(e.x, g, e.z, 5.5, FIRE)
+          v.embers(e.x, e.y + 1, e.z, 26, 6)
+          h.flash(e.x, e.y + 2, e.z, FIRE.light, 160, 26, 0.45)
+          for (let k = 0; k < 16; k++) h.blobs.add(e.x + S() * 1.5, e.y + 0.6 + R() * 2, e.z + S() * 1.5, { pal: FIRE, r0: 0.6 + R() * 0.5, r1: 1.3 + R() * 0.8, life: 0.5 + R() * 0.4, vx: S() * 7, vy: 2 + R() * 6, vz: S() * 7, drag: 3, heat: 0.2, amp: 0.5 })
+          break
+        }
         case 'follow':
           if (e.a === 0) {
             v.dust(e.x, e.y, e.z, 1)
@@ -280,7 +311,7 @@ export class FighterFx {
           for (let k = 0; k < 14; k++) h.blobs.add(e.x + S() * 1.6, e.y + R() * 1.6, e.z + S() * 1.6, { pal: STEAM, lit: 1, r0: 0.25, r1: 0.5, life: 0.5 + R() * 0.35, vx: S() * 1.5, vy: 0.6, vz: S() * 1.5, drag: 3, amp: 0.4, flow: 0.1, hold: 0.3 })
           break
         case 'cast':
-          if (f) this.castStart(f)
+          if (f) this.castStart(world, f)
           break
         case 'dragon':
           this.dragons.event(e.a, e.x, e.y, e.z, e.f, world.dragons.find(d => d.owner === e.f)?.elem ?? (['', 'fire', 'water', 'earth', 'air'].indexOf(f?.element ?? '') || 1))
@@ -352,9 +383,12 @@ export class FighterFx {
     for (let k = 0; k < 6; k++) h.blobs.add(x + S() * 0.3, y + 0.3 + R() * 1.2, z + S() * 0.3, { pal, r0: 0.22, r1: 0.08, life: 0.25 + R() * 0.15, vx: S() * 2, vy: S(), vz: S() * 2, drag: 3 })
   }
 
-  private castStart(f: Fighter): void {
+  private castStart(world: World, f: Fighter): void {
+    if (f.cast === AWAKEN_CAST) return
     const pal = this.castPal(f)
     const big = f.cast === 3 || f.cast === 4
+    const own = abilityOf(f, f.cast - 1)
+    if (own && this.sup.begin(world, f, own)) return
     const { x, y, z } = f.pos
     this.h.decals.add(x, y, z, { tile: TILE.RUNE, r: big ? 2.6 : 1.2, life: big ? 2 : 0.7, color: [0, 0, 0], alpha: 0, glow: pal.mid, glowLife: big ? 1.9 : 0.6, rot: 0 })
     this.v.groundRing(x, y, z, big ? 2.4 : 1.1, pal, 0.35)
@@ -362,7 +396,12 @@ export class FighterFx {
   }
 
   private blast(world: World, e: SimEvent, f: Fighter | undefined): void {
+    if (f?.cast === AWAKEN_CAST) return // the shock wave of the transformation: see awaken.ts
     const pal = f ? this.blastPal(world, f, e) : FIRE // no owner: a barrel or a trap
+    const own = f && f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined
+    let from: ReturnType<Supers['shotKey']>
+    for (const s of this.shots.values()) if (s.boom && s.key && Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) < 4) from = s.key
+    if (this.sup.blast(world, e, f, own, from, this.h.groundAt(e.x, e.z, e.y - 0.9))) return
     // a zone hits again and again at one place: small pulse, the zone draws itself
     for (const [z] of this.zones) if (Math.abs(z.x - e.x) < 0.05 && Math.abs(z.z - e.z) < 0.05) return this.pulse(z, pal)
     for (const z of world.zones) if (Math.abs(z.x - e.x) < 0.05 && Math.abs(z.z - e.z) < 0.05) return this.pulse(z, pal)
@@ -516,18 +555,22 @@ export class FighterFx {
     // charge: energy flows to the hand and grows
     if (f.act === ACT.CHARGE && f.charge > 7) this.charge(f, s, pal, clamp01(f.charge / (C.heavy.charge_max * 60)), x + fx * 0.45 + -fz * 0.62, y + 1.3, z + fz * 0.45 + fx * 0.62, dt)
     else s.chStep = 0
-    if (f.act === ACT.CAST) this.casting(f, s, x, y, z, fx, fz, dt)
+    if (f.act === ACT.CAST && f.cast === AWAKEN_CAST) {
+      if (f.castI === -1) this.awk.windup(f, pal, x, y, z, dt)
+    } else if (f.act === ACT.CAST) this.casting(world, f, s, x, y, z, fx, fz, dt)
 
-    // form aura: tongues of light that rise around the body
+    // form aura: true to the element (auras.ts); other heroes get tongues of light
     const form = formOf(f)
     const want = form > 0 ? 0.55 + form * 0.11 : f.bT > 0 ? 0.5 : 0
     s.aura += (want - s.aura) * (1 - Math.exp(-dt * 5))
     if (s.aura > 0.03) {
+      if (form < 1 || !this.auras.draw(f, pal, form, Math.min(1, s.aura * 1.4), x, y, z, p.scale, s.seed, dt)) {
       const r = (0.62 + form * 0.05) * p.scale, ht = (2.15 + form * 0.28) * p.scale
       h.funnels.now(FUNNEL.AURA, x, y - 0.03, z, r, ht, pal.kind === 'earth' ? GOLD : pal, s.seed, s.aura, 0.15, 0, 0.05)
       if (emitN(dt * (3 + form * 4) * h.amount)) {
         const a = R() * 6.283
         h.cards.streak.add(x + Math.cos(a) * 0.6, y + R() * 0.8, z + Math.sin(a) * 0.6, { life: 0.5, w0: 0.035, w1: 0.015, h0: 0.3, h1: 0.5, a: pal.core, b: pal.edge, mode: MODE.ALONG, ay: 1, vy: 2.4 + R() * 2 })
+      }
       }
     }
     // burning or frozen
@@ -547,7 +590,7 @@ export class FighterFx {
         const grow = Math.min(1, (1 - k) * 4) * Math.min(1, k * 3)
         const skin = new THREE.Color(heroDef(f.hero).look?.skin ?? 0xe8b48a)
         h.tubes.now((u, o) => o.set(s.bx + dx * u * s.beamLen * grow, s.by - 0.05 + dy * u * s.beamLen * grow, s.bz + dz * u * s.beamLen * grow), u => (u > 0.93 ? 0.17 : 0.085), [skin.r, skin.g, skin.b], TUBE.SKIN)
-      } else {
+      } else if (!this.sup.beam(f, f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined, s.bx, s.by, s.bz, s.beamLen, s.beamHalf, k, dt)) {
         const w = s.beamHalf * (k < 0.35 ? k / 0.35 : 1) * (1 + Math.sin(h.time * 60) * 0.06)
         h.beams.now(s.bx + dx * 0.5, s.by + dy * 0.5, s.bz + dz * 0.5, dx, dy, dz, s.beamLen - 0.5, w, s.beamPal, s.seed)
         h.blobs.now(s.bx + dx * 0.6, s.by + dy * 0.6, s.bz + dz * 0.6, w * 1.25, s.beamPal, s.seed, 0.4, 1.2, 0.15)
@@ -647,10 +690,6 @@ export class FighterFx {
         this.trail(s, AIR, 0.09, [[0.7, 1.3], [-0.7, 0.6]], 0.6)
         break
       }
-      case 'airdash':
-        this.trail(s, pal, 0.16, [[0.25, 1.3], [-0.25, 0.7], [0, 1]], 0.8)
-        this.speed(f, x, y, z, pal, dt * 70)
-        break
       case 'rush':
         this.trail(s, pal, 0.2, [[0.35, 1.35], [-0.35, 0.9], [0, 0.35]], 0.9)
         this.speed(f, x, y, z, pal, dt * 50)
@@ -687,6 +726,11 @@ export class FighterFx {
       default:
         break
     }
+    // supers that rise and fall draw the whole flight
+    const mv = f.act === ACT.CAST && f.castI >= 0 ? abilityOf(f, f.cast - 1) : undefined
+    const mp = mv?.do[f.castI]
+    const flown = mv !== undefined && mp !== undefined && (mp.kind === 'dash' || (mp.kind === 'blast' && mp.onLand === true && !f.grounded)) && this.sup.flight(world, f, mv, mp.kind === 'dash', x, y, z, fx, fz, moved, dt)
+    if (flown) return
     // METEOR SLAM: the hero falls inside a burning shell of rock
     if (f.act === ACT.CAST && f.castI >= 0) {
       const pt = abilityOf(f, f.cast - 1)?.do[f.castI]
@@ -807,14 +851,19 @@ export class FighterFx {
     if (f.grounded && step >= 2 && emitN(dt * 12)) v.pebbles(f.pos.x + S(), f.pos.y, f.pos.z + S(), 1, 2, 0.07)
   }
 
-  private casting(f: Fighter, s: St, x: number, y: number, z: number, fx: number, fz: number, dt: number): void {
+  private casting(world: World, f: Fighter, s: St, x: number, y: number, z: number, fx: number, fz: number, dt: number): void {
     const ab = abilityOf(f, f.cast - 1)
     if (ab?.do.some(q => q.kind === 'buff' && q.heal) && this.castPal(f).kind === 'fire') {
       // REBIRTH: the wings of a phoenix, and light that heals
       if (f.castT <= 2) this.power(x, y, z, GOLD, 1)
       this.def.wings(f.id, 1.1)
     }
+    if (ab && f.castI >= 0) this.sup.release(f, ab)
     if (!ab || f.castI !== -1) return
+    if (f.cast === 3) {
+      const u0 = clamp01((f.castT - f.castK) / Math.max(1, (ab.windup ?? 0.1) * 60))
+      if (this.sup.windup(world, f, ab, u0, x, y, z, fx, fz, dt)) return
+    }
     const h = this.h
     const pal = this.castPal(f)
     const wind = Math.max(1, (ab.windup ?? 0.1) * 60)
@@ -954,6 +1003,14 @@ export class FighterFx {
       const r = Math.max(0.24, sh.r)
       const c = pal.edge
       const shape = SHAPES[sh.shape]
+      s.key ??= this.sup.shotKey(sh, shape ?? '')
+      if (s.key && this.sup.shot(sh, shape ?? '', Math.hypot(x - s.mx, y - s.my, z - s.mz), (world.tick - sh.born) / 60, dt)) {
+        s.shape = shape ?? ''
+        s.mx = x
+        s.my = y
+        s.mz = z
+        continue
+      }
       if (this.special.draw(sh, shape ?? '', pal, Math.hypot(x - s.mx, y - s.my, z - s.mz), world.tick, dt)) {
         s.shape = shape ?? ''
         s.mx = x
@@ -994,7 +1051,7 @@ export class FighterFx {
     }
     for (const [id, s] of this.shots) {
       if (world.shots.some(q => q.id === id)) continue
-      if (this.special.end(s.shape, s.x, s.y, s.z, s.pal)) {
+      if ((s.key && this.sup.shotEnd(s.key, s.x, s.y, s.z)) || this.special.end(s.shape, s.x, s.y, s.z, s.pal)) {
         this.shots.delete(id)
         continue
       }
@@ -1059,6 +1116,7 @@ export class FighterFx {
       const g = h.groundAt(z.x, z.z, z.y - 0.9)
       const owner = world.fighters[z.owner]
       const pal = BY_ELEM[z.elem] ?? (z.burn > 0 ? FIRE : owner ? this.castPal(owner) : energyPal(z.tint))
+      if (this.sup.zone(z, owner && owner.cast > 0 ? abilityOf(owner, owner.cast - 1)?.name : undefined, g, left)) continue
       if (pal.kind === 'air') this.tornado(z, s.seed, g, k, end, dt)
       else if (pal.kind === 'water') this.kraken(z, s.seed, g, k, end, dt)
       else {
@@ -1109,6 +1167,10 @@ export class FighterFx {
         const a = t * 1.2 + i * 1.571 + seed, d = z.r * 0.78 * k
         one(z.x + Math.cos(a) * d, z.z + Math.sin(a) * d, 2 * k, 6.5, seed + i * 3, 1)
       }
+      // the lid of the storm with its eye, and the dust it drags over the floor
+      h.plates.now(PLATE.SPIRAL, z.x, g + 8.4, z.z, z.r * 1.35 * k, AIR.core, STORM.edge, 0, seed, 0.85 * (1 - end), 0, 1, 0.2)
+      h.plates.now(PLATE.SPIRAL, z.x, g + 0.08, z.z, z.r * k, AIR.core, AIR.edge, 0, seed + 2, 0.55 * (1 - end), 0, 1, 0.16)
+      h.walls.now(WALL.CLOUD, z.x, g, z.z, z.r * 0.98 * k, 1.8, DUST, seed, 0.28 + end * 0.7, 0.8, 0.2, 5, 0.5)
       if (emitN(dt * 16)) v.swirl(z.x, g + 0.25, z.z, z.r * (0.35 + R() * 0.6), AIR, 0.5, true, 0.12)
       if (emitN(dt * 5)) v.groundRing(z.x, g, z.z, z.r, AIR, 0.6)
     } else one(z.x, z.z, z.r * 0.9 * k, z.r * 2.1, seed, 1)
@@ -1151,6 +1213,14 @@ export class FighterFx {
       }, u => ((big ? 0.62 : 0.4) * (1 - u) ** 0.7 + 0.05) * Math.min(1, rise + 0.1) * (1 + Math.sin(u * 24 - t * 10) * 0.07), big ? DEEP : WATER.mid)
       if (emitN(dt * 9)) h.blobs.add(z.x + Math.cos(a0) * root, g + 0.15, z.z + Math.sin(a0) * root, { pal: WATER, r0: 0.22, r1: 0.1, life: 0.55, vx: Math.cos(a0) * 1.8 + S(), vy: 3.6, vz: Math.sin(a0) * 1.8 + S(), g: 10, stretch: 0.8, hold: 0.7 })
       if (big && beat > 0.93 && emitN(dt * 22)) v.splash(z.x + Math.cos(a0 + 1.1) * 1.1, g, z.z + Math.sin(a0 + 1.1) * 1.1, 1)
+    }
+    // the pool turns, foam stands at its rim; at the end all arms strike and the sea jumps
+    h.plates.now(PLATE.SPIRAL, z.x, g + 0.06, z.z, z.r * 1.22 * k, [1, 1.08, 1.1], [0.05, 0.3, 0.62], 0, seed, 0.96 * (1 - end), 0, 1, 0.08)
+    h.walls.now(WALL.ICE, z.x, g, z.z, z.r * 1.08 * k, 0.75, WATER, seed, 0.2 + end * 0.75, 0.9, 0.3, 4, 0.3)
+    if (end > 0 && end - dt / 0.45 <= 0) {
+      v.splash(z.x, g, z.z, z.r * 0.9)
+      v.shell(z.x, g + 0.8, z.z, z.r, WATER, 0.45)
+      for (let i = 0; i < 6; i++) v.splash(z.x + Math.cos(i * 1.047) * z.r * 0.8, g, z.z + Math.sin(i * 1.047) * z.r * 0.8, 1.7)
     }
     // the whirlpool: bands of water that run inward
     for (let b = 0; b < 4; b++) h.tubes.now((u, o) => {

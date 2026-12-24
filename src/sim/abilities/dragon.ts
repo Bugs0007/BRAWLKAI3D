@@ -134,7 +134,7 @@ export function stepDragons(w: World, blast: Blast, hurt: Hurt): void {
         if (d.dy < 0) d.dy *= -0.35
       }
       // the world feels it
-      if (d.t % 5 === 0) hurtWorld(w, d.x, d.y, d.z, d.r, 14, d.elem)
+      if (d.t % 5 === 0) hurtWorld(w, d.x, d.y, d.z, d.r + 0.6, 22, d.elem)
       if (d.burn > 0 && d.t % 14 === 0 && d.y - gy < 2.4) addFire(w, d.x, gy, d.z, 3)
       // bites and touches
       for (const t of w.fighters) {

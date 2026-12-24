@@ -11,6 +11,9 @@ export class Post {
   readonly punch = uniform(0)
   /** 0..1: red edge when the player is hurt. Fades by itself. */
   readonly hurt = uniform(0)
+  /** 0..1: the world goes dark around things that shine (a transformation). Set every frame. */
+  readonly dim = uniform(0)
+  readonly dimTint = uniform(new THREE.Color(0.5, 0.5, 0.8))
 
   constructor(private renderer: THREE.WebGPURenderer, private scene: THREE.Scene, private camera: THREE.Camera, tier: Tier) {
     renderer.toneMapping = THREE.NeutralToneMapping
@@ -38,6 +41,8 @@ export class Post {
     const l = dot(rgb, vec3(0.2126, 0.7152, 0.0722))
     rgb = mix(vec3(l), rgb, float(1.14).sub(this.punch.mul(0.8)))
     rgb = rgb.mul(mix(vec3(0.93, 0.93, 1.1), vec3(1.05, 1.0, 0.94), smoothstep(0.02, 0.7, l)))
+    // dark moment: only what glows stays bright, the rest takes a little of the element's colour
+    rgb = rgb.mul(mix(vec3(1), this.dimTint.mul(0.22).add(0.05), this.dim.mul(float(1).sub(smoothstep(1.0, 1.8, l)))))
     const v = smoothstep(0.35, 0.95, screenUV.sub(0.5).length().mul(1.25))
     rgb = rgb.mul(float(1).sub(v.mul(0.34)))
     rgb = mix(rgb, vec3(0.75, 0.05, 0.04), saturate(v.mul(this.hurt).mul(0.8)))
@@ -48,6 +53,8 @@ export class Post {
   }
 
   render(dt: number): void {
+    if (!this.pipe) this.renderer.toneMappingExposure = 1 - this.dim.value * 0.5
+    else this.renderer.toneMappingExposure = 1
     this.punch.value *= Math.exp(-dt * 14)
     this.hurt.value *= Math.exp(-dt * 3.5)
     if (this.pipe) this.pipe.render()

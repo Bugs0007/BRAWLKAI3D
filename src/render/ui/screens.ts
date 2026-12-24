@@ -6,13 +6,15 @@ import { portrait } from './portraits'
 import { heroDef } from '../../data/heroes'
 import { sound } from '../../audio/sound'
 import { QUALITY_KEY, remember, type Tier } from '../quality'
-import { rememberWallCam, storedWallCam } from '../wallcam'
+import { rememberPowerCam, rememberWallCam, storedPowerCam, storedWallCam } from '../wallcam'
+import { controlsTabs, inputRows } from './controls'
+import { prompt } from './prompts'
 
 const CSS = `
 .bk-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:12;pointer-events:auto}
 .bk-screen[hidden]{display:none}
 .bk-dim{background:radial-gradient(ellipse at center,rgba(20,12,30,.55),rgba(12,7,20,.86))}
-.bk-sheet{display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--panel) 0 0/100% 100% no-repeat;padding:34px 46px 30px;animation:bk-in .25s ease-out both;transform:scale(var(--fit,1))}
+.bk-sheet{display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--panel) 0 0/100% 100% no-repeat;padding:34px 46px 30px;animation:bk-in .25s ease-out both;scale:var(--fit,1)}
 .bk-keys{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:7px 10px;align-items:center;font-size:14px;color:#e9defa}
 .bk-keys kbd{justify-self:end}
 .bk-set{display:grid;grid-template-columns:auto auto 42px;gap:8px 12px;align-items:center;font-size:14px;font-weight:700}
@@ -42,12 +44,12 @@ function css(): void {
 export function controlsHtml(): string {
   const rows: [string, string][] = [
     ['WASD', 'Move'], ['LMB', 'Light string'], ['SPACE', 'Jump, double jump'], ['RMB', 'Heavy (hold to charge)'],
-    ['SHIFT', 'Hold: hero movement (uses stamina)'], ['LMB LMB RMB', 'Launch into the air, then LMB'], ['X', 'Guard'], ['Q', 'Air dash'], ['E  F', 'Abilities'],
-    ['1  2', 'Attack skills'], ['R', 'Super (needs a power orb)'], ['3  4', 'Defence skills'], ['V', 'Element dragon / special'],
+    ['SHIFT', 'Hold: hero movement (uses stamina)'], ['LMB LMB RMB', 'Launch into the air, then LMB'], ['CAPS', 'Hold: block (or X)'], ['T', 'Power bar full: transform'], ['E  F', 'Abilities (hold: they grow)'],
+    ['1  2', 'Attack skills'], ['R', 'Super (new with every form)'], ['3  4', 'Defence skills'], ['V', 'Element dragon / special'],
     ['C', 'Slide, ground pound'], ['WHEEL', 'Camera distance'],
     ['M', 'Mute sound'], ['ESC', 'Pause, free the mouse'],
   ]
-  return `<div class="bk-keys">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`
+  return controlsTabs(`<div class="bk-keys">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`)
 }
 
 function slider(parent: HTMLElement, label: string, value: number, on: (v: number) => void): void {
@@ -122,6 +124,19 @@ export function settingsBlock(): HTMLDivElement {
     }
     return b
   })
+  el('span', '', 'Transform camera', box)
+  const ps = el('div', 'bk-seg', '', box)
+  const pb = ([true, false] as const).map(on => {
+    const b = el('button', 'bk-btn' + (storedPowerCam() === on ? ' on' : ''), on ? 'ON' : 'OFF', ps)
+    b.title = on ? 'The camera swings to the front of your hero' : 'The camera stays behind your hero'
+    b.onclick = () => {
+      rememberPowerCam(on)
+      for (const o of pb) o.classList.toggle('on', o === b)
+      sound.uiClick()
+    }
+    return b
+  })
+  inputRows(box, slider)
   return box
 }
 
@@ -142,7 +157,7 @@ function screen(host: HTMLElement, id: string, dim = true): HTMLDivElement {
 function fit(sheet: HTMLElement): void {
   sheet.style.setProperty('--fit', '1')
   const s = Math.min(window.innerWidth / (sheet.offsetWidth + 24), window.innerHeight / (sheet.offsetHeight + 24))
-  sheet.style.setProperty('--fit', String(Math.min(2, Math.max(0.5, Math.min(s, window.innerHeight / 760)))))
+  sheet.style.setProperty('--fit', String(Math.min(2, Math.max(0.5, document.body.classList.contains('bk-phone') ? Math.min(1.3, s) : Math.min(s, window.innerHeight / 760)))))
 }
 
 export class PauseScreen {
@@ -166,7 +181,7 @@ export class PauseScreen {
     const resume = el('button', 'bk-btn bk-cta', title('RESUME', 20, { fill: 'url(#bk-pale)' }), s)
     resume.setAttribute('aria-label', 'Click to resume')
     resume.onclick = () => this.onResume()
-    el('div', 'bk-pulse', 'click to resume', s).style.cssText = 'font-size:13px;letter-spacing:.2em;margin-top:-8px'
+    el('div', 'bk-pulse', prompt('resume'), s).style.cssText = 'font-size:13px;letter-spacing:.2em;margin-top:-8px'
     const row = el('div', 'bk-row', '', s)
     row.style.cssText = 'align-items:flex-start;gap:34px'
     const a = el('div', '', '<div class="bk-h" style="margin-bottom:10px">Controls</div>' + controlsHtml(), row)
@@ -241,7 +256,7 @@ export class Intro {
     this.root.style.cursor = 'pointer'
     this.root.innerHTML =
       `<div style="display:flex;flex-direction:column;align-items:center;gap:16px;background:var(--panel-soft) 0 0/100% 100% no-repeat;padding:26px 70px">${title('READY?', 58)}` +
-      `<div style="font-size:16px;font-weight:700;letter-spacing:.18em">${subtitle}</div><div class="bk-pulse" style="font-size:14px;letter-spacing:.3em;color:#ffe3a3">CLICK TO FIGHT</div></div>`
+      `<div style="font-size:16px;font-weight:700;letter-spacing:.18em">${subtitle}</div><div class="bk-pulse" style="font-size:14px;letter-spacing:.3em;color:#ffe3a3">${prompt('fight')}</div></div>`
     this.root.onclick = () => {
       this.root.onclick = null
       this.root.style.cursor = ''

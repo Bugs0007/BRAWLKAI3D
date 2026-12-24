@@ -6,7 +6,7 @@ export type Out = AudioNode
 export class Synth {
   voices = 0
   readonly noise: AudioBuffer
-  private readonly max = 40
+  private readonly max = 56
 
   constructor(readonly ctx: AudioContext) {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)

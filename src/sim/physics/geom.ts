@@ -119,6 +119,62 @@ export function makeObb(
   }
 }
 
+// ---------- broad phase ----------
+// Boxes sorted into 4 m cells by x and z (never by height: buildings break by moving a box straight down, that needs no
+// update). A cell also lists the boxes up to SLACK metres outside it, so a query looks at one cell only. The lists are in
+// index order: the contacts come out in the same order as a scan of all boxes. Not part of the state, never hashed.
+const CELL = 4
+const SIDE = 72
+const SLACK = 1.05
+type Grid = { obbs: Obb[]; n: number; cells: number[][]; at: number[] }
+const grids = new WeakMap<Obb[], Grid>()
+const cellOf = (v: number): number => {
+  const c = Math.floor(v / CELL) + SIDE / 2
+  return c < 0 ? 0 : c >= SIDE ? SIDE - 1 : c
+}
+function drop(g: Grid, i: number): void {
+  const o = i * 4
+  if (g.at[o] === undefined || g.at[o]! < 0) return
+  for (let b = g.at[o + 2]!; b <= g.at[o + 3]!; b++) for (let a = g.at[o]!; a <= g.at[o + 1]!; a++) {
+    const l = g.cells[b * SIDE + a]!
+    const k = l.indexOf(i)
+    if (k >= 0) l.splice(k, 1)
+  }
+  g.at[o] = -1
+}
+function insert(g: Grid, i: number): void {
+  const b = g.obbs[i]!
+  const o = i * 4
+  g.at[o] = cellOf(b.min.x - SLACK)
+  g.at[o + 1] = cellOf(b.max.x + SLACK)
+  g.at[o + 2] = cellOf(b.min.z - SLACK)
+  g.at[o + 3] = cellOf(b.max.z + SLACK)
+  for (let v = g.at[o + 2]!; v <= g.at[o + 3]!; v++) for (let u = g.at[o]!; u <= g.at[o + 1]!; u++) {
+    const l = g.cells[v * SIDE + u]!
+    let k = l.length
+    while (k > 0 && l[k - 1]! > i) k--
+    if (k === l.length) l.push(i)
+    else l.splice(k, 0, i)
+  }
+}
+/** Call this after a box got a new place in x or z, a new size, or was replaced by another box. New boxes at the end are found without it. */
+export function touchObb(geo: Geo, i: number): void {
+  const g = grids.get(geo.obbs)
+  if (!g || i >= g.n) return
+  drop(g, i)
+  insert(g, i)
+}
+/** Indices of the boxes that can be within SLACK metres of (x, z), in index order. */
+export function nearObbs(geo: Geo, x: number, z: number): number[] {
+  let g = grids.get(geo.obbs)
+  if (!g) {
+    g = { obbs: geo.obbs, n: 0, cells: Array.from({ length: SIDE * SIDE }, () => []), at: [] }
+    grids.set(geo.obbs, g)
+  }
+  while (g.n < geo.obbs.length) insert(g, g.n++)
+  return g.cells[cellOf(z) * SIDE + cellOf(x)]!
+}
+
 const clampAbs = (v: number, h: number) => (v < -h ? -h : v > h ? h : v)
 
 /**
@@ -132,8 +188,11 @@ export function capsuleContacts(geo: Geo, x: number, ya: number, yb: number, z: 
   terrainContact(geo.hf, x, ya, z, r, out)
   const minx = x - r, maxx = x + r, minz = z - r, maxz = z + r, miny = ya - r, maxy = yb + r
   const obbs = geo.obbs
-  for (let i = 0; i < obbs.length; i++) {
-    const b = obbs[i]!
+  const near = r <= SLACK ? nearObbs(geo, x, z) : null
+  const count = near ? near.length : obbs.length
+  for (let q = 0; q < count; q++) {
+    const b = obbs[near ? near[q]! : q]
+    if (!b) continue
     if (b.max.x < minx || b.min.x > maxx || b.max.z < minz || b.min.z > maxz || b.max.y < miny || b.min.y > maxy) continue
     // segment endpoints in box space
     const ox = x - b.c.x, oz = z - b.c.z

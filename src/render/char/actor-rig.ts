@@ -230,6 +230,7 @@ export class Bones {
   }
 }
 
+const THUMB = [[-0.1454, -0.0575, -0.111, 0.9815], [-0.145, -0.3189, -0.0897, 0.9323], [-0.3545, -0.5008, -0.3128, 0.725]]
 const V = new Float64Array(12)
 const Q = new Float64Array(16)
 
@@ -456,7 +457,7 @@ export class Body {
       const spread = (1.5 - f) * (0.05 + 0.13 * open) * (1 - fist)
       for (let k = 1; k <= 3; k++) {
         const relaxed = 0.28 + 0.06 * f
-        const c = relaxed * (1 - fist) * (1 - open) - 0.06 * open + fist * (k === 1 ? 1.45 : k === 2 ? 1.65 : 1.1)
+        const c = relaxed * (1 - fist) * (1 - open) - 0.06 * open + fist * (k === 1 ? 1.48 : k === 2 ? 1.75 : 1.15)
         const i = BI[`${names[f]}_0${k}_${s}`]! * 4
         const z = (-sg * c) / 2, y = k === 1 ? (sg * spread) / 2 : 0
         b.q[i] = Math.sin(y) * Math.sin(z)
@@ -465,11 +466,20 @@ export class Body {
         b.q[i + 3] = Math.cos(y) * Math.cos(z)
       }
     }
-    // the thumb folds down and back over the closed fingers
-    for (let k = 1; k <= 3; k++) {
-      const i = BI[`thumb_0${k}_${s}`]! * 4
-      const x = -(k === 1 ? 1.35 : k === 2 ? 0.95 : 0.7) * fist, y = sg * (k === 1 ? 0.95 * fist - 0.1 + 0.25 * open : 0)
-      qAngles(b.q, i, -x, y, k === 1 ? sg * 0.2 : 0)
+    // the thumb lies across the closed fingers (rotations solved on the hand model, right hand; the left is mirrored)
+    for (let k = 0; k < 3; k++) {
+      const i = BI[`thumb_0${k + 1}_${s}`]! * 4
+      const t = THUMB[k]!
+      const y = k === 0 ? sg * 0.12 * open : 0
+      b.q[i] = 0
+      b.q[i + 1] = Math.sin(y)
+      b.q[i + 2] = 0
+      b.q[i + 3] = Math.cos(y)
+      V[0] = t[0]!
+      V[1] = t[1]! * sg
+      V[2] = t[2]! * sg
+      V[3] = t[3]!
+      if (fist > 0) qNlerp(b.q, i, b.q, i, V, 0, fist)
     }
   }
 

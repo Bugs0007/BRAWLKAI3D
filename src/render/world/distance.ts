@@ -32,6 +32,14 @@ const ISLES: Isle[] = [
   { x: 34, y: 14, z: -96, r: 7, seed: 18, trees: 5 },
   { x: -24, y: 13, z: -128, r: 8, seed: 19, trees: 6 },
 ]
+// the outer islands of the map need room: near ones move out and grow a little
+for (const i of ISLES) {
+  const d = Math.hypot(i.x, i.z), k = d < 200 ? 1.85 : 1.25
+  i.x *= k
+  i.z *= k
+  i.y = i.y * k - (d < 150 ? 6 : 0)
+  i.r *= d < 200 ? 1.45 : 1.2
+}
 const LINKS: [number, number][] = [[0, 18], [18, 2], [1, 17], [5, 6], [7, 8]]
 
 const mixP = (a: P3, b: P3, t: number): P3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
@@ -39,7 +47,7 @@ const wob = (i: Isle, a: number): number => i.r * (1 + 0.13 * Math.sin(a * 2 + i
 const topY = (i: Isle, d: number, a: number): number => i.y + i.r * 0.07 * (1 - d * d) + i.r * 0.035 * Math.sin(a * 2 + i.seed * 3 + d * 4) * d
 
 function isle(m: Mesher, i: Isle): void {
-  const r: Rng = rng(900 + i.seed), far = Math.hypot(i.x, i.z) > 200, segs = far ? 22 : 34
+  const r: Rng = rng(900 + i.seed), far = Math.hypot(i.x, i.z) > 330, segs = far ? 22 : 34
   const g0 = rgb(0x4d8a2c), g1 = rgb(0x8db83c), g2 = rgb(0x37702f)
   const ring = (a: number): P3 => { const R = wob(i, a); return [i.x + Math.cos(a) * R, topY(i, 1, a) - i.r * 0.02, i.z + Math.sin(a) * R] }
   underside(m, i.seed, segs, ring, i.r * (1.5 + r() * 0.7), rgb(0x957b69), rgb(0x5a5478), 0.45)
@@ -230,7 +238,7 @@ export function buildDistance(ctx: WorldCtx): Scenery {
   curtain.renderOrder = 1
   // cloud banks in the gap between our island and the sea of clouds, and low on the horizon
   for (let k = 0; k < 40; k++) {
-    const a = r() * 6.283, d = 85 + r() * r() * 560
+    const a = r() * 6.283, d = 150 + r() * r() * 560
     puff.push({ x: Math.cos(a) * d, y: -44 + r() * 26 + d * 0.035, z: Math.sin(a) * d, size: 34 + d * 0.22 + r() * 40, tall: 0.36 + r() * 0.14, alpha: 0.85, seed: r(), drift: 14 })
   }
   // far to near, so the blending is right from the middle of the island

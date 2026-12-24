@@ -44,7 +44,8 @@ describe('sky temple: layout', () => {
       capsuleContacts(w.geo, o.x, g + 0.4, g + 1.35, o.z, 0.35, out)
       expect(out.filter(c => c.obb >= 0)).toEqual([])
     }
-    expect(tuning.orbs.spots.length).toBe(w.orbs.length)
+    expect(w.orbs.length).toBe(w.level.orbs!.length)
+    expect(w.orbs.slice(0, 4).map(o => [o.x, o.z])).toEqual(tuning.orbs.spots)
   })
   it('structures stand: nothing falls when nobody touches them', () => {
     const w = createWorld({ seed: 1, map: 'sky-temple', fighters: [{ hero: 'ember' }] })

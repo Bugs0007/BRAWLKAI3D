@@ -68,7 +68,7 @@ export class Reactor {
     for (const e of events) {
       const k = e.kind
       if (k === 'blast') this.blast(world, e.x, e.y, e.z, e.a, this.elemOf(world, e))
-      else if (k === 'pound' || k === 'crater' || k === 'shatter' || k === 'collapse' || k === 'land' || k === 'hitfx' || k === 'beam' || k === 'splat' || k === 'groundbounce' || k === 'jump2' || k === 'airdash' || k === 'break') this.queue.push(e)
+      else if (k === 'pound' || k === 'crater' || k === 'shatter' || k === 'collapse' || k === 'land' || k === 'hitfx' || k === 'beam' || k === 'splat' || k === 'groundbounce' || k === 'jump2' || k === 'break') this.queue.push(e)
     }
     this.track(world)
   }
@@ -378,7 +378,7 @@ export class Reactor {
     const p = this.last[i] ?? (this.last[i] = { x, y, z })
     const sp = Math.hypot(q.vel.x, q.vel.z), up = y - this.live.map.at(x, z)
     if (q.act !== ACT.DEAD && up < 1.8) {
-      const dash = q.state === 'firedash' || q.state === 'icesurf' || q.state === 'earthride' || q.state === 'airball' || q.state === 'rush' || q.state === 'airdash' || q.state === 'launched'
+      const dash = q.state === 'firedash' || q.state === 'icesurf' || q.state === 'earthride' || q.state === 'airball' || q.state === 'rush' || q.state === 'launched'
       if (dash) {
         const l = sp + 0.1
         f.wind(x, z, q.state === 'airball' ? 3 : 2, 1.2, q.state === 'airball' ? 1.2 : 0, (q.vel.x / l) * 0.8, (q.vel.z / l) * 0.8, dt * 1.8)
@@ -410,7 +410,7 @@ export class Reactor {
     else if (e.kind === 'groundbounce' || e.kind === 'splat') { f.shock(e.x, e.z, 3, 0.55); if (low) f.stamp(CH.CRACK, e.x, e.z, 1.5, 0.9); this.hitWalls(e.x, e.y + 0.8, e.z, 0.9, E.NONE, true) }
     else if (e.kind === 'hitfx' && e.a >= 7) f.shock(e.x, e.z, 2.2 + e.a * 0.08, 0.35)
     else if (e.kind === 'collapse') f.shock(e.x, e.z, 9, 0.8)
-    else if ((e.kind === 'jump2' || e.kind === 'airdash') && e.y - g < 2.5) f.shock(e.x, e.z, 2, 0.3)
+    else if (e.kind === 'jump2' && e.y - g < 2.5) f.shock(e.x, e.z, 2, 0.3)
     else if (e.kind === 'beam') {
       const q = w.fighters[e.f]
       if (!q) return

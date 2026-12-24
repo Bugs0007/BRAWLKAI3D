@@ -3,7 +3,7 @@
 import { heroDef } from '../../data/heroes'
 import type { Form } from '../../data/heroes/types'
 import { combat as C } from '../combat/tuning'
-import type { Fighter } from '../fighter'
+import { ACT, type Fighter } from '../fighter'
 
 export const layerOf = (hero: string): number => heroDef(hero).stats.formHp ?? C.form_layer_hp
 export const maxForms = (hero: string): number => Math.max(1, heroDef(hero).kit?.forms?.length ?? C.max_forms)
@@ -43,4 +43,13 @@ export function reflectKeep(f: Fighter): number {
   return f.bT > 0 && f.bReflect > 0 ? f.bReflect : -1
 }
 export const dodgeChance = (f: Fighter): number => formDef(f)?.dodge ?? (f.bT > 0 ? f.bDodge : 0)
-export const reachAdd = (f: Fighter): number => (formDef(f)?.reach ?? 0) * 0.1
+export const reachAdd = (f: Fighter): number => (formDef(f)?.reach ?? 0) * 0.1 + (bodyScale(f) - 1) * 1.2
+/** Body size: giant avatars and big forms. */
+export const bodyScale = (f: Fighter): number => f.giant * (formDef(f)?.scale ?? 1)
+
+// ---- power bar: damage given and taken fill it, T spends it on the next form
+export const POWER = { max: 100, deal: 0.6, take: 0.4, second: 0.8, orb: 20, keep: 0.6 } as const
+export function addPower(f: Fighter, n: number): void {
+  if (f.clone > 0 || f.act === ACT.DEAD) return
+  f.power = Math.min(POWER.max, f.power + n)
+}

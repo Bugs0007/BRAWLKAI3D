@@ -25,7 +25,7 @@ export class LivingView {
     this.static0 = world.geo.obbs.length
     const lv = world.level.living
     lv.hazards.forEach((h, i) => {
-      if (h.kind === 'mover' || h.kind === 'cannon') return
+      if (h.kind === 'mover' || h.kind === 'cannon' || h.kind === 'lava') return
       const b = h.box
       const color = h.kind === 'water' ? 0x2a7ac0 : h.kind === 'belt' ? 0x55596a : h.kind === 'lowgrav' ? 0x8f9bff : h.kind === 'laser' ? 0xff3a3a : h.kind === 'fissure' ? 0xffa02a : 0xb02a2a
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: h.kind === 'water' ? 0.6 : h.kind === 'belt' ? 0.9 : 0.0, depthWrite: false })

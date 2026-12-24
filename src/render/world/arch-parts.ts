@@ -210,7 +210,7 @@ export function paving(b: Batch, x0: number, x1: number, z0: number, z1: number,
 }
 
 export function stairs(b: Batch, s: Stairs): void {
-  const yaw = s.dir === 'z+' ? 0 : s.dir === 'x+' ? Math.PI / 2 : -Math.PI / 2
+  const yaw = s.dir === 'z+' ? 0 : s.dir === 'z-' ? Math.PI : s.dir === 'x+' ? Math.PI / 2 : -Math.PI / 2
   b.at(s.x, s.y0, s.z, yaw).noAO()
   const rise = s.y1 - s.y0
   const n = Math.max(2, Math.round(rise / 0.155))

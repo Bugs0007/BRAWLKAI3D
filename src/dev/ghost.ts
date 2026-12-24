@@ -17,7 +17,7 @@ function arc(world: World, id: number, base: Intent, jumpAt: (t: number) => bool
   const { w, f } = cloneFor(world, id)
   const out: number[] = [f.pos.x, f.pos.y + 0.05, f.pos.z]
   for (let t = 0; t < ticks; t++) {
-    const buttons = (base.buttons & ~BTN.JUMP & ~BTN.SHIFT & ~BTN.DASH) | (jumpAt(t) ? BTN.JUMP : 0)
+    const buttons = (base.buttons & ~BTN.JUMP & ~BTN.SHIFT) | (jumpAt(t) ? BTN.JUMP : 0)
     stepFighter(w, f, { ...base, buttons })
     w.tick++
     if (t % 2 === 1) out.push(f.pos.x, f.pos.y + 0.05, f.pos.z)
@@ -38,7 +38,7 @@ export function shiftPreview(world: World, id: number, intent: Intent, ticks = 3
   const { w, f } = cloneFor(world, id)
   const out: number[] = [f.pos.x, f.pos.y + 0.1, f.pos.z]
   for (let t = 0; t < ticks; t++) {
-    const buttons = (intent.buttons & ~BTN.JUMP & ~BTN.SHIFT & ~BTN.DASH & ~BTN.CROUCH) | (t === 0 ? BTN.SHIFT : 0)
+    const buttons = (intent.buttons & ~BTN.JUMP & ~BTN.SHIFT & ~BTN.CROUCH) | (t === 0 ? BTN.SHIFT : 0)
     stepFighter(w, f, { ...intent, buttons })
     w.tick++
     out.push(f.pos.x, f.pos.y + 0.1, f.pos.z)

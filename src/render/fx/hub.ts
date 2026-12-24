@@ -11,6 +11,7 @@ import { Cards, type CardKind } from './cards'
 import { Decals } from './decals'
 import { uTime } from './gpu'
 import { makeEnergy, makeSolids, type EnergyKind, type SolidKind, type Solids } from './solids'
+import { Birds, Goddess, Plates, Walls } from './shapes'
 import { Strips } from './strips'
 import { Bars, Beams, Funnels, Sheets, Shells, Suns, Tubes } from './volumes'
 
@@ -23,7 +24,7 @@ export class Hub {
   readonly group = new THREE.Group()
   readonly blobs: Blobs
   readonly cards: Record<CardKind, Cards>
-  readonly strips = new Strips(150)
+  readonly strips = new Strips(200)
   readonly decals = new Decals(56)
   readonly solid: Record<SolidKind, Solids> = makeSolids()
   readonly energy: Record<EnergyKind, Solids> = makeEnergy()
@@ -32,8 +33,13 @@ export class Hub {
   readonly beams = new Beams()
   readonly suns = new Suns()
   readonly tubes = new Tubes(30)
-  readonly sheets = new Sheets(4)
+  readonly sheets = new Sheets(8)
   readonly bars = new Bars()
+  /** bodies of the supers */
+  readonly birds = new Birds()
+  readonly walls = new Walls()
+  readonly plates = new Plates()
+  readonly goddess = new Goddess()
   /** particle amount for the quality tier, 0.4 .. 1 */
   readonly amount: number
   /** 0..1 white punch wanted by the strongest hit this frame. The app may pass it to Post.punch. */
@@ -73,9 +79,15 @@ export class Hub {
     for (const c of Object.values(this.cards)) this.group.add(c.inst.mesh)
     for (const s of Object.values(this.solid)) this.group.add(s.mesh)
     for (const s of Object.values(this.energy)) this.group.add(s.mesh)
-    for (const s of [this.blobs, this.shells, this.funnels, this.beams, this.suns, this.bars]) this.group.add(s.inst.mesh)
+    for (const s of [this.blobs, this.shells, this.funnels, this.beams, this.suns, this.bars, this.birds, this.walls, this.plates, this.goddess]) this.group.add(s.inst.mesh)
     this.group.add(this.blobs.clouds.mesh)
     this.group.add(this.sheets.mesh, this.strips.mesh, this.decals.mesh, this.tubes.mesh)
+    // a mark belongs on a floor: when it starts in the air (the middle of a blast) look for the floor below first
+    let fx = NaN, fz = NaN, fy = NaN, floor = 0
+    this.decals.floor = (x, z, y) => {
+      if (x !== fx || z !== fz || y !== fy) floor = this.floorUnder((fx = x), (fy = y), (fz = z), 2.4) ?? y
+      return floor
+    }
     this.decals.ground = (x, z, y) => this.groundAt(x, z, y)
     // fixed number of lights from the start: adding one later would rebuild every lit shader
     if (TIERS[tier] === TIERS.high) for (let i = 0; i < 4; i++) {
@@ -111,7 +123,7 @@ export class Hub {
     for (const c of Object.values(this.cards)) c.inst.begin()
     for (const s of Object.values(this.solid)) s.begin()
     for (const s of Object.values(this.energy)) s.begin()
-    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars]) s.inst.begin()
+    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars, this.birds, this.walls, this.plates, this.goddess]) s.inst.begin()
     this.tubes.begin()
     this.sheets.begin()
   }
@@ -127,7 +139,7 @@ export class Hub {
     this.stepBits(dt)
     for (const s of Object.values(this.solid)) s.end()
     for (const s of Object.values(this.energy)) s.end()
-    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars]) s.inst.end()
+    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars, this.birds, this.walls, this.plates, this.goddess]) s.inst.end()
     this.tubes.end()
     this.sheets.end()
     this.strips.update(dt)

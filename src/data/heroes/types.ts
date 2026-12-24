@@ -74,6 +74,8 @@ export type DashStrike = Scaling & {
 }
 export type AreaBlast = Scaling & {
   kind: 'blast'
+  grow?: Grow // a blast with pulses (tornado) grows while the key is held
+  grows?: boolean // the radius follows the object that grew before it
   radius: number
   damage: number
   knockback?: number
@@ -118,7 +120,9 @@ export type Summon = { kind: 'summon'; count: number; cpf?: number; hpFrac: numb
 /** Raises the form ladder or makes a giant. */
 export type Transform = { kind: 'transform'; levels?: number; scale?: number; time?: number; giant?: string; heal?: number }
 /** Raises a solid or a zone in the world (stone wall, pillar, ice wall, frost pool, ward, fire ring). */
-export type Obj = { kind: 'object'; what: 'stone-wall' | 'pillar' | 'ice-wall' | 'frost-pool' | 'ward' | 'fire-ring'; at?: 'self' | 'aim' | 'foe'; range?: number; size?: number; hp?: number; life?: number }
+export type Obj = { kind: 'object'; what: 'stone-wall' | 'pillar' | 'ice-wall' | 'frost-pool' | 'ward' | 'fire-ring'; at?: 'self' | 'aim' | 'foe'; range?: number; size?: number; hp?: number; life?: number; /** a second one under the enemy at the same time */ twin?: number; grow?: Grow }
+/** Hold the key: the object gets bigger for `time` seconds, up to `size` times. */
+export type Grow = { time: number; size: number }
 /** A defence that stays on the fighter for some seconds. It does not replace a Buff. */
 export type Guardian = {
   kind: 'defend'
@@ -180,6 +184,10 @@ export type Form = {
   fly?: boolean
   reflect?: number // damage kept when the guard throws shots back (0..1); undefined = no reflect
   dodge?: number // chance to dodge (Ultra Instinct)
+  reduce?: number // part of the damage that is removed
+  regen?: number // HP per second
+  poise?: number // light hits up to this damage do not stop the attack
+  scale?: number // body size (drawn, and reach of blows)
   tint?: Tint
   /** giant avatar shown with this form's super */
   giant?: string
@@ -203,6 +211,8 @@ export type Kit = {
   /** F by form: replaces `f` at this form level and up (Sasuke Amaterasu) */
   fForm?: { from: number; ability: Ability }
   forms?: Form[]
+  /** skills that change with the form: at this level and up, `ability` takes the slot (0 E, 1 F, 4 key 1, 5 key 2) */
+  evo?: { slot: number; from: number; ability: Ability }[]
   /** the partner system of Ash and the like is not generic: a note says what was ported */
   note?: string
 }
@@ -231,6 +241,8 @@ export type HeroModel = {
 export type ShiftDef = { kind: 'element'; element: Element } | { kind: 'flight' | 'blink' | 'dash'; name: string; cooldown: number }
 
 export type HeroDef = {
+  /** fights with loose stones: thumps lift them, blows shoot them (src/sim/abilities/rocks.ts) */
+  rocks?: boolean
   id: string
   name: string
   anime: string

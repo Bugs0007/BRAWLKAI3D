@@ -22,17 +22,17 @@ export const MOODS: Record<'golden' | 'day' | 'night', Mood> = {
   golden: {
     sunDir: [-0.6, 0.6, 0.52], sun: 0xffdfb4, sunPower: 4.3,
     zenith: 0x2a62bd, mid: 0x74a9e6, horizon: 0xffdcb4, glow: 0xffb877, cloudLit: 0xfff6e8, cloudShade: 0xa9a3d0,
-    skyFill: 0xb4cdf8, groundFill: 0x8d7f78, fillPower: 1.75, hazeFrom: 60, haze: 0.0042, stars: 0,
+    skyFill: 0xb4cdf8, groundFill: 0x8d7f78, fillPower: 1.75, hazeFrom: 115, haze: 0.0037, stars: 0,
   },
   day: {
     sunDir: [-0.45, 0.78, -0.43], sun: 0xfff1d6, sunPower: 4.4,
     zenith: 0x2468c8, mid: 0x62a5ea, horizon: 0xd6ecfa, glow: 0xffe9bf, cloudLit: 0xffffff, cloudShade: 0x9db8dc,
-    skyFill: 0xbcd8ff, groundFill: 0x7f8a62, fillPower: 1.6, hazeFrom: 60, haze: 0.004, stars: 0,
+    skyFill: 0xbcd8ff, groundFill: 0x7f8a62, fillPower: 1.6, hazeFrom: 115, haze: 0.0035, stars: 0,
   },
   night: {
     sunDir: [0.5, 0.62, -0.6], sun: 0x9fb8ff, sunPower: 2.3,
     zenith: 0x0a1030, mid: 0x1b2a63, horizon: 0x5b5a9a, glow: 0x7d8ad8, cloudLit: 0x7c86c0, cloudShade: 0x232a58,
-    skyFill: 0x5a72c8, groundFill: 0x2c2a48, fillPower: 1.5, hazeFrom: 40, haze: 0.006, stars: 1,
+    skyFill: 0x5a72c8, groundFill: 0x2c2a48, fillPower: 1.5, hazeFrom: 85, haze: 0.005, stars: 1,
   },
 }
 export type MoodId = keyof typeof MOODS

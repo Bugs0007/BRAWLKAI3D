@@ -1,4 +1,5 @@
 // Banners in the four element colours. One mesh, one painted texture, wind in the vertex shader.
+import { Boom, boomNode } from './arch-boom'
 import * as THREE from 'three/webgpu'
 import { attribute, mix, positionLocal, positionWorld, sin, smoothstep, texture, time, uv, vec3 } from 'three/tsl'
 import { nz } from './nature-common'
@@ -171,13 +172,13 @@ export function buildBanners(list: Banner[]): THREE.Mesh {
   // blasts and wind throw the cloth
   const gu = pushV(positionLocal.xz)
   const k = uv().y.oneMinus().pow(1.4).mul(1.5).mul(w.x.mul(4).add(0.35).min(1))
-  mat.positionNode = positionLocal.add(vec3(w.z, 0, w.w).mul(push)).add(vec3(0, w.x.mul(push).mul(0.12), 0)).add(vec3(gu.x, gu.length().mul(0.35), gu.y).mul(k))
+  mat.positionNode = boomNode(positionLocal.add(vec3(w.z, 0, w.w).mul(push)).add(vec3(0, w.x.mul(push).mul(0.12), 0)).add(vec3(gu.x, gu.length().mul(0.35), gu.y).mul(k)) as N)
   const c = texture(map, uv()).rgb
   const f = marks((positionWorld as N).xz)
   const n = nz((positionWorld as N).xy.add((positionWorld as N).z).mul(0.12))
   mat.colorNode = mix(mix(c.mul(wave.mul(0.22).add(0.86)), vec3(0.03, 0.02, 0.02), smoothstep(0.1, 0.5, f.x.add(n.g.sub(0.5).mul(0.5))).mul(0.9)), vec3(0.6, 0.8, 0.95), smoothstep(0.1, 0.5, f.y.add(n.g.sub(0.5).mul(0.4))).mul(0.6)).mul(smoothstep(0.1, 0.6, f.z).mul(-0.45).add(1))
   mat.emissiveNode = c.mul(0.1)
-  const m = new THREE.Mesh(g, mat)
+  const m = new THREE.Mesh(Boom.current ? Boom.current.cut(g, 1.6, (NX + 1) * (NY + 1)) : g, mat)
   m.castShadow = m.receiveShadow = true
   m.frustumCulled = false
   m.name = 'banners'

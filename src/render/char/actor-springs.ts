@@ -48,6 +48,8 @@ export class Springs {
   private started = false
   private left = 0
   private time = 0
+  /** wind of the own speed 0.35 (stands) .. 1 (runs): cloth hangs when nothing moves */
+  private air = 0.35
   private readonly capA: THREE.Vector3[]
   private readonly capB: THREE.Vector3[]
 
@@ -122,6 +124,8 @@ export class Springs {
         l.old.addScaledVector(a, l.follow)
       }
     }
+    const speed = jump || dt <= 0 ? 0 : a.length() / dt
+    this.air += (0.35 + 0.65 * Math.min(1, speed / 7) - this.air) * (1 - Math.exp(-dt * 5))
     this.last.copy(world)
     for (let k = 0; k < this.caps.length; k++) {
       const cp = this.caps[k]!
@@ -146,8 +150,9 @@ export class Springs {
           l.old.copy(l.cur)
           // towards the rest place
           g.copy(c).multiplyScalar(l.len).add(l.joint).applyMatrix4(world).sub(a).multiplyScalar(l.stiff)
-          g.y -= l.grav
-          const f = l.wind * 6 * gust
+          // light cloth falls when the air is still
+          g.y -= l.grav * (l.wind > 0.8 ? 2.4 - 1.4 * this.air : 1)
+          const f = l.wind * 6 * gust * this.air
           g.x += f * (0.8 + 0.5 * Math.sin(this.time * 3.1 + l.phase))
           g.y += f * 0.35 * Math.sin(this.time * 4.3 + l.phase * 1.3)
           g.z += f * (0.35 + 0.5 * Math.sin(this.time * 2.3 + l.phase * 0.7))

@@ -42,8 +42,8 @@ type Rec = { look: Look; part: Part | null; whole: boolean; kind: '' | 'roof' | 
 type Spin = { ref: Debris; q: THREE.Quaternion; ax: THREE.Vector3; w: number; shape: number; s: number }
 type Chip = { x: number; y: number; z: number; vx: number; vy: number; vz: number; q: THREE.Quaternion; ax: THREE.Vector3; w: number; s: number; shape: number; life: number; r: number; g: number; b: number }
 
-const CHIPS = 220
-const PUFFS = 180
+const CHIPS = 320
+const PUFFS = 420
 const UP = new THREE.Vector3(0, 1, 0)
 const XA = new THREE.Vector3(1, 0, 0)
 const hash = (x: number, y: number, z: number): number => {
@@ -236,6 +236,13 @@ export class ChunkView {
       p.vz += nz * speed * (0.5 + Math.random() * 0.7)
     }
     if (dust >= 0) this.dust.add(x + nx * 0.2, y, z + nz * 0.2, Math.min(5, 1 + (count >> 2)), dust, speed * 0.35, 0.7)
+  }
+
+  /** A big part of a building goes: a cloud, stones and splinters. */
+  blowUp(x: number, y: number, z: number, n: number, size: number, speed: number): void {
+    this.dust.add(x, y, z, n, 7, 3 + speed * 3, size)
+    this.chip(x, y, z, n, 2, BY_MAT[0]!.col, 0.12, 7 * speed)
+    this.chip(x, y, z, n, 0, BY_MAT[2]!.col, 0.09, 7 * speed)
   }
 
   private chip(x: number, y: number, z: number, n: number, shape: number, c: { r: number; g: number; b: number }, s: number, speed: number): void {

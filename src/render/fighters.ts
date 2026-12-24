@@ -1,6 +1,7 @@
 // Fighter views: code-built toon characters driven by mocap clips.
 // Reads sim state, interpolates between the last two ticks, adds squash and
 // stretch from events and simple shapes for the Shift moves.
+import { bodyScale } from '../sim/abilities/forms'
 import { clipMeta } from './char/clipmeta'
 import * as THREE from 'three/webgpu'
 import type { SimEvent } from '../sim/events'
@@ -12,6 +13,7 @@ import { ctrlParams } from '../sim/movement/flow'
 import { groundProbe } from '../sim/physics/controller'
 import { Animator } from './char/animator'
 import { Actor, ACTORS } from './char/actor'
+import { FormLook } from './char/form-look'
 import { Vfx } from './vfx'
 import { loadClips, type Clips } from './char/anim'
 import { buildHero } from './char/heroes'
@@ -26,6 +28,7 @@ const ease3 = (x: number): number => x * x * (3 - 2 * x)
 type View = {
   hero: string
   anim: Pick<Animator, 'state' | 'machine' | 'groundAt' | 'setForce' | 'update'>
+  form: FormLook | null // parts of the power-up forms
   element: string // the view is rebuilt when the fighter's element changes (lab hero switch)
   color: number
   root: THREE.Group
@@ -38,6 +41,7 @@ type View = {
   rise: number // last Fighter.rise
   step: number // the shown body is this much above (+) or below (-) the sim: it fades, so stairs are smooth
   squash: number // > 0 squash, < 0 stretch, decays to 0
+  size: number // body scale shown now
   heroScale: number // render scale from the hero's model.heightM (render only; the sim capsule never changes)
 }
 
@@ -87,7 +91,7 @@ export class FighterViews {
     spin.add(ch.root)
     root.add(body)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, squash: 0, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, squash: 0, size: 1, heroScale: ch.heroScale ?? 1 }
     // a finished anime model replaces the code-built body and its animator
     const url = ACTORS[f.hero]
     if (url) {
@@ -95,7 +99,9 @@ export class FighterViews {
       const holder = new THREE.Group()
       holder.position.y = -0.85
       spin.add(holder)
-      v.anim = new Actor(url, holder)
+      const actor = new Actor(url, holder)
+      v.anim = actor
+      v.form = FormLook.make(f.hero, actor)
       return v
     }
     // per-hero .glb model: the generic body shows first, the model replaces it when loaded
@@ -183,7 +189,10 @@ export class FighterViews {
       }
       v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : null)
       if (this.clips) v.anim.update(f, this.clips, dt)
-      v.root.scale.setScalar(f.giant * v.heroScale)
+      v.form?.update(f, dt)
+      // forms and giant avatars grow over some frames
+      v.size += (bodyScale(f) - v.size) * (1 - Math.exp(-dt * 6))
+      v.root.scale.setScalar(v.size * v.heroScale)
       // lean back when staggered, forward on a swing
       v.spin.rotation.x += 0
       v.body.rotation.x = 0
@@ -210,6 +219,11 @@ export class FighterViews {
       return p
     })
     // LivingView.update adds its own effects and then closes the frame (hub.end)
+  }
+
+  /** Drawn body size of a fighter (forms and giants grow). */
+  sizeOf(i: number): number {
+    return this.views[i]?.size ?? 1
   }
 
   /** Every effect system draws one hidden instance before the first frame, so nothing extra is needed here. */

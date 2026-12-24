@@ -24,6 +24,8 @@ const BASS = [0, 0, 4, 3] // one root per bar
 
 export class Music {
   intensity = 0
+  /** 0..1: somebody is in a form of level 3 or more. Adds war drums and a driving bass. */
+  fury = 0
   private step = 0
   private next = 0
 
@@ -46,11 +48,18 @@ export class Music {
     const i = n % 16
     const bar = Math.floor(n / 16)
     const section = Math.floor(bar / 4) // 0 intro, 1 pluck, 2 pluck + flute, 3 answer
-    const k = this.intensity
+    const u = this.fury
+    const k = Math.max(this.intensity, u * 0.85)
     // big drum
     if (i === 0 || i === 10 || (k > 0.45 && (i === 6 || i === 8)) || (k > 0.7 && bar % 4 === 3 && i > 11)) {
       s.tone(o, { f: 96, to: 46, dur: 0.34, gain: i === 0 ? 0.42 : 0.28, at })
       s.hiss(o, { f: 300, to: 80, dur: 0.1, gain: 0.2, type: 'lowpass', at })
+    }
+    if (u > 0.3) {
+      // low toms in a running pattern, and a bass that pushes on every eighth
+      if ([2, 3, 6, 9, 11, 14, 15].includes(i)) s.tone(o, { f: i % 3 ? 128 : 104, to: 62, dur: 0.16, gain: 0.2 * u, at })
+      if (i % 2 === 0) s.tone(o, { f: SCALE[BASS[bar % 4]!]! / 2, dur: 0.13, gain: 0.15 * u, type: 'sawtooth', lp: 700, at })
+      if (i === 0 && bar % 2 === 0) s.hiss(o, { f: 5200, to: 2600, dur: 0.9, gain: 0.07 * u, type: 'highpass', at })
     }
     // rim and shaker
     if (i === 4 || i === 12) s.hiss(o, { f: 1900, dur: 0.06, gain: 0.09 + k * 0.08, q: 3, at })

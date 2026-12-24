@@ -18,7 +18,7 @@ export type Chunk = {
   burn: number // fire damage ticks left (wood)
   alive: boolean
 }
-export type Struct = { id: number; name: string; dirty: boolean; chunks: number[] }
+export type Struct = { id: number; name: string; dirty: boolean; chunks: number[]; /** volume when it was built, m3 */ vol: number }
 /** Unsupported chunks that fall together, then shatter on landing. */
 export type Group = { id: number; chunks: number[]; vy: number; born: number }
 export type Debris = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; mat: number; sleep: number; cd: number; born: number; alive: boolean }

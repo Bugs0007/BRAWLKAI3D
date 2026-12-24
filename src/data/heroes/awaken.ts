@@ -1,0 +1,79 @@
+// The power-up forms of the four Elementalists: stats, the super of each form (key R),
+// and the skills that change with the form. How a form looks: src/render/char/form-look.ts.
+// Level 1 changes the glow, 2 adds armour, 3 adds wings or a crown, 4 is the full power.
+import type { Ability, Form } from './types'
+
+type Awaken = { forms: Form[]; ult: Ability[]; evo: { slot: number; from: number; ability: Ability }[] }
+const R = { cd: 16.65, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, status: 'ported' } as const
+
+export const EMBER_FORMS: Awaken = {
+  forms: [
+    { name: 'KINDLED', speed: 1.08, damage: 1.14, tint: { main: 0xff8a2a, accent: 0xffd35a }, note: 'The hair burns.' },
+    { name: 'WILDFIRE', speed: 1.14, damage: 1.28, regen: 0.6, tint: { main: 0xff5a14, accent: 0xffc23a }, note: 'Fire armour on arms and legs.' },
+    { name: 'PHOENIX', speed: 1.2, damage: 1.4, regen: 1.2, fly: true, tint: { main: 0xff7a1f, accent: 0xfff0a0 }, note: 'Wings of fire. Jump again in the air to fly.' },
+    { name: 'SUN EMPEROR', speed: 1.28, damage: 1.55, regen: 2, fly: true, reduce: 0.1, scale: 1.08, tint: { main: 0xffc23a, accent: 0xffffff }, note: 'White fire and a sun crown.' },
+  ],
+  ult: [
+    { ...R, name: 'PHOENIX DIVE', windup: 0.9, tint: { main: 0xff7a1f, accent: 0xfff0a0 }, do: [{ kind: 'dash', speed: 9, time: 0.6, lift: 16, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 9, damage: 58, knockback: 16, up: 8, stun: 0.6, burn: 3, elem: 'fire', crater: 1.3, onLand: true }], note: 'Rise as a phoenix and crash down.' },
+    { ...R, name: 'SOLAR FLARE', windup: 0.7, tint: { main: 0xffb02e, accent: 0xffffff }, do: [{ kind: 'beam', range: 45, width: 1.1, widthMax: 2.2, damage: 56, damageMax: 84, charge: 1, time: 1.3, every: 0.13, knockback: 4, knockbackMax: 16, stun: 0.3 }], note: 'A beam of sunlight. Hold to charge.' },
+    { ...R, name: 'SUPERNOVA', windup: 1.1, tint: { main: 0xffffff, accent: 0xffb02e }, do: [{ kind: 'blast', radius: 13, damage: 5, pulses: 6, every: 0.18, pull: 9, stun: 0.35, burn: 1, elem: 'fire', fall: false }, { kind: 'blast', radius: 15, damage: 56, knockback: 24, up: 11, stun: 0.8, burn: 4, elem: 'fire', crater: 2.2 }], note: 'A star is born and dies. Houses do not stay.' },
+  ],
+  evo: [
+    { slot: 4, from: 2, ability: { name: 'PHOENIX FLOCK', cd: 7, windup: 0.18, recover: 0.25, anim: 'kick', tint: { main: 0xff7a1f, accent: 0xffe08a }, do: [{ kind: 'projectile', count: 9, spread: 11, speed: 20, damage: 6, radius: 0.5, life: 2.2, homing: 0.6, knockback: 3, up: 1.5, stun: 0.2, burn: 1, elem: 'fire', shape: 'firebird' }], note: 'Nine fire birds.', status: 'ported' } },
+    { slot: 5, from: 3, ability: { name: 'SUN DIVE', cd: 9, windup: 0.12, recover: 0.35, anim: 'spin_kick', tint: { main: 0xffb02e, accent: 0xffffff }, do: [{ kind: 'dash', speed: 13, time: 0.45, lift: 13, damage: 0, radius: 0 }, { kind: 'blast', radius: 6.5, damage: 27, knockback: 13, up: 8, stun: 0.5, burn: 3, elem: 'fire', crater: 1, onLand: true }], note: 'A bigger comet.', status: 'ported' } },
+  ],
+}
+
+export const TIDE_FORMS: Awaken = {
+  forms: [
+    { name: 'RISING TIDE', speed: 1.06, damage: 1.14, regen: 0.8, tint: { main: 0x3aa8f0, accent: 0xbfe9ff }, note: 'Water flows around her.' },
+    { name: 'FROSTGUARD', speed: 1.1, damage: 1.26, reduce: 0.12, regen: 1.2, tint: { main: 0x8fd6ff, accent: 0xffffff }, note: 'Ice armour.' },
+    { name: 'ICE EMPRESS', speed: 1.16, damage: 1.38, reduce: 0.15, regen: 1.8, fly: true, tint: { main: 0xbfe9ff, accent: 0xffffff }, note: 'Ice crown and wings. Jump again in the air to fly.' },
+    { name: 'LEVIATHAN', speed: 1.22, damage: 1.54, reduce: 0.2, regen: 2.6, fly: true, scale: 1.08, tint: { main: 0x2a8ae0, accent: 0xdff6ff }, note: 'The whole sea fights with her.' },
+  ],
+  ult: [
+    { ...R, name: 'GLACIER', windup: 0.9, tint: { main: 0x9fe0ff, accent: 0xffffff }, do: [{ kind: 'blast', at: 'foe', range: 18, radius: 6.5, damage: 62, knockback: 6, up: 13, stun: 1, elem: 'water', crater: 0.6 }, { kind: 'object', what: 'frost-pool', at: 'foe', range: 18, size: 1.4, life: 8 }], note: 'A mountain of ice breaks out under the enemy.' },
+    { ...R, name: 'DEEP FREEZE', windup: 1, tint: { main: 0xdff6ff, accent: 0xffffff }, do: [{ kind: 'object', what: 'frost-pool', at: 'self', size: 2.6, life: 9 }, { kind: 'blast', radius: 13, damage: 6, pulses: 5, every: 0.22, pull: 6, stun: 0.4, elem: 'water', fall: false }, { kind: 'blast', radius: 14, damage: 48, knockback: 18, up: 8, stun: 0.9, elem: 'water' }], note: 'Everything near freezes, then shatters.' },
+    { ...R, name: 'SEA GODDESS', windup: 1.1, tint: { main: 0x2a8ae0, accent: 0xffffff }, do: [{ kind: 'dragon', elem: 'water', speed: 18, life: 6, radius: 1.8, damage: 7, tail: 3, knockback: 4, up: 3, stun: 0.35, explode: 7, boom: 22, slow: 2 }, { kind: 'projectile', count: 5, spread: 26, speed: 17, damage: 30, radius: 2.1, life: 2, knockback: 17, up: 8, stun: 0.5, pierce: 8, ground: true, elem: 'water', shape: 'wave', size: 2.1 }], note: 'A dragon and five giant waves.' },
+  ],
+  evo: [
+    { slot: 4, from: 2, ability: { name: 'LANCE STORM', cd: 6, windup: 0.16, recover: 0.22, anim: 'kick', tint: { main: 0x9fe0ff, accent: 0xffffff }, do: [{ kind: 'projectile', count: 6, delay: 0.07, speed: 32, damage: 8, radius: 0.4, life: 1.5, knockback: 4, up: 1, stun: 0.3, slow: 1.6, pierce: 1, homing: 0.1, elem: 'water', shape: 'icelance' }], note: 'Six ice lances.', status: 'ported' } },
+    { slot: 5, from: 3, ability: { name: 'TSUNAMI', cd: 9, windup: 0.3, recover: 0.3, anim: 'kick', tint: { main: 0x2a86d8, accent: 0xdff6ff }, do: [{ kind: 'projectile', count: 3, spread: 24, speed: 16, damage: 22, radius: 1.9, life: 1.7, knockback: 14, up: 7, stun: 0.45, pierce: 8, ground: true, elem: 'water', shape: 'wave', size: 1.9 }], note: 'Three tall waves.', status: 'ported' } },
+  ],
+}
+
+export const GALE_FORMS: Awaken = {
+  forms: [
+    { name: 'TAILWIND', speed: 1.12, damage: 1.14, tint: { main: 0xbfeef8, accent: 0xffffff }, note: 'Wind lifts the coat.' },
+    { name: 'STORMCALLER', speed: 1.2, damage: 1.26, dodge: 0.08, tint: { main: 0x8fb4ff, accent: 0xf0f4ff }, note: 'Lightning on the arms.' },
+    { name: 'SKYWING', speed: 1.28, damage: 1.38, dodge: 0.12, fly: true, tint: { main: 0xa8e6f4, accent: 0xffffff }, note: 'Wings of wind. Jump again in the air to fly.' },
+    { name: 'TEMPEST KING', speed: 1.36, damage: 1.52, dodge: 0.18, regen: 1.5, fly: true, scale: 1.05, tint: { main: 0x9a8cff, accent: 0xffffff }, note: 'The storm itself.' },
+  ],
+  ult: [
+    { ...R, name: 'STORM SPEAR', windup: 0.8, tint: { main: 0x8fb4ff, accent: 0xffffff }, do: [{ kind: 'projectile', speed: 42, damage: 78, radius: 1, life: 1.8, knockback: 18, up: 6, stun: 0.7, explode: 6.5, elem: 'air', shape: 'spear', size: 2.4, crater: 0.8, homing: 0.1 }], note: 'One spear of lightning.' },
+    { ...R, name: 'HEAVEN CUTTER', windup: 0.8, tint: { main: 0xa8e6f4, accent: 0xffffff }, do: [{ kind: 'projectile', count: 9, spread: 9, speed: 30, damage: 15, radius: 1, life: 1.6, knockback: 9, up: 5, stun: 0.35, pierce: 5, homing: 0.35, elem: 'air', shape: 'windblade', size: 2.2 }], note: 'Nine giant wind blades.' },
+    { ...R, name: 'EYE OF THE STORM', windup: 1.1, tint: { main: 0x9a8cff, accent: 0xffffff }, do: [{ kind: 'blast', at: 'foe', range: 20, radius: 11, damage: 7, pulses: 12, every: 0.2, pull: 10, up: 6, stun: 0.35, elem: 'air', knockback: 2 }, { kind: 'blast', at: 'foe', range: 20, radius: 11, damage: 34, knockback: 22, up: 13, stun: 0.8, elem: 'air', crater: 1 }], note: 'A storm that takes everything into the sky.' },
+  ],
+  evo: [
+    { slot: 4, from: 2, ability: { name: 'BLADE GALE', cd: 6, windup: 0.12, recover: 0.2, anim: 'kick', tint: { main: 0x8fb4ff, accent: 0xffffff }, do: [{ kind: 'projectile', count: 6, spread: 12, speed: 28, damage: 3.8, radius: 0.7, life: 1.2, knockback: 5, up: 2, stun: 0.2, pierce: 3, elem: 'air', shape: 'windblade', size: 1.6 }], note: 'Six wind blades.', status: 'ported' } },
+    { slot: 5, from: 3, ability: { name: 'THUNDER PIERCER', cd: 9, windup: 0.08, recover: 0.25, anim: 'spin_kick', tint: { main: 0x9a8cff, accent: 0xffffff }, do: [{ kind: 'dash', speed: 30, time: 0.32, damage: 9, radius: 1.3, knockback: 3, up: 12, stun: 0.5 }, { kind: 'blast', radius: 4, damage: 9, knockback: 5, up: 12, stun: 0.5, elem: 'air' }], note: 'A longer drill that ends in a thunder clap.', status: 'ported' } },
+  ],
+}
+
+export const BOULDER_FORMS: Awaken = {
+  forms: [
+    { name: 'STONEHIDE', speed: 1.06, damage: 1.18, reduce: 0.16, regen: 1, poise: 26, scale: 1.04, tint: { main: 0x9a7a58, accent: 0xb8ff4a }, note: 'Stone on arms and shoulders.' },
+    { name: 'CRYSTAL CORE', speed: 1.12, damage: 1.34, reduce: 0.24, regen: 1.6, poise: 34, scale: 1.1, tint: { main: 0x6adf8a, accent: 0xe0ffe0 }, note: 'Crystals grow on the back.' },
+    { name: 'MAGMA HEART', speed: 1.18, damage: 1.48, reduce: 0.3, poise: 42, regen: 2.2, scale: 1.18, tint: { main: 0xff6a1f, accent: 0xffd35a }, note: 'Lava runs through the stone.' },
+    { name: 'MOUNTAIN KING', speed: 1.24, damage: 1.66, knockback: 1.5, reduce: 0.36, poise: 60, regen: 3, scale: 1.32, tint: { main: 0xffa03a, accent: 0xfff0a0 }, note: 'A walking volcano.' },
+  ],
+  ult: [
+    { ...R, name: 'EARTH RIPPER', windup: 0.8, tint: { main: 0x86603f, accent: 0xb8ff4a }, do: [{ kind: 'projectile', count: 5, spread: 14, speed: 20, damage: 46, radius: 1.6, life: 1.6, knockback: 6, up: 14, stun: 0.8, pierce: 8, ground: true, elem: 'earth', shape: 'spikes', size: 2.1 }], note: 'Five lines of rock spikes.' },
+    { ...R, name: 'ERUPTION', windup: 0.9, tint: { main: 0xff5a14, accent: 0xffd35a }, do: [{ kind: 'blast', at: 'foe', range: 16, radius: 7, damage: 7, pulses: 4, every: 0.22, pull: 5, stun: 0.45, burn: 1, elem: 'fire', fall: false }, { kind: 'blast', at: 'foe', range: 16, radius: 8.5, damage: 40, knockback: 14, up: 15, stun: 0.9, burn: 3, elem: 'fire', crater: 1.8 }], note: 'A volcano opens under the enemy.' },
+    { ...R, name: 'WORLD BREAKER', windup: 1, recover: 0.5, tint: { main: 0xffa03a, accent: 0xffffff }, do: [{ kind: 'dash', speed: 11, time: 0.7, lift: 19, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 16, damage: 74, knockback: 24, up: 13, stun: 1, elem: 'earth', crater: 2.6, onLand: true }], note: 'He jumps. The island feels it.' },
+  ],
+  evo: [
+    { slot: 4, from: 2, ability: { name: 'BOULDER BARRAGE', cd: 7, windup: 0.3, recover: 0.3, anim: 'kick', tint: { main: 0x9a7a58, accent: 0xe8d0a8 }, do: [{ kind: 'projectile', count: 3, delay: 0.16, speed: 24, damage: 17, radius: 0.9, life: 2, gravity: 10, knockback: 11, up: 4, stun: 0.45, explode: 2.8, crater: 0.4, elem: 'earth', shape: 'rock', size: 1.7 }], note: 'Three rocks.', status: 'ported' } },
+    { slot: 5, from: 3, ability: { name: 'MAGMA LINE', cd: 9, windup: 0.3, recover: 0.35, anim: 'spin_kick', tint: { main: 0xff6a1f, accent: 0xffd35a }, do: [{ kind: 'projectile', count: 3, spread: 18, speed: 19, damage: 19, radius: 1.3, life: 1.4, knockback: 4, up: 13, stun: 0.6, pierce: 8, ground: true, burn: 2, elem: 'earth', shape: 'spikes', size: 1.7 }], note: 'Three lines of burning rock.', status: 'ported' } },
+  ],
+}

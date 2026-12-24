@@ -1,10 +1,11 @@
 // Flow movement: one fighter, one tick. Clean-room rebuild of the feel of an
 // elemental arena fighter: momentum, double jump, coyote time, jump buffer,
 // variable jump, wall kick, wall run, ledge grab and vault, slide and slide
-// jump, air dash, ground pound, landing roll, and the four element Shift moves
+// jump, ground pound, landing roll, and the four element Shift moves
 // (fire dash, earth ride, ice surf, air ball). Numbers: docs/specs/movement-tuning.json.
 import { approach, atan2, clamp, cos, DEG, lerp, sin, turnToward } from '../dmath'
 import { heroDef } from '../../data/heroes'
+import { thump } from '../abilities/rocks'
 import type { Fighter } from '../fighter'
 import { canFly, speedMul } from '../abilities/forms'
 import { aimPitchRad, aimYawRad, BTN, type Intent } from '../input'
@@ -308,18 +309,6 @@ function onAir(c: Ctx): void {
     if (f.coyote > 0) return jump(c, false)
     if (f.airJumps > 0) return airJump(c)
   }
-  if (c.pressed & BTN.DASH && f.airDashes > 0) {
-    const dx = c.mag > 0.2 ? c.wx : c.fwdX
-    const dz = c.mag > 0.2 ? c.wz : c.fwdZ
-    f.modeX = dx
-    f.modeY = 0
-    f.modeZ = dz
-    f.airDashes -= 1
-    setState(f, 'airdash')
-    f.facing = atan2(-dx, -dz)
-    emit(c, 'airdash')
-    return onAirDash(c)
-  }
   if (c.pressed & BTN.CROUCH && !groundProbe(geo, f.pos, c.p, 1.2)) {
     setState(f, 'pound')
     f.vel.x = 0
@@ -379,22 +368,6 @@ function onAir(c: Ctx): void {
     }
   }
   airMove(c, c.t.base.air_control, c.t.base.run_speed)
-}
-
-function onAirDash(c: Ctx): void {
-  const f = c.f
-  const fl = c.t.flow
-  if (f.st >= tk(fl.air_dash_time)) {
-    const keep = Math.max(c.t.base.run_speed, fl.air_dash_speed * 0.6)
-    f.vel.x = f.modeX * keep
-    f.vel.z = f.modeZ * keep
-    f.vel.y = 0
-    setState(f, 'air')
-    return
-  }
-  f.vel.x = f.modeX * fl.air_dash_speed
-  f.vel.z = f.modeZ * fl.air_dash_speed
-  f.vel.y = 0
 }
 
 /** Start standing on a wall: the surface normal n (unit, out of the wall) is the new "up" for the fighter. */
@@ -960,7 +933,7 @@ function onAirBall(c: Ctx): void {
 }
 
 // ---------- the tick ----------
-const GRAVITY_FREE: Record<string, boolean> = { airdash: true, wallrun: true, ledge: true, firedash: true, pound: true, rush: true, blinkstep: true, skyflight: true }
+const GRAVITY_FREE: Record<string, boolean> = { wallrun: true, ledge: true, firedash: true, pound: true, rush: true, blinkstep: true, skyflight: true }
 
 const scaledCache = new Map<string, Tuning>()
 function scaledProfile(base: Tuning, hero: string, sm: number): Tuning {
@@ -1025,7 +998,6 @@ function onFollow(c: Ctx): void {
     t.launchT = Math.max(t.launchT, AIR_WAIT)
     t.stagger = Math.max(t.stagger, AIR_WAIT)
     f.airJumps = c.t.base.air_jumps
-    f.airDashes = c.t.flow.air_dashes
     emit(c, 'follow', 1)
     return
   }
@@ -1193,7 +1165,6 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
       else if (f.fly) onFly(c)
       else onAir(c)
       break
-    case 'airdash': onAirDash(c); break
     case 'pound': break
     case 'wallrun': onWallRun(c); break
     case 'ledge': onLedge(c); break
@@ -1303,7 +1274,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
       emit(c, 'bounce', 1)
     }
   }
-  const airborneStates = f.state === 'air' || f.state === 'airdash' || f.state === 'pound' || f.state === 'wallrun'
+  const airborneStates = f.state === 'air' || f.state === 'pound' || f.state === 'wallrun'
   if (f.grounded && airborneStates && f.vel.y <= 0.01 && !(f.state === 'wallrun' && f.st < 6 && f.vel.y > -0.5)) land(c)
   else if (!f.grounded && (f.state === 'ground' || f.state === 'slide' || f.state === 'roll')) {
     setState(f, 'air')
@@ -1313,7 +1284,6 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.grounded) {
     f.coyote = tk(t.base.coyote_time)
     f.airJumps = t.base.air_jumps
-    f.airDashes = t.flow.air_dashes
     f.wallRuns = 1
     f.hangN = 0
   }
@@ -1349,6 +1319,7 @@ function land(c: Ctx): void {
     f.landLag = 9
     setState(f, 'ground')
     emit(c, 'pound', t.flow.ground_pound_shock_radius)
+    if (heroDef(f.hero).rocks) thump(c.w, f, f.pos.x, f.pos.z, 5)
     // the slam is an impact: it breaks and throws what is near (fall height = energy)
     hurtWorld(c.w, f.pos.x, f.pos.y + 0.3, f.pos.z, t.flow.ground_pound_shock_radius * 0.6, Math.min(60, 14 + fall * 2), f.element === 'earth' ? 3 : 0)
     return

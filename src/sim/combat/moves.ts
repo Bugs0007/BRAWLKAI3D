@@ -16,6 +16,7 @@ import { MOVE_KINDS, baseOf, moveOf, tk, type Hit, type Move, type MoveKind, typ
 import { hurtWorld } from '../level/living'
 import { deal, alive } from './combat'
 import { lockOn } from '../abilities/engine'
+import { punchRocks, thump } from '../abilities/rocks'
 import { hangUp } from '../physics/launch'
 
 export const MOVES = {
@@ -275,7 +276,16 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
       f.atkHi = hi
       f.hitMask = 0
       const cp = hitCapsule(f, h, ts)
-      hurtWorld(w, cp.b[0], cp.b[1], cp.b[2], Math.max(0.6, h.r + 0.3), h.damage * hc.damage, 0)
+      const ev = w.events.length
+      const rocky = heroDef(f.hero).rocks === true
+      hurtWorld(w, cp.b[0], cp.b[1], cp.b[2], Math.max(0.6, h.r + 0.3), h.damage * hc.damage, rocky ? 3 : 0)
+      if (rocky && !f.clone) {
+        let broke = 0
+        for (let q = ev; q < w.events.length; q++) if (w.events[q]!.kind === 'solid' || w.events[q]!.kind === 'shatter') broke++
+        punchRocks(w, f, cp.b[0], cp.b[1], cp.b[2], broke)
+        // overhead blows shake loose stones out of the floor
+        if (f.grounded && m.style === 'overhead') thump(w, f, f.pos.x, f.pos.z, kind === 'heavy' ? 4 : 2)
+      }
     }
     sweepHit(w, f, m, h, ts)
   }
@@ -285,9 +295,9 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
     for (const c of m.cancels) {
       if (ts < c.from || ts > c.to) continue
       if (c.onHit !== false && !f.atkConn) continue
-      free = BTN.JUMP | BTN.DASH | BTN.SHIFT
+      free = BTN.JUMP | BTN.SHIFT
       // jump and dash cancels end the move; the movement code sees the press
-      if (f.bufJ > 0 || pressed & (BTN.DASH | BTN.SHIFT)) {
+      if (f.bufJ > 0 || pressed & BTN.SHIFT) {
         endAttack(f, m)
         return { mv: 1, free }
       }

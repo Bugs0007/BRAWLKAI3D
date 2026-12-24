@@ -71,11 +71,11 @@ export function stepBodies(w: World): void {
       if (a.team !== b.team) {
         // the launched one is the attacker; credit it for the other's kill
         if (a.state === 'launched' && b.lastHitBy !== a.id) {
-          b.lastHitBy = a.lastHitBy >= 0 && a.lastHitT > 0 ? a.lastHitBy : a.id
+          b.lastHitBy = credit(w, a, b)
           b.lastHitT = 120
         }
         if (b.state === 'launched' && a.lastHitBy !== b.id) {
-          a.lastHitBy = b.lastHitBy >= 0 && b.lastHitT > 0 ? b.lastHitBy : b.id
+          a.lastHitBy = credit(w, b, a)
           a.lastHitT = 120
         }
         impactHurt(w, a, dmg)
@@ -83,4 +83,10 @@ export function stepBodies(w: World): void {
       }
     }
   }
+}
+
+/** Who gets the credit when the thrown body hits t: the thrower, but never a friend of t. */
+function credit(w: World, thrown: World['fighters'][number], t: World['fighters'][number]): number {
+  const by = thrown.lastHitT > 0 ? w.fighters[thrown.lastHitBy] : undefined
+  return by && by.team !== t.team ? by.id : thrown.id
 }

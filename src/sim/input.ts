@@ -6,7 +6,7 @@ export const BTN = {
   JUMP: 1,
   CROUCH: 2, // slide on the ground, ground pound in the air, drop from a ledge
   SHIFT: 4, // element movement
-  DASH: 8, // air dash
+  // 8 is free (it was the air dash)
   LIGHT: 16,
   HEAVY: 32,
   GUARD: 64,
@@ -18,6 +18,7 @@ export const BTN = {
   ART2: 4096, // 2 attack skill
   WARD1: 8192, // 3 defence skill
   WARD2: 16384, // 4 defence skill
+  POWER: 32768, // T: transform when the power bar is full
 } as const
 
 export const AIM_UNITS = 65536

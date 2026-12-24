@@ -4,6 +4,9 @@
 import type { SimEvent } from '../sim/events'
 import type { World } from '../sim/world'
 import { heroDef } from '../data/heroes'
+import { ACT, type Fighter } from '../sim/fighter'
+import { formLevel, maxForms } from '../sim/abilities/forms'
+import { S_POWER, SHAPES } from '../sim/abilities/engine'
 import { Synth, type Out } from './synth'
 import { sfx, type ElementSound } from './sfx'
 import { Music } from './music'
@@ -13,6 +16,9 @@ export type Listener = { position: { x: number; y: number; z: number }; matrixWo
 
 type Bus = { gain: GainNode; pan: StereoPannerNode }
 type Flight = { gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode }
+/** A loop that sounds as long as something lasts: a form, or a skill that grows while its key is held. */
+type Loop = { gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode; low: OscillatorNode; high: OscillatorNode; highGain: GainNode; noiseGain: GainNode; beat: OscillatorNode; depth: GainNode }
+const ROCK = SHAPES.indexOf('rock')
 const ELEMENTS: ElementSound[] = ['spark', 'fire', 'water', 'earth', 'air']
 const PANS = [-0.8, -0.45, -0.15, 0.15, 0.45, 0.8]
 const DIST = [1, 0.55, 0.28, 0.13]
@@ -26,6 +32,7 @@ class Sound {
   private fx!: GainNode
   private ui!: GainNode
   private musicBus!: GainNode
+  private hush!: GainNode
   private music: Music | null = null
   private analyser: AnalyserNode | null = null
   /** fixed spatial buses (pan x distance), so no node is built per sound for placement */
@@ -35,6 +42,14 @@ class Sound {
   private flights: Flight[] = []
   private flightT = 0
   private last: { x: number; z: number }[] = []
+  /** form hums: the own fighter and the two nearest others. The last loop is the rumble of a growing skill. */
+  private hums: Loop[] = []
+  private humT = 0
+  private near: Fighter[] = []
+  private grown = 1
+  private growAt = -9
+  /** stones of BOULDER: the highest id already heard, and the last number of stones and shots */
+  private rockId = 0
   private bird = 2
   private lx = 0
   private ly = 0
@@ -87,7 +102,11 @@ class Sound {
     this.fx.gain.value = 0.75
     this.ui = ctx.createGain()
     this.musicBus = ctx.createGain()
-    for (const g of [this.fx, this.ui, this.musicBus]) g.connect(comp)
+    // a held breath closes these two for a moment, the interface stays open
+    this.hush = ctx.createGain()
+    this.hush.connect(comp)
+    this.ui.connect(comp)
+    for (const g of [this.fx, this.musicBus]) g.connect(this.hush)
     this.buses = PANS.map(p =>
       DIST.map((d, i) => {
         const gain = ctx.createGain()
@@ -107,6 +126,7 @@ class Sound {
     this.music = new Music(this.synth, this.musicBus)
     this.wind(ctx)
     this.buildFlights(ctx)
+    for (let i = 0; i < 4; i++) this.hums.push(this.loop(ctx))
     this.apply()
     window.setInterval(() => this.tick(), 60)
     void ctx.resume()
@@ -161,6 +181,128 @@ class Sound {
       for (const n of [src, growl, lfo]) n.start()
       this.flights.push({ gain, pan, filter })
     }
+  }
+
+  private loop(ctx: AudioContext): Loop {
+    const osc = (type: OscillatorType, f: number): OscillatorNode => {
+      const o = ctx.createOscillator()
+      o.type = type
+      o.frequency.value = f
+      o.start()
+      return o
+    }
+    const amp = (v: number): GainNode => {
+      const g = ctx.createGain()
+      g.gain.value = v
+      return g
+    }
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 300
+    filter.Q.value = 2
+    const low = osc('sawtooth', 48), high = osc('triangle', 96), beat = osc('sine', 1)
+    const highGain = amp(0.2), noiseGain = amp(0.4), depth = amp(60), gain = amp(0)
+    const src = ctx.createBufferSource()
+    src.buffer = this.synth!.noise
+    src.loop = true
+    src.playbackRate.value = 0.6
+    src.start()
+    low.connect(filter)
+    high.connect(highGain).connect(filter)
+    src.connect(noiseGain).connect(filter)
+    beat.connect(depth).connect(filter.frequency)
+    const pan = ctx.createStereoPanner()
+    filter.connect(gain).connect(pan).connect(this.fx)
+    return { gain, pan, filter, low, high, highGain, noiseGain, beat, depth }
+  }
+
+  /** Tune a loop. level 0 = silent. */
+  private hum(l: Loop, at: { x: number; y: number; z: number } | null, level: number, e: ElementSound, base: number, cut: number, beat: number): void {
+    const t = this.synth!.ctx.currentTime
+    let k = level
+    if (at && level > 0) {
+      const dx = at.x - this.lx, dz = at.z - this.lz, d = Math.hypot(dx, at.y - this.ly, dz)
+      k /= 1 + (d * d) / 160
+      l.pan.pan.setTargetAtTime(d > 0.5 ? Math.max(-0.7, Math.min(0.7, (dx * this.rx + dz * this.rz) / d)) : 0, t, 0.1)
+    }
+    l.gain.gain.setTargetAtTime(k, t, level > 0 ? 0.18 : 0.12)
+    if (level <= 0) return
+    // the noise part carries the element: air hisses, earth grinds, fire breathes, water glitters
+    l.low.frequency.setTargetAtTime(e === 'earth' ? base * 0.8 : base, t, 0.08)
+    l.high.frequency.setTargetAtTime(base * (e === 'water' ? 6 : e === 'air' ? 4.02 : e === 'earth' ? 1.5 : 3.01), t, 0.08)
+    l.highGain.gain.setTargetAtTime(e === 'water' ? 0.3 : e === 'spark' || e === 'blade' ? 0.35 : 0.14, t, 0.1)
+    l.noiseGain.gain.setTargetAtTime(e === 'fire' || e === 'air' ? 0.95 : e === 'earth' ? 0.7 : 0.25, t, 0.1)
+    l.filter.frequency.setTargetAtTime(cut * (e === 'air' ? 1.9 : e === 'water' ? 1.5 : e === 'earth' ? 0.75 : 1), t, 0.1)
+    l.beat.frequency.setTargetAtTime(beat, t, 0.1)
+    l.depth.gain.setTargetAtTime(cut * 0.35, t, 0.1)
+  }
+
+  /** Form hums, the rumble of a skill that grows, stones, and how wild the music is. */
+  private forms(w: World | null): void {
+    const c = this.synth?.ctx
+    if (!c || c.currentTime - this.humT < 0.05) return
+    const dt = Math.min(0.2, c.currentTime - this.humT)
+    this.humT = c.currentTime
+    let wild = 0
+    const list = this.near
+    list.length = 0
+    if (w) for (const f of w.fighters) {
+      if (f.act === ACT.DEAD || f.clone > 0) continue
+      const lv = formLevel(f)
+      if (lv >= 3) wild = Math.max(wild, lv >= 4 ? 1 : 0.75)
+      if (lv > 0) list.push(f)
+    }
+    if (this.music) this.music.fury += (wild - this.music.fury) * (1 - Math.exp(-dt * (wild > this.music.fury ? 3 : 0.9)))
+    const far = (f: Fighter): number => (f.id === 0 ? -1 : (f.pos.x - this.lx) ** 2 + (f.pos.z - this.lz) ** 2)
+    if (list.length > 3) list.sort((a, b) => far(a) - far(b))
+    for (let i = 0; i < 3; i++) {
+      const f = list[i]
+      const lv = f ? formLevel(f) : 0
+      this.hum(this.hums[i]!, f ? f.pos : null, f ? 0.028 + lv * 0.014 : 0, w && f ? this.element(w, f.id) : 'spark', 50 - lv * 3, 170 + lv * 55, 0.8 + lv * 0.35)
+    }
+    // hold E or F: a rumble that climbs with the size
+    const me = w?.fighters[0]
+    const g = me && me.act === ACT.CAST ? me.growK : 1
+    if (g > this.grown + 0.001) this.growAt = c.currentTime
+    this.grown = g
+    const on = me !== undefined && g > 1.01 && c.currentTime - this.growAt < 0.12
+    const k = Math.min(1.6, g - 1)
+    this.hum(this.hums[3]!, me ? me.pos : null, on ? 0.16 + k * 0.2 : 0, w && me ? this.element(w, 0) : 'spark', 44 + k * 38, 240 + k * 620, 7 + k * 9)
+  }
+
+  /** BOULDER: every stone that leaves the floor, and every stone that he sends. Once per tick. */
+  private stones(s: Synth, w: World): void {
+    let top = this.rockId, n = 0
+    for (const r of w.rocks) if (r.id > this.rockId) {
+      top = Math.max(top, r.id)
+      const o = n < 3 ? this.at(r.x, r.y, r.z) : null
+      if (o) sfx.lift(s, o, n++)
+    }
+    n = 0
+    for (const h of w.shots) if (h.id > this.rockId) {
+      top = Math.max(top, h.id)
+      const o = h.shape === ROCK && n < 5 ? this.at(h.x, h.y, h.z) : null
+      if (o) sfx.sling(s, o, n++)
+    }
+    this.rockId = top
+  }
+
+  /** The held breath: all but the interface goes quiet from `at` to `at + len` seconds. */
+  private breath(at: number, len: number, depth: number): void {
+    const c = this.synth!.ctx, t = c.currentTime
+    const g = this.hush.gain
+    g.cancelScheduledValues(t)
+    g.setValueAtTime(1, t)
+    g.setValueAtTime(1, t + at)
+    g.linearRampToValueAtTime(depth, t + at + 0.03)
+    g.setValueAtTime(depth, t + at + len)
+    g.linearRampToValueAtTime(1, t + at + len + 0.02)
+  }
+
+  /** The own power bar is full. */
+  powerReady(): void {
+    const s = this.ready()
+    if (s) sfx.full(s, this.ui)
   }
 
   /** Move the dragon loops to where the dragons are; silent ones fade out. */
@@ -284,8 +426,10 @@ class Sound {
 
   onEvents(events: readonly SimEvent[], w: World, listener: Listener): void {
     const s = this.ready()
-    if (!s || !this.game || events.length === 0) return
+    if (!s || !this.game) return
     this.listen(listener)
+    this.stones(s, w)
+    if (events.length === 0) return
     let debris = 0
     let hits = 0
     for (const e of events) {
@@ -313,7 +457,7 @@ class Sound {
           sfx.shatter(s, o, 1)
           break
         case 'formbreak':
-          sfx.shatter(s, o, 0.5)
+          sfx.formBreak(s, o)
           break
         case 'clash':
           sfx.block(s, o)
@@ -327,7 +471,11 @@ class Sound {
           sfx.whoosh(s, o, 0.6)
           break
         case 'cast':
-          if (e.a >= 4) sfx.skill(s, o, this.element(w, e.f), e.a)
+          if (e.a === S_POWER) {
+            const f = w.fighters[e.f]
+            sfx.charge(s, o, this.element(w, e.f), f ? Math.min(maxForms(f.hero), formLevel(f) + 1) : 1)
+            if (e.f === 0) this.breath(0.8, 0.13, 0.06)
+          } else if (e.a >= 4) sfx.skill(s, o, this.element(w, e.f), e.a)
           else sfx.cast(s, o, this.element(w, e.f), e.a === 2 ? 1 : 0.4)
           break
         case 'dragon': {
@@ -352,7 +500,15 @@ class Sound {
           if (debris++ < 2) sfx.beam(s, o)
           break
         case 'transform':
-          sfx.power(s, o)
+          if (w.fighters[e.f]?.cast === S_POWER + 1) {
+            // open the silence exactly now, also when a hit stop moved the moment
+            if (e.f === 0) {
+              const t = s.ctx.currentTime
+              this.hush.gain.cancelScheduledValues(t)
+              this.hush.gain.setValueAtTime(1, t)
+            }
+            sfx.awaken(s, e.f === 0 ? this.fx : o, this.element(w, e.f), Math.max(1, e.a))
+          } else sfx.power(s, o)
           break
         case 'summon':
           sfx.blink(s, o)
@@ -362,7 +518,6 @@ class Sound {
         case 'blinkstep':
           sfx.blink(s, o)
           break
-        case 'airdash':
         case 'follow':
         case 'rush':
         case 'skyflight':
@@ -382,6 +537,17 @@ class Sound {
           break
         case 'airball':
           sfx.cast(s, o, 'air', 0.2)
+          break
+        case 'pad':
+          sfx.cast(s, o, 'air', 0.8)
+          sfx.dash(s, o)
+          break
+        case 'rail':
+          sfx.chime(s, o, 660)
+          sfx.whoosh(s, o, 0.8)
+          break
+        case 'lava':
+          sfx.cast(s, o, 'fire', 0.7)
           break
         case 'slide':
         case 'roll':
@@ -422,6 +588,11 @@ class Sound {
         case 'break':
           if (debris++ < 3) sfx.crumble(s, o, 0.3)
           break
+        case 'demolish':
+          sfx.explosion(s, o, 1)
+          sfx.crumble(s, o, 1)
+          break
+        case 'solid':
         case 'collapse':
         case 'crater':
           if (debris++ < 3) sfx.crumble(s, o, 1)
@@ -442,6 +613,7 @@ class Sound {
     const s = this.ready()
     if (s && this.game) this.listen(listener)
     this.fly(s && this.game && !frozen ? w : null)
+    this.forms(s && this.game && !frozen ? w : null)
     if (!s || !this.game) return
     for (let i = 0; i < w.fighters.length; i++) {
       const f = w.fighters[i]!

@@ -1,0 +1,73 @@
+// Which input the player used last. The HUD, the menus and the touch buttons follow it.
+export type Device = 'kbm' | 'pad' | 'touch'
+/** Button names on the pad: letters (Xbox and most others) or shapes (PlayStation). */
+export type PadStyle = 'letters' | 'shapes'
+
+type Listener = (d: Device) => void
+
+/** A phone or tablet: the finger is the main pointer. A laptop with a touch screen is not one. */
+export function isTouchDevice(): boolean {
+  if (typeof matchMedia === 'undefined') return false
+  return matchMedia('(hover: none) and (pointer: coarse)').matches
+}
+
+let current: Device = isTouchDevice() ? 'touch' : 'kbm'
+let style: PadStyle = 'letters'
+const listeners: Listener[] = []
+
+export const device = {
+  get current(): Device {
+    return current
+  },
+  get padStyle(): PadStyle {
+    return style
+  },
+  /** Called by every input source when the player really uses it. */
+  use(d: Device, padStyle: PadStyle = style): void {
+    if (d === current && padStyle === style) return
+    current = d
+    style = padStyle
+    for (const f of listeners) f(d)
+  },
+  onChange(f: Listener): void {
+    listeners.push(f)
+  },
+}
+
+/** Player settings of the pad and the touch screen, kept in the browser. */
+export type InputSettings = {
+  /** camera speed on the stick, 0..1 (0.5 is normal) */
+  stick: number
+  /** camera speed of the finger, 0..1 */
+  touch: number
+  aimHelp: boolean
+  rumble: boolean
+  invertY: boolean
+}
+
+const KEY = 'bk3d.input'
+const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false }
+
+function load(): InputSettings {
+  try {
+    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<InputSettings>) }
+  } catch {
+    return { ...DEFAULTS }
+  }
+}
+
+export const inputSettings: InputSettings = load()
+
+export function saveInput(change: Partial<InputSettings>): void {
+  Object.assign(inputSettings, change)
+  try {
+    localStorage.setItem(KEY, JSON.stringify(inputSettings))
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Slider 0..1 to a camera speed factor: 0.4 slow, 1 normal, 2.2 fast. */
+export function speedFactor(v: number): number {
+  return v < 0.5 ? 0.4 + 1.2 * v : 1 + 2.4 * (v - 0.5)
+}

@@ -1,5 +1,6 @@
 // EMBER: fire, pressure. Style master of the Elementalists (references/heroes/ember).
 import type { HeroDef } from './types'
+import { EMBER_FORMS } from './awaken'
 import { hit, mv, type MoveSet } from './moves'
 
 // Fire style: quick fire-wrapped fists and kicks, four fast steps, finishing with a flaming axe kick.
@@ -27,9 +28,11 @@ export const ember: HeroDef = {
   stats: { hp: 100, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0 },
   moves: EMBER_MOVES,
   kit: {
-    e: { name: 'PROPEL', cd: 4, windup: 0.08, recover: 0.2, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 26, time: 0.25, aimed: true, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 3, damage: 6, burn: 1.5, knockback: 6, elem: 'fire', stun: 0.2 }], note: 'Jet forward where you aim, also in the air. Ends in a burst of fire.', status: 'ported' },
-    f: { name: 'FIRE RING', cd: 7, windup: 0.2, recover: 0.3, anim: 'kick', tint: { main: 0xff5a1f, accent: 0xffc23a }, do: [{ kind: 'object', what: 'fire-ring', at: 'self', size: 1 }, { kind: 'blast', radius: 4.5, damage: 9, burn: 3, knockback: 8, up: 4, elem: 'fire', stun: 0.3 }], note: 'A ring of fire on the ground. It burns and spreads.', status: 'ported' },
-    ult: [{ name: 'SUN FALL', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0xffb02e, accent: 0xff4a1f }, do: [{ kind: 'projectile', speed: 18, damage: 40, dpf: 8, radius: 1.4, life: 2.5, knockback: 14, up: 6, explode: 8, epf: 1.5, burn: 4, elem: 'fire', crater: 1.2, shape: 'orb', size: 2 }], note: 'A sun thrown where you look. Leaves a crater and fire.', status: 'ported' }],
+    e: { name: 'PROPEL', cd: 4, windup: 0.08, recover: 0.2, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 26, time: 0.25, hold: 0.8, aimed: true, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 3, damage: 6, burn: 1.5, knockback: 6, elem: 'fire', stun: 0.2 }], note: 'Jet forward where you aim, also in the air. Hold to fly longer. Ends in a burst of fire.', status: 'ported' },
+    f: { name: 'FIRE RING', cd: 7, windup: 0.2, recover: 0.3, anim: 'kick', tint: { main: 0xff5a1f, accent: 0xffc23a }, do: [{ kind: 'object', what: 'fire-ring', at: 'self', size: 1, grow: { time: 0.9, size: 1.6 } }, { kind: 'blast', grows: true, radius: 4.5, damage: 9, burn: 3, knockback: 8, up: 4, elem: 'fire', stun: 0.3 }], note: 'A ring of fire on the ground. Hold to make it wider.', status: 'ported' },
+    ult: [{ name: 'SUN FALL', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0xffb02e, accent: 0xff4a1f }, do: [{ kind: 'projectile', speed: 18, damage: 40, dpf: 8, radius: 1.4, life: 2.5, knockback: 14, up: 6, explode: 8, epf: 1.5, burn: 4, elem: 'fire', crater: 1.2, shape: 'orb', size: 2 }], note: 'A sun thrown where you look. Leaves a crater and fire.', status: 'ported' }, ...EMBER_FORMS.ult],
+    forms: EMBER_FORMS.forms,
+    evo: EMBER_FORMS.evo,
     a1: { name: 'PHOENIX VOLLEY', cd: 7, windup: 0.18, recover: 0.25, anim: 'kick', tint: { main: 0xff7a1f, accent: 0xffe08a }, do: [{ kind: 'projectile', count: 5, spread: 14, speed: 18, damage: 6, radius: 0.45, life: 2, homing: 0.55, knockback: 3, up: 1.5, stun: 0.2, burn: 1, elem: 'fire', shape: 'firebird' }], note: 'Five fire birds spread out and hunt the enemy.', status: 'ported' },
     a2: { name: 'COMET DIVE', cd: 9, windup: 0.12, recover: 0.35, anim: 'spin_kick', tint: { main: 0xff5a1f, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 11, time: 0.42, lift: 11, damage: 0, radius: 0 }, { kind: 'blast', radius: 4.4, damage: 19, knockback: 10, up: 6, stun: 0.45, burn: 2, elem: 'fire', crater: 0.5, onLand: true }], note: 'Leap high and crash down as a comet. Leaves a crater and fire.', status: 'ported' },
     d1: { name: 'FLAME CLOAK', cd: 14, windup: 0.1, recover: 0.15, anim: 'backflip', tint: { main: 0xff6a10, accent: 0xffd35a }, do: [{ kind: 'defend', what: 'cloak', time: 5, reduce: 0.4, thorns: 6 }], note: 'Less damage for 5 s. Anyone who hits you from close burns.', status: 'ported' },

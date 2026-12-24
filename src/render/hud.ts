@@ -9,14 +9,17 @@ import type { Tuning } from '../sim/movement/tuning'
 import type { World } from '../sim/world'
 import type { SimEvent } from '../sim/events'
 import { abilityOf } from '../sim/abilities/engine'
-import { formDef, formLevel, layerOf, maxForms } from '../sim/abilities/forms'
+import { formDef, formLevel, layerOf, maxForms, POWER } from '../sim/abilities/forms'
 import { sound } from '../audio/sound'
-import { accentOf, el, injectTheme } from './ui/theme'
+import { accentOf, el, injectTheme, mix, type Accent } from './ui/theme'
 import { title } from './ui/glyphs'
 import { launchReady } from '../sim/combat/moves'
 import { shiftWait, staminaOf } from '../sim/movement/flow'
 import { abilityIcon, heroIcon, icon, shiftIcon } from './ui/icons'
-import { portrait } from './ui/portraits'
+import { formFrame, portrait } from './ui/portraits'
+import { AWAKEN_CAST, formAt } from './fx/awaken'
+import { device } from '../input/device'
+import { kbd, keyText, prompt, startPrompts } from './ui/prompts'
 import { Intro, PauseScreen, VictoryScreen } from './ui/screens'
 
 export function shiftCooldownSeconds(t: Tuning, f: Pick<Fighter, 'hero' | 'element'>): number {
@@ -42,12 +45,13 @@ const CSS = `
 body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-corner{position:absolute;transform:scale(var(--ui));text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6)}
 #combathud{left:14px;bottom:12px;transform-origin:left bottom;width:400px;height:112px}
-#combathud .plate{position:absolute;left:46px;right:0;top:20px;bottom:10px;background:var(--panel) 0 0/100% 100% no-repeat}
+#combathud .plate{position:absolute;left:46px;right:0;top:9px;bottom:10px;background:var(--panel) 0 0/100% 100% no-repeat}
 #combathud .emblem{position:absolute;left:0;bottom:6px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6))}
 #combathud .elem{position:absolute;left:70px;bottom:2px;width:36px;height:36px;border-radius:50%;background:var(--ink);border:2px solid var(--ac);color:var(--ac);display:flex;align-items:center;justify-content:center}
 #combathud .elem svg{--hi:var(--ac-l)}
-#combathud .name{position:absolute;left:118px;top:28px;display:flex;align-items:center;gap:10px}
-#combathud .form-name{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--ac-l);text-transform:uppercase}
+#combathud .name{position:absolute;left:118px;top:17px;display:flex;align-items:center;gap:10px}
+#combathud .emblem{width:100px;height:100px}
+#combathud .emblem .bk-portrait{position:absolute;inset:0}
 .bk-hp{position:absolute;left:112px;right:20px;top:55px;height:19px;transform:skewX(-18deg);background:#0d0912;border:2px solid #0d0912;box-shadow:0 0 0 1px rgba(233,184,92,.7);overflow:hidden}
 .bk-hp i{position:absolute;inset:0;transform-origin:left;display:block}
 .bk-hp .trail{background:#fff0c8;transition:transform .45s ease-out .35s}
@@ -64,6 +68,48 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-stam.empty .bar i{background:#ff5140}
 .bk-stam .tip{display:inline-block;margin-top:8px;padding:2px 10px;font-weight:800;font-size:13px;letter-spacing:.06em;color:#fff;background:rgba(13,9,18,.7);opacity:0;transition:opacity .08s}
 .bk-stam.launch .tip{opacity:1}
+.bk-pow{position:absolute;left:112px;right:20px;top:42px;height:9px}
+.bk-pow .tr{position:absolute;inset:0;transform:skewX(-18deg);background:#0d0912;box-shadow:0 0 0 1px rgba(233,184,92,.5);overflow:hidden}
+.bk-pow .tr i{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:linear-gradient(180deg,rgba(255,255,255,.55),transparent 38%,rgba(0,0,0,.25)),linear-gradient(90deg,var(--pw-d),var(--pw) 45%,var(--pw-l));transition:transform .18s ease-out}
+.bk-pow .tr u{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#0d0912 calc(25% - 2px) 25%)}
+.bk-pow .tr s{position:absolute;top:0;bottom:0;width:70px;left:-90px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);opacity:0}
+.bk-pow.full .tr{box-shadow:0 0 0 1.5px #fff6dc,0 0 14px var(--pw),0 0 4px var(--pw-l)}
+.bk-pow.full .tr i{background:linear-gradient(180deg,#fff,var(--pw-l) 45%,var(--pw))}
+.bk-pow.full .tr s{opacity:1;animation:bk-sheen 1.15s linear infinite}
+@keyframes bk-sheen{to{left:112%}}
+.bk-call{position:absolute;right:16px;top:-40px;display:flex;align-items:center;gap:9px;padding:5px 16px 5px 6px;white-space:nowrap;opacity:0;transform:translateY(14px) scale(.8);transform-origin:right bottom;transition:opacity .15s,transform .22s cubic-bezier(.2,1.7,.4,1)}
+.bk-call.on{opacity:1;transform:none}
+.bk-call:before{content:'';position:absolute;inset:0;transform:skewX(-14deg);background:linear-gradient(90deg,var(--pw),var(--pw-d) 90%);border:2px solid var(--pw-l);box-shadow:0 0 0 2px #17121f,0 0 18px var(--pw)}
+.bk-call.on:before{animation:bk-call .55s ease-in-out infinite alternate}
+@keyframes bk-call{from{filter:brightness(.85)}to{filter:brightness(1.3)}}
+.bk-call>*{position:relative}
+.bk .bk-call kbd{font-size:21px;min-width:33px;padding:6px 8px 5px;text-shadow:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.55))}
+.bk-call.on kbd{animation:bk-key .55s ease-in-out infinite alternate}
+@keyframes bk-key{from{transform:translateY(-2px)}to{transform:translateY(1.5px)}}
+.bk-call small{display:block;font-size:10px;font-weight:800;letter-spacing:.2em;line-height:1;margin-bottom:3px;color:#fff}
+.bk-form{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;letter-spacing:.1em;color:var(--pw-l);white-space:nowrap}
+.bk-form .pips{gap:3px}
+.bk-pips{display:inline-flex;gap:5px}
+.bk-pips i{width:8px;height:8px;transform:rotate(45deg);background:#0d0912;box-shadow:0 0 0 1.2px rgba(255,240,210,.55)}
+.bk-pips i.on{background:var(--pw-l);box-shadow:0 0 0 1.2px #17121f,0 0 8px var(--pw)}
+#combathud .emblem .bk-frame{position:absolute;left:-20px;top:-20px;filter:drop-shadow(0 0 7px var(--pw))}
+.bk-frame .rays{transform-origin:50px 50px;animation:bk-turn 16s linear infinite}
+.bk-frame .run{transform-origin:50px 50px;animation:bk-turn 7s linear infinite reverse}
+@keyframes bk-turn{to{transform:rotate(360deg)}}
+.bk-card{position:absolute;left:0;right:0;top:9%;display:flex;flex-direction:column;align-items:center;opacity:0;pointer-events:none}
+.bk-card .in{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;padding:15px 90px 13px;transform:scale(var(--ui))}
+.bk-card .in:before{content:'';position:absolute;inset:0;transform:skewX(-20deg);background:linear-gradient(90deg,transparent,rgba(18,12,26,.82) 22% 78%,transparent)}
+.bk-card .in:after{content:'';position:absolute;left:4%;right:4%;bottom:0;height:3px;transform:skewX(-20deg);background:linear-gradient(90deg,transparent,var(--pw),var(--pw-l),var(--pw),transparent)}
+.bk-card .in>*{position:relative}
+.bk-card .bk-pips{gap:13px}
+.bk-card .bk-pips i{width:12px;height:12px}
+.bk-new{position:absolute;right:16px;bottom:calc(178px * var(--ui));transform:scale(var(--ui));transform-origin:right bottom;display:flex;flex-direction:column;gap:5px;align-items:flex-end;opacity:0}
+.bk-new div{display:flex;align-items:center;gap:9px;padding:4px 14px 4px 8px;font-size:15px;font-weight:800;letter-spacing:.06em;background:linear-gradient(90deg,rgba(18,12,26,.9),rgba(18,12,26,.6));border-left:4px solid var(--pw);color:#fff7e6}
+.bk-new svg{color:var(--pw);--hi:var(--pw-l)}
+.bk-new small{font-size:10px;letter-spacing:.18em;color:var(--pw-l)}
+.bk-hint{position:absolute;left:calc(126px * var(--ui));bottom:calc(168px * var(--ui));transform:scale(var(--ui));transform-origin:left bottom;max-width:330px;padding:9px 16px;font-size:14px;font-weight:700;line-height:1.35;background:var(--panel) 0 0/100% 100% no-repeat;opacity:0;transition:opacity .25s}
+.bk-hint.on{opacity:1}
+.bk-hint kbd{margin:0 3px}
 .bk-guard{flex:1;height:4px;background:rgba(0,0,0,.6);transform:skewX(-18deg)}
 .bk-guard i{display:block;height:100%;background:#9fdcff;transform-origin:left}
 .bk-charms{display:flex;gap:7px;padding:0 3px}
@@ -118,7 +164,7 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-slot.no .bk-ring{animation:bk-no .3s}
 .bk-slot.no .rim{stroke:#ff4a3d;stroke-width:6}
 @keyframes bk-no{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-.bk-def{position:absolute;left:96px;bottom:104px;display:flex;align-items:center;gap:9px;padding:3px 18px 3px 4px;background:var(--panel-soft) 0 0/100% 100% no-repeat;opacity:0;transform:translateY(8px);transition:opacity .15s,transform .15s;white-space:nowrap}
+.bk-def{position:absolute;left:96px;bottom:109px;display:flex;align-items:center;gap:9px;padding:3px 18px 3px 4px;background:var(--panel-soft) 0 0/100% 100% no-repeat;opacity:0;transform:translateY(8px);transition:opacity .15s,transform .15s;white-space:nowrap}
 .bk-def.on{opacity:1;transform:none}
 .bk-def .ring{position:relative;width:44px;height:44px;color:var(--ac);--hi:var(--ac-l)}
 .bk-def .ring svg{position:absolute;inset:0;width:100%;height:100%}
@@ -167,10 +213,21 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 const DEFENCE = ['', 'FLAME CLOAK', 'WATER SHELL', 'STONE SKIN', 'GALE MIRROR']
 const DEFENCE_ICON = ['', 'cloak', 'shell', 'stoneskin', 'windmirror']
 const WARDED = ['', 'ABSORBED', 'REFLECTED', '', 'COUNTER!']
-const SLOT_KEY = ['E', 'F', 'R', 'V', '1', '2', '3', '4']
+const SLOT_KEY = ['E', 'F', 'R', 'V', '1', '2', '3', '4', 'T']
 
 type Slot = { fill: HTMLElement | null; root: HTMLElement; sweep: SVGCircleElement; num: HTMLElement; cnt: HTMLElement; k: number; cls: string; text: string; count: string; sw: number; noT: number; flashT: number }
 type Num = { el: HTMLDivElement; t: number; life: number; pos: THREE.Vector3; dx: number }
+
+/** The hint about the power bar comes one time only. */
+function seenHint(): boolean {
+  try {
+    if (localStorage.getItem('bk3d.hint.power')) return true
+    localStorage.setItem('bk3d.hint.power', '1')
+  } catch {
+    /* private mode */
+  }
+  return false
+}
 
 const setText = (e: HTMLElement, v: string, prev: string): string => {
   if (v !== prev) e.textContent = v
@@ -193,7 +250,7 @@ export class PlayHud {
   private light!: Slot
   private heavy!: Slot
   private shift: Slot | null = null
-  private dashSlot!: Slot
+  private blockSlot!: Slot
   private dragonReady = true
   private def!: { root: HTMLElement; ic: HTMLElement; ring: SVGCircleElement; name: HTMLElement; secs: HTMLElement }
   private defKind = ''
@@ -222,11 +279,18 @@ export class PlayHud {
   private won = false
   private lockedOnce = false
   private lastNow = performance.now()
+  private pow!: { root: HTMLElement; bar: HTMLElement; call: HTMLElement; line: HTMLElement; name: HTMLElement }
+  private card!: HTMLDivElement
+  private fresh!: HTMLDivElement
+  private hint!: HTMLDivElement
+  private hintT = 0
+  private wasFull = false
   private v = new THREE.Vector3()
   private centre: THREE.Vector3 | null = null
 
   constructor(host: HTMLElement, rightOffset: number) {
     injectTheme()
+    startPrompts()
     el('style', '', CSS + (this.params.has('debug') ? '#hudtext{display:block}' : ''), document.head)
     const panel = document.getElementById('trainpanel')
     this.rightOffset = panel ? Number(panel.dataset.width ?? 0) : rightOffset
@@ -236,13 +300,19 @@ export class PlayHud {
     const plate = el('div', 'bk-corner', '', this.root)
     plate.id = 'combathud'
     plate.innerHTML =
-      '<div class="plate"></div><div class="emblem"></div><div class="elem"></div><div class="name"><span class="nm"></span><span class="form-name"></span></div>' +
+      '<div class="plate"></div><div class="emblem"></div><div class="elem"></div><div class="name"><span class="nm"></span><span class="form-name bk-form"></span></div>' +
+      '<div class="bk-pow"><div class="tr"><i></i><u></u><s></s></div></div>' +
       '<div class="bk-hp"><i class="trail"></i><i class="fill"></i><i class="seg"></i></div>' +
-      '<div class="bk-under"><span id="chtext"></span><span class="bk-guard"><i></i></span><span class="bk-charms"></span></div>'
+      '<div class="bk-under"><span id="chtext"></span><span class="bk-guard"><i></i></span><span class="bk-charms"></span></div>' +
+      '<div class="bk-call">' + kbd('T') + '<span><small></small><b></b></span></div>'
     const q = (s: string): HTMLElement => plate.querySelector(s)!
     this.me = { plate, emblem: q('.emblem'), name: q('.nm'), form: q('.form-name'), hp: q('.bk-hp'), fill: q('.fill'), trail: q('.trail'), seg: q('.seg'), text: q('#chtext'), guard: q('.bk-guard i'), charms: q('.bk-charms'), elem: q('.elem') }
 
-    const stam = el('div', 'bk-stam', '<div class="bar"><i></i></div><span class="tip">RIGHT CLICK: LAUNCH</span>', this.root)
+    this.pow = { root: q('.bk-pow'), bar: q('.bk-pow .tr i'), call: q('.bk-call'), line: q('.bk-call small'), name: q('.bk-call b') }
+    this.card = el('div', 'bk-card', '', this.root)
+    this.fresh = el('div', 'bk-new', '', this.root)
+    this.hint = el('div', 'bk-hint', 'You fill the power bar when you fight. It is full now: press ' + kbd('T') + ' to transform. You get a new super on ' + kbd('R') + '.', this.root)
+    const stam = el('div', 'bk-stam', '<div class="bar"><i></i></div><span class="tip">' + prompt('launch') + '</span>', this.root)
     this.stam = { root: stam, fill: stam.querySelector('i')! }
     this.abil = el('div', 'bk-corner', '', this.root)
     this.abil.id = 'abilityrow'
@@ -313,6 +383,7 @@ export class PlayHud {
   }
 
   private lock(): void {
+    if (device.current === 'touch') return
     const c = document.querySelector<HTMLCanvasElement>('#app canvas')
     try {
       const p = c?.requestPointerLock?.() as unknown as Promise<void> | undefined
@@ -347,6 +418,13 @@ export class PlayHud {
       if (!this.pause.open) stop()
       else if (performance.now() - this.pause.openedAt > 400) this.resume()
     })
+    // pad Start, touch pause button, lost pad: opens the pause screen (also in training), or closes it
+    window.addEventListener('bk:pause', e => {
+      if (this.pause.open) return void ((e as CustomEvent<boolean>).detail || this.resume())
+      if (this.params.has('capture') || document.body.classList.contains('bk-menu') || this.victory.open || this.intro.active) return
+      this.pause.show()
+      if (document.pointerLockElement) document.exitPointerLock()
+    })
     window.addEventListener('blur', () => this.isMatch && this.lockedOnce && stop())
   }
 
@@ -362,7 +440,7 @@ export class PlayHud {
   }
 
   showFocusToast(on: boolean): void {
-    this.toast.style.display = on && !this.pause.open ? 'block' : 'none'
+    this.toast.style.display = on && device.current === 'kbm' && !this.pause.open ? 'block' : 'none'
   }
 
   /** "Shift not ready": shake the icon. */
@@ -412,7 +490,7 @@ export class PlayHud {
           }
           break
         case 'cast':
-          if (e.f === 0 && f) {
+          if (e.f === 0 && f && e.a !== AWAKEN_CAST - 1) {
             const ab = abilityOf(f, e.a)
             if (ab) {
               this.callout.innerHTML = title(ab.name, 26, { fill: accentOf(f.hero).light })
@@ -434,6 +512,9 @@ export class PlayHud {
         case 'orb':
           if (e.f === 0 && f) this.say(formDef(f)?.name ?? `FORM ${e.a}`, 'POWER UP', accentOf(f.hero).light)
           break
+        case 'transform':
+          if (f && f.cast === AWAKEN_CAST) this.awakened(w, f, e.a)
+          break
         case 'victory':
           this.end(w, f?.team ?? -1)
           break
@@ -441,6 +522,79 @@ export class PlayHud {
           break
       }
     }
+  }
+
+  /** The colours of a form level. Level 0: the hero's own. */
+  private formColors(hero: string, lv: number): Accent {
+    const t = formAt(hero, lv)?.tint
+    return t ? { main: mix(t.main, 0, 0), light: mix(t.accent, t.main, 0.12), dark: mix(t.main, 0x140f1e, 0.62) } : accentOf(hero)
+  }
+
+  private pips(hero: string, lv: number): string {
+    return `<span class="bk-pips">${Array.from({ length: maxForms(hero) }, (_, k) => `<i${k < lv ? ' class="on"' : ''}></i>`).join('')}</span>`
+  }
+
+  /** Somebody changed form: a name card for you, a line in the feed for the others. */
+  private awakened(w: World, f: Fighter, lv: number): void {
+    const c = this.formColors(f.hero, lv)
+    const name = formAt(f.hero, lv)?.name ?? `FORM ${lv}`
+    if (f.id !== 0) {
+      const row = el('div', 'bk-kill', `${portrait(f.hero, 26, this.color(w, f.team))}<span>${heroDef(f.hero).name}</span>${icon('transform', 18)}<span style="color:${c.light}">${name}</span>`, this.feed)
+      while (this.feed.children.length > 4) this.feed.firstElementChild!.remove()
+      window.setTimeout(() => (row.style.opacity = '0'), 3200)
+      window.setTimeout(() => row.remove(), 3700)
+      return
+    }
+    this.card.innerHTML = `<div class="in">${title(name, 50, { fill: c.light, weight: 2.9 })}${this.pips(f.hero, lv)}</div>`
+    this.card.animate([{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 0.97, offset: 0.1 }, { opacity: 1, scale: 1, offset: 0.16 }, { opacity: 1, scale: 1.02, offset: 0.82 }, { opacity: 0, scale: 1.1 }], { duration: 1200, easing: 'ease-out' })
+    // what is new on the keys: the super, and the attack skills that changed with this level
+    const was = { ...f, cast: 0, formHp: f.castL * layerOf(f.hero) }, now = { ...f, cast: 0 }
+    const rows: string[] = []
+    for (const k of [2, 1, 4, 5]) {
+      const ab = abilityOf(now, k)
+      if (!ab || (abilityOf(was, k)?.name === ab.name && !(k === 2 && lv === 1 && f.castL === 0))) continue
+      rows.push(`<div>${icon(abilityIcon(ab), 24)}<span><small>${k === 2 ? 'NEW SUPER' : 'NEW SKILL'}</small><br>${ab.name}</span><kbd>${SLOT_KEY[k]}</kbd></div>`)
+      const s = this.slots.find(o => o.k === k)
+      if (s) s.flashT = performance.now() + 900
+    }
+    this.fresh.innerHTML = rows.join('')
+    this.fresh.animate([{ opacity: 0, translate: '30px 0' }, { opacity: 0, translate: '30px 0', offset: 0.12 }, { opacity: 1, translate: '0 0', offset: 0.18 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], { duration: 3200, easing: 'ease-out' })
+    this.hint.classList.remove('on')
+  }
+
+  /** The power bar, the call to press T, the form on the plate. */
+  private updatePower(f: Fighter, now: number): void {
+    const lv = formLevel(f), top = maxForms(f.hero)
+    const full = f.power >= POWER.max && f.act !== ACT.DEAD
+    this.put('pow', (f.power / POWER.max).toFixed(2), v => (this.pow.bar.style.transform = `scaleX(${v})`))
+    this.put('lv', String(lv), () => {
+      const c = this.formColors(f.hero, lv)
+      const st = this.root.style
+      st.setProperty('--pw', c.main)
+      st.setProperty('--pw-l', c.light)
+      st.setProperty('--pw-d', c.dark)
+      this.me.emblem.innerHTML = portrait(f.hero, 100) + formFrame(lv, 100, c.main, c.light)
+      this.me.form.innerHTML = lv > 0 ? `<span>${formAt(f.hero, lv)?.name ?? `FORM ${lv}`}</span>` : ''
+    })
+    this.put('powf', `${full}|${Math.min(top, lv + 1)}|${lv}`, () => {
+      this.pow.root.classList.toggle('full', full)
+      this.pow.call.classList.toggle('on', full)
+      if (!full) return
+      this.pow.line.textContent = lv >= top ? 'RENEW YOUR FORM' : 'TRANSFORM'
+      this.pow.name.innerHTML = title(formAt(f.hero, Math.min(top, lv + 1))?.name ?? `FORM ${Math.min(top, lv + 1)}`, 15, { fill: '#fff', shadow: false })
+    })
+    if (full && !this.wasFull && !document.body.classList.contains('bk-menu')) {
+      sound.powerReady()
+      if (!seenHint()) {
+        this.hint.classList.add('on')
+        this.hintT = now + 7000
+      }
+    }
+    if (this.hintT > 0 && (now > this.hintT || !full)) {
+      this.hintT = 0
+      this.hint.classList.remove('on')
+    }
+    this.wasFull = full
   }
 
   private number(e: SimEvent, amount: number, fill: string): void {
@@ -457,7 +611,7 @@ export class PlayHud {
 
   private say(big: string, small: string, fill: string): void {
     this.flash.innerHTML = title(big, 38, { fill }) + `<span>${small}</span>`
-    this.flash.animate([{ opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, offset: 0.12 }, { opacity: 1, scale: 1, offset: 0.8 }, { opacity: 0, scale: 1 }], { duration: 1600, easing: 'ease-out' })
+    this.flash.animate([{ opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, offset: 0.12 }, { opacity: 1, scale: 1, offset: 0.8 }, { opacity: 0, scale: 1 }], { duration: 1200, easing: 'ease-out' })
   }
 
   private color(w: World, team: number): string {
@@ -500,7 +654,6 @@ export class PlayHud {
     this.root.style.setProperty('--ac', a.main)
     this.root.style.setProperty('--ac-l', a.light)
     this.root.style.setProperty('--ac-d', a.dark)
-    this.me.emblem.innerHTML = portrait(f.hero, 100)
     this.me.elem.innerHTML = icon(heroIcon(f.hero), 24)
     this.me.name.innerHTML = title(heroDef(f.hero).name, 19, { fill: 'url(#bk-pale)', shadow: false })
     this.me.hp.style.setProperty('--seg', `${((268 * 20) / f.maxHp).toFixed(2)}px`)
@@ -525,7 +678,7 @@ export class PlayHud {
       const rim = cls.includes('def')
         ? '<path class="rim" d="M5 6 32 2.5 59 6 58 35Q53 52 32 61.5 11 52 6 35Z"/>'
         : '<circle class="rim" cx="32" cy="32" r="30"/>'
-      const root = el('div', `bk-slot ${cls}`, `<div class="bk-halo"><div class="bk-ring">${dragon ? '<div class="fill"></div>' : ''}<svg viewBox="0 0 64 64">${rim}</svg>${icon(ic, size).replace('<svg ', '<svg class="ic" ')}<svg viewBox="0 0 64 64"><circle class="sweep" cx="32" cy="32" r="${cls.includes('def') ? 19 : 15}" transform="rotate(-90 32 32)"/></svg></div></div><div class="num"></div><div class="cnt"></div><kbd>${key}</kbd>`, parent)
+      const root = el('div', `bk-slot ${cls}`, `<div class="bk-halo"><div class="bk-ring">${dragon ? '<div class="fill"></div>' : ''}<svg viewBox="0 0 64 64">${rim}</svg>${icon(ic, size).replace('<svg ', '<svg class="ic" ')}<svg viewBox="0 0 64 64"><circle class="sweep" cx="32" cy="32" r="${cls.includes('def') ? 19 : 15}" transform="rotate(-90 32 32)"/></svg></div></div><div class="num"></div><div class="cnt"></div>${kbd(key)}`, parent)
       root.title = name
       const s: Slot = { root, fill: root.querySelector('.fill'), sweep: root.querySelector('.sweep')!, num: root.querySelector('.num')!, cnt: root.querySelector('.cnt')!, k, cls: '', text: '', count: '', sw: -1, noT: 0, flashT: 0 }
       this.slots.push(s)
@@ -544,7 +697,7 @@ export class PlayHud {
     skill(top, 1)
     this.shift = add(low, 'SHIFT', shiftIcon(f.hero), shiftName(f.hero), -1)
     this.shift.root.id = 'shifticon'
-    this.dashSlot = add(low, 'Q', 'dash', 'Air dash', -1, 'sm')
+    this.blockSlot = add(low, 'CAPS', 'ward', 'Block', -1, 'sm')
     if (abilityOf(f, 6) || abilityOf(f, 7)) {
       el('i', 'bk-sep', '', low)
       skill(low, 6, 'def')
@@ -618,7 +771,7 @@ export class PlayHud {
         c.classList.toggle('full', k >= 0.999)
       }
     })
-    this.put('fname', formLevel(f) > 0 ? (formDef(f)?.name ?? `FORM ${formLevel(f)}`) : '', v => (this.me.form.textContent = v))
+    this.updatePower(f, now)
 
     this.put('ch', f.act === ACT.CHARGE ? (Math.min(1, f.actT / 60)).toFixed(2) : '0', v => (this.chargeRing.style.strokeDashoffset = String(100.5 * (1 - Number(v)))))
 
@@ -630,12 +783,12 @@ export class PlayHud {
       const locked = (ab.minForm ?? 0) > formLevel(f)
       const total = (ab.charges ?? 1) > 1 && f.ch[s.k]! > 0 ? 12 : Math.max(1, ab.cd * 60)
       const secs = left / 60
-      const text = locked ? `FORM ${ab.minForm}\nORB` : secs > 0.05 ? (secs >= 3 ? String(Math.ceil(secs)) : secs.toFixed(1)) : ''
+      const text = locked ? `FORM ${ab.minForm}\nPRESS ${keyText('T')}` : secs > 0.05 ? (secs >= 3 ? String(Math.ceil(secs)) : secs.toFixed(1)) : ''
       this.slot(s, now, locked ? 1 : left / total, text, (ab.charges ?? 1) > 1 ? String(f.ch[s.k]) : '', locked ? 'locked' : f.ch[s.k]! <= 0 ? 'cool' : '')
       if (s.fill) {
         const ready = !locked && left <= 0 && f.ch[s.k]! > 0
         if (ready && !this.dragonReady && !document.body.classList.contains('bk-menu')) {
-          this.say('DRAGON READY', 'PRESS V', accentOf(f.hero).light)
+          this.say('DRAGON READY', prompt('dragon'), accentOf(f.hero).light)
           sound.dragonReady()
         }
         this.dragonReady = ready
@@ -644,8 +797,7 @@ export class PlayHud {
     if (this.light) {
       this.slot(this.light, now, 0, '', '', '')
       this.slot(this.heavy, now, 0, '', '', '')
-      const max = w.profiles[f.hero]!.flow.air_dashes
-      this.slot(this.dashSlot, now, f.airDashes > 0 ? 0 : 1, '', max > 1 ? String(f.airDashes) : '', f.airDashes > 0 ? '' : 'cool')
+      this.slot(this.blockSlot, now, 1 - f.guardHp / CB.guard.max, '', '', f.guardHp > 5 ? '' : 'cool')
     }
     this.updateDefence(f)
 
@@ -765,7 +917,7 @@ export class PlayHud {
   }
 
   update(f: Fighter, t: Tuning, now: number): void {
-    const sig = `${f.hero}|${abilityOf(f, 1)?.name}|${abilityOf(f, 2)?.name}`
+    const sig = `${f.hero}|${abilityOf(f, 1)?.name}|${abilityOf(f, 2)?.name}|${abilityOf(f, 4)?.name}|${abilityOf(f, 5)?.name}`
     if (sig !== this.sig) {
       this.sig = sig
       this.buildSlots(f)

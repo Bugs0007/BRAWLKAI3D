@@ -1,12 +1,12 @@
 # TEST CHECKLIST (Test Arena)
 
 How to play: `npm run dev`, then open the addresses in docs/PROGRESS.md. Best start: `?mode=train&hero=<id>&foe=<id>`. Click a hero in the side panel to switch. Press T to reset. Set FORM LEVEL to LOCK 1 or higher to test supers (R). Set COOLDOWNS to zero to repeat moves.
-Keys: E / F moves, R super (form 1+), V chord special, LMB light, RMB heavy, X guard, Shift element move, C crouch, Space jump.
+Keys: E / F moves, R super (form 1+), V chord special, LMB light, RMB heavy, Caps Lock (or X) block, Shift element move, C crouch, Space jump.
 
 ## Every hero: common checks
 
 - [ ] The model looks like the anime hero (hair, outfit, colours). Note what is wrong.
-- [ ] LMB gives 3 hits. RMB charged heavy fires a bolt. X guard blocks.
+- [ ] LMB gives 3 hits. RMB charged heavy fires a bolt. Caps Lock blocks.
 - [ ] The HUD ability row shows each move with its cooldown, and the side panel shows last damage.
 - [ ] Orbs add form layers. A form changes the name, speed and damage.
 - [ ] A KO respawns after 3 s.

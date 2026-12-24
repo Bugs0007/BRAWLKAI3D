@@ -1,8 +1,9 @@
 // Shared helpers for the scenery: seeded random numbers, one tileable noise texture, the baked zone map,
 // the live ground texture (height, dug depth, slope) and a small mesh builder. Render only.
 import * as THREE from 'three/webgpu'
-import { float, mix, normalWorldGeometry, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from './nature-tsl'
-import { COURT, edgeDist, heightAt, pathDist, POND, SIZE, streamDist, TERRACE } from '../../data/maps/sky-temple-layout'
+import { abs, float, mix, normalWorldGeometry, positionWorld, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './nature-tsl'
+import { COURT, edgeDist, heightAt, paved, pathDist, POND, SIZE, streamDist, TERRACE } from '../../data/maps/sky-temple-layout'
+import { gorgeBed, iceDist, isleAt, isleEdge, ISLES, lavaDist, type Isle } from '../../data/maps/isles'
 import type { Heightfield } from '../../sim/physics/geom'
 
 export type { N } from './nature-tsl'
@@ -96,14 +97,18 @@ const boxDist = (x: number, z: number, b: { x: number; z: number; hx: number; hz
   const dx = Math.abs(x - b.x) - b.hx, dz = Math.abs(z - b.z) - b.hz
   return dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz)
 }
-export const courtDist = (x: number, z: number): number => Math.min(boxDist(x, z, COURT), boxDist(x, z, TERRACE))
-/** signed metres to the bank of the pond or the stream, < 0 in the bed */
+export const courtDist = (x: number, z: number): number => Math.min(boxDist(x, z, COURT), boxDist(x, z, TERRACE), paved(x, z))
+/** signed metres to the bank of the pond or the stream, < 0 in the bed. Forge: the lava. Crystal shrine: the frozen lake. */
 export const bedDist = (x: number, z: number): number => {
   const a = (x - POND.x) / POND.rx, b = (z - POND.z) / POND.rz
+  const id = isleAt(x, z).id
+  if (id === 'gorge') return gorgeBed(x, z)
+  if (id === 'forge') return lavaDist(x, z)
+  if (id === 'crystal') return iceDist(x, z)
   return Math.min((Math.sqrt(a * a + b * b) - 1.02) * 9, streamDist(x, z) - 2)
 }
 
-const ZN = 512
+const ZN = 768
 export type Zones = { tex: THREE.DataTexture; path(x: number, z: number): number; bed(x: number, z: number): number; court(x: number, z: number): number; edge(x: number, z: number): number }
 /** Distances to path, bed, edge and court in one texture. Linear filtering of a distance stays sharp when it is cut. */
 export function bakeZones(): Zones {
@@ -202,11 +207,19 @@ export class GroundMap {
     return (texture(this.tex, xz.sub(vec2(this.hf.ox, this.hf.oz)).add(0.5).div(this.w)) as N).level(0)
   }
 }
-/** the point in the same direction from the centre where edgeDist = e */
-export function rimPoint(x: number, z: number, e: number): [number, number] {
-  const d = Math.hypot(x, z) || 1
-  const r = edgeDist((x / d) * 50, (z / d) * 50) + 50 - e
-  return [(x / d) * r, (z / d) * r]
+/** the point of the nearest island, in the same direction from its centre, that is e metres inside the rim */
+export function rimPoint(x: number, z: number, e: number, i: Isle = isleAt(x, z)): [number, number] {
+  const u = x - i.x, v = z - i.z, d = Math.hypot(u, v) || 1, q = i.r * 0.9
+  const r = isleEdge(i, i.x + (u / d) * q, i.z + (v / d) * q) + q - e
+  return [i.x + (u / d) * r, i.z + (v / d) * r]
+}
+export { ISLES, isleAt, type Isle }
+
+/** One value per island, chosen by the place. The islands stand in separate quarters of the map, so this is cheap. */
+export function biome(xz: N, main: N, gorge: N, market: N, forge: N, crystal: N, arena: N): N {
+  const px = step(0, xz.x), pz = step(0, xz.y)
+  const out = mix(mix(crystal, forge, px), mix(gorge, market, px), pz)
+  return mix(main, mix(out, arena, step(abs(xz.x), 24).mul(pz)), step(65, xz.length()))
 }
 
 /** Painterly meadow colour at a place. The ground and the grass blades use the same one, so blades melt into it. */
@@ -215,7 +228,10 @@ export function meadow(xz: N, sample: (uv: N) => N = nz): N {
   let c: N = mix(vec3(0.062, 0.2, 0.026), vec3(0.16, 0.36, 0.034), smoothstep(0.28, 0.72, a.r))
   c = mix(c, vec3(0.3, 0.42, 0.05), smoothstep(0.55, 0.88, b.r).mul(0.65))
   c = mix(c, vec3(0.03, 0.15, 0.05), smoothstep(0.6, 0.9, a.g).mul(0.5))
-  return c
+  // gorge: deep jade moss. market: worn green. forge: ash and dead grass. crystal: snow. arena: dry gold
+  const ash = mix(vec3(0.05, 0.043, 0.045), vec3(0.15, 0.105, 0.075), smoothstep(0.25, 0.8, b.r))
+  const snow = mix(vec3(0.42, 0.55, 0.74), vec3(0.78, 0.84, 0.9), smoothstep(0.2, 0.65, a.r.mul(0.5).add(b.r.mul(0.5))))
+  return biome(xz, c, c.mul(vec3(0.55, 0.82, 0.8)).add(vec3(0, 0.02, 0.012)), c.mul(vec3(0.92, 0.86, 0.9)), ash, snow, mix(c.mul(vec3(1.5, 0.95, 0.8)), vec3(0.4, 0.3, 0.12), 0.45))
 }
 
 // ---------------------------------------------------------------- mesh builder
@@ -317,7 +333,7 @@ export const place = (x: number, y: number, z: number, yaw: number, sx: number, 
   new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromEuler(_e.set(tiltX, yaw, tiltZ)), _s.set(sx, sy, sz))
 
 /** stone and earth: vertex colour, soft blotches, moss on the top faces */
-export function stoneMaterial(moss: number, flat = false): THREE.Material {
+export function stoneMaterial(moss: number, flat = false, top: P3 = [0.42, 0.95, 0.12]): THREE.Material {
   const m = new THREE.MeshLambertNodeMaterial({ vertexColors: true, flatShading: flat })
   const p: N = positionWorld
   const n = nz(vec2(p.x.add(p.z.mul(0.6)), p.y.mul(1.3).add(p.z.mul(0.35))).mul(0.09))
@@ -329,7 +345,7 @@ export function stoneMaterial(moss: number, flat = false): THREE.Material {
   if (moss > 0) {
     // the vertex colour multiplies this node, so divide it out for the moss
     const up: N = smoothstep(0.42, 0.72, normalWorldGeometry.y.add(n.g.sub(0.5).mul(0.7)))
-    c = mix(c, vec3(0.42, 0.95, 0.12).mul(mix(float(0.8), float(1.4), n.r)), up.mul(moss))
+    c = mix(c, vec3(...top).mul(mix(float(0.8), float(1.4), n.r)), up.mul(moss))
   }
   m.colorNode = c
   return m

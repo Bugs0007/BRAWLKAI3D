@@ -8,6 +8,8 @@ import { cameraSpec } from '../sim/movement/tuning'
 
 /** the camera never comes closer to the hero than this because of a wall, metres */
 const CLOSEST = 2.2
+/** the low hero angle: how far round, how far away, how high the orbit centre is, the least free air */
+const CINE = { angle: 2.55, dist: 2.75, height: 1.1, pitch: 0.2, need: 2.6 }
 
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera
@@ -30,6 +32,7 @@ export class CameraRig {
   private readonly right = new THREE.Vector3()
   private readonly shoulder = new THREE.Vector3()
   private readonly back = new THREE.Vector3()
+  private readonly focus = new THREE.Vector3()
   private fov = cameraSpec.fov
   private near = 0.08
   private dist = cameraSpec.distance
@@ -75,6 +78,37 @@ export class CameraRig {
     this.yawOff += d
   }
 
+  /**
+   * The camera of a transformation: k 0..1 turns the view from behind the hero to a low angle in front of him.
+   * The app drives k from the sim ticks. side: +1 or -1, from cineSide().
+   */
+  cine(k: number, side: number, size = 1): void {
+    this.cineK = k
+    this.cineS = side
+    this.cineSize = size
+  }
+  private cineK = 0
+  private cineS = 1
+  private cineSize = 1
+
+  /** Which way to swing: the side with free air on the whole arc. 0: walls on both sides, stay behind the hero. */
+  cineSide(target: THREE.Vector3, yaw: number, clear: (o: THREE.Vector3, d: THREE.Vector3, max: number) => number): number {
+    const o = new THREE.Vector3(target.x, target.y + CINE.height, target.z), d = new THREE.Vector3()
+    let best = 0, room = CINE.need
+    for (const s of [-1, 1]) { // left first: in the stance of the windup the face looks that way
+      let free = 9
+      for (const k of [0.35, 0.7, 1]) {
+        const a = yaw + s * k * CINE.angle
+        free = Math.min(free, clear(o, d.set(Math.sin(a), -0.05, Math.cos(a)).normalize(), CINE.dist + 0.6))
+      }
+      if (free > room + 0.2) {
+        best = s
+        room = free
+      }
+    }
+    return best
+  }
+
   /** The current frame turn (identity on normal ground). Render code reads it to match the sky and the body. */
   get frame(): THREE.Quaternion {
     return this.frameQ
@@ -114,32 +148,42 @@ export class CameraRig {
       this.dip += this.dipV * h
     }
 
+    // transformation: go round the hero, come closer and lower. The aim itself does not change.
+    const ck = wall ? 0 : this.cineK
+    const aim = yaw
+    if (ck > 0) {
+      yaw += this.cineS * CINE.angle * ck
+      pitch += (CINE.pitch - pitch) * ck
+      this.focus.copy(this.pivot)
+      this.focus.y += (target.y + CINE.height * this.cineSize - this.pivot.y) * ck
+    }
+    const pivot = ck > 0 ? this.focus : this.pivot
     const cp = Math.cos(pitch)
     const fwd = this.fwd.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp).applyQuaternion(this.frameQ)
     const right = this.right.set(Math.cos(yaw), 0, -Math.sin(yaw)).applyQuaternion(this.frameQ)
     // the shoulder itself must not go into a wall
-    const side = Math.max(0.05, Math.min(cameraSpec.shoulder_offset, clear(this.pivot, right, cameraSpec.shoulder_offset + 0.25) - 0.25))
-    const shoulder = this.shoulder.copy(this.pivot).addScaledVector(right, side)
+    const side = Math.max(0.05, Math.min(cameraSpec.shoulder_offset, clear(pivot, right, cameraSpec.shoulder_offset + 0.25) - 0.25)) * (1 - ck * 0.75)
+    const shoulder = this.shoulder.copy(pivot).addScaledVector(right, side)
 
     // collision: keep the camera in front of walls between it and the shoulder
     const back = this.back.copy(fwd).negate()
     const fast = Math.min(1, Math.max(0, (speed - runSpeed) / Math.max(0.1, sprintSpeed - runSpeed)))
-    const reach = this.distance + fast * 0.7
+    const reach = (this.distance + fast * 0.7) * (1 - ck) + CINE.dist * (0.75 + this.cineSize * 0.25) * ck
     const free = clear(shoulder, back, reach + 0.3)
     // a wall right behind the hero: do not go closer than CLOSEST. The near plane then cuts the wall away, so the hero stays in view.
     // Not for the floor (looking up), there is nothing to see below it.
     const wallHit = shoulder.y + back.y * free > this.pivot.y - cameraSpec.height + 0.25
     const d = Math.max(wallHit ? Math.min(CLOSEST, reach) : 0.5, Math.min(reach, free - 0.3))
     // pull in fast, ease back out
-    this.dist += (d - this.dist) * (1 - Math.exp((d < this.dist - 0.02 ? -30 : -4) * dt))
+    this.dist += (d - this.dist) * (1 - Math.exp((d < this.dist - 0.02 ? -30 : ck > 0 ? -12 : -4) * dt))
     if (d < this.dist - 0.8) this.dist = d
 
     this.kickV.multiplyScalar(Math.exp(-11 * dt))
     this.camera.position.copy(shoulder).addScaledVector(back, this.dist).addScaledVector(this.up, this.dip).add(this.kickV)
 
     // bank with strafe and fast turns
-    const yawV = this.lastYaw === null || dt <= 0 ? 0 : Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)) / dt
-    this.lastYaw = yaw
+    const yawV = this.lastYaw === null || dt <= 0 ? 0 : Math.atan2(Math.sin(aim - this.lastYaw), Math.cos(aim - this.lastYaw)) / dt
+    this.lastYaw = aim
     const wantRoll = wall ? 0 : Math.max(-0.03, Math.min(0.03, -strafe * 0.0022 + yawV * 0.003))
     this.roll += (wantRoll - this.roll) * (1 - Math.exp(-7 * dt))
     this.trauma = Math.max(0, this.trauma - dt * 1.7)

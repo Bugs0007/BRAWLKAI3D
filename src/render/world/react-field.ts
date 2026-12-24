@@ -1,14 +1,14 @@
 // REACTION FIELD: what the attacks left on the island. Two small maps that every scenery shader can read.
-//   marks  272 x 272 (0.5 m): R burn, G frost, B wet, A broken. They fade on the CPU, a few rows per frame.
-//   push   136 x 136 (1 m):   RG how far plants are pressed sideways. Each cell is a damped spring, so blasts roll out as rings.
+//   marks  448 x 448 (0.5 m): R burn, G frost, B wet, A broken. They fade on the CPU, a few rows per frame.
+//   push   224 x 224 (1 m):   RG how far plants are pressed sideways. Each cell is a damped spring, so blasts roll out as rings.
 // CPU cost: only rows and boxes with something in them are touched.
 import * as THREE from 'three/webgpu'
 import { SIZE } from '../../data/maps/sky-temple-layout'
 import type { N } from './nature-tsl'
 import { texture, vec2 } from './nature-tsl'
 
-const M = 272, MC = SIZE / M
-const P = 136
+const M = 448, MC = SIZE / M
+const P = 224
 const SLICES = 16
 /** seconds from full to nothing: burn, frost, wet, broken */
 const LIFE = [26, 6.5, 11, 34] as const

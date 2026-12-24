@@ -1,7 +1,7 @@
-// Keyboard and mouse to Intent. Click the game to lock the mouse; Esc frees it
+// Keyboard and mouse to Intent (one of the sources of src/input/hub.ts). Click the game to lock the mouse; Esc frees it
 // for menus and the lab panel.
-// Keys: WASD move, Space jump, Shift move, Q air dash, C slide /
-// ground pound / drop, X guard, LMB light, RMB heavy (hold to charge),
+// Keys: WASD move, Space jump, Shift move, C slide /
+// ground pound / drop, Caps Lock (or X) block, LMB light, RMB heavy (hold to charge),
 // E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
 // 3 / 4 defence skills, wheel zooms.
 import { BTN, quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
@@ -20,7 +20,7 @@ export class KeyboardMouse {
   constructor(private readonly canvas: HTMLElement) {
     window.addEventListener('keydown', e => {
       if (isTyping(e.target)) return
-      if (e.code === 'Space' || e.code === 'KeyQ') e.preventDefault()
+      if (e.code === 'Space' || e.code === 'CapsLock') e.preventDefault()
       this.keys.add(e.code)
       if (!e.repeat) this.taps.add(e.code)
     })
@@ -30,7 +30,8 @@ export class KeyboardMouse {
       this.used()
       this.mouse = 0
     })
-    canvas.addEventListener('click', () => {
+    canvas.addEventListener('click', e => {
+      if ((e as PointerEvent).pointerType === 'touch') return
       if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.()
     })
     canvas.addEventListener('contextmenu', e => e.preventDefault())
@@ -67,9 +68,9 @@ export class KeyboardMouse {
     if (k.has('Space')) buttons |= BTN.JUMP
     if (k.has('KeyC')) buttons |= BTN.CROUCH
     if (k.has('ShiftLeft') || k.has('ShiftRight')) buttons |= BTN.SHIFT
-    if (k.has('KeyQ')) buttons |= BTN.DASH
-    if (k.has('KeyX')) buttons |= BTN.GUARD
+    if (k.has('CapsLock') || k.has('KeyX')) buttons |= BTN.GUARD
     if (k.has('KeyE')) buttons |= BTN.SKILL1
+    if (k.has('KeyT')) buttons |= BTN.POWER
     if (k.has('KeyF')) buttons |= BTN.SKILL2
     if (k.has('KeyR')) buttons |= BTN.ULT
     if (k.has('KeyV')) buttons |= BTN.SPECIAL

@@ -7,6 +7,10 @@ import { L } from './arch-tex'
 const TONES = [
   { tile: 0x34808a, rib: 0x4fa3a6, ridge: 0x2a6170, cap: 0xe0a94a }, // teal glaze
   { tile: 0x9c4a33, rib: 0xc0633f, ridge: 0x743426, cap: 0xe0a94a }, // terracotta
+  { tile: 0x2f4f7f, rib: 0x4a72a6, ridge: 0x223a5e, cap: 0xe0a94a }, // night blue
+  { tile: 0x4a4650, rib: 0x67626e, ridge: 0x343038, cap: 0xd98a3a }, // slate, iron town
+  { tile: 0x4f7a45, rib: 0x6f9c56, ridge: 0x3a5a36, cap: 0xc9a75a }, // moss green
+  { tile: 0x7fa6cc, rib: 0xb8d8ee, ridge: 0x5f86b4, cap: 0xf2f6ff }, // frost
 ]
 export const C = {
   lacquer: 0xb5301f, lacquerDark: 0x7f1f18, timber: 0x4b2f22, timberLight: 0x7a5236, plaster: 0xf1e4cc, stone: 0xd6c8b0, stoneDark: 0xa49784, stoneLight: 0xeaddc4,

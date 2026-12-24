@@ -1,5 +1,6 @@
 // BOULDER: earth, weight (references/heroes/boulder). Heavy build, rock plates, headband.
 import type { HeroDef } from './types'
+import { BOULDER_FORMS } from './awaken'
 import { hit, mv, type MoveSet } from './moves'
 
 // Earth style: slow, heavy stone fists. Two step string, very heavy hits, hard crater finishers.
@@ -21,6 +22,7 @@ export const boulder: HeroDef = {
   name: 'BOULDER',
   anime: 'original',
   shift: { kind: 'element', element: 'earth' },
+  rocks: true,
   status: 'ported',
   stats: { hp: 150, attack_speed: 0.9, damage: 1.4, reach: 1, knockback: 1.1, poise: 20 },
   moves: BOULDER_MOVES,
@@ -31,9 +33,11 @@ export const boulder: HeroDef = {
     d1: { name: 'STONE SKIN', cd: 14, windup: 0.15, recover: 0.15, anim: 'backflip', tint: { main: 0x8c7a66, accent: 0x8cf05a }, do: [{ kind: 'defend', what: 'stone', time: 5, reduce: 0.4, poise: 45 }], note: 'Stone covers you for 5 s: less damage, and light hits do not stop you.', status: 'ported' },
     d2: { name: 'EARTH ANSWERS', cd: 11, windup: 0, recover: 0.3, anim: 'backflip', tint: { main: 0xa07a4a, accent: 0x8cf05a }, do: [{ kind: 'counter', time: 0.8, radius: 4.5, damage: 16, knockback: 12, up: 8, stun: 0.7, elem: 'earth', crater: 0.6 }], note: 'Counter: the next hit does nothing, and the ground throws everyone near into the air.', status: 'ported' },
     q: { name: 'STONE DRAGON', cd: 28, windup: 1, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0x8a6a48, accent: 0x8cf05a }, do: [{ kind: 'dragon', elem: 'earth', speed: 14, life: 5.5, radius: 1.8, damage: 8, tail: 3, knockback: 7, up: 7, stun: 0.4, explode: 7, boom: 21, crater: 1.6 }], note: 'Call a dragon of rock. It swims through the ground, breaks buildings and ends in a crater.', status: 'ported' },
-    e: { name: 'STONE PILLAR', cd: 5, windup: 0.25, recover: 0.3, anim: 'kick', tint: { main: 0xa07a4a, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'pillar', at: 'self', size: 0.85, hp: 40, life: 6 }, { kind: 'object', what: 'pillar', at: 'foe', range: 12, hp: 40, life: 6 }], note: 'A pillar lifts you up. A second one throws the target into the air.', status: 'ported' },
-    f: { name: 'WALL OF STONE', cd: 7, windup: 0.25, recover: 0.3, anim: 'kick', tint: { main: 0x8a7a68, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'stone-wall', at: 'aim', range: 4, hp: 60, life: 10 }], note: 'A wide stone wall in front of you.', status: 'ported' },
-    ult: [{ name: 'METEOR SLAM', cd: 16.65, windup: 0.8, recover: 0.5, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0x9a6a3a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 8, time: 0.55, lift: 14, damage: 0, radius: 0 }, { kind: 'blast', radius: 8, damage: 32, dpf: 6, knockback: 16, up: 8, stun: 0.7, elem: 'earth', crater: 2.2, onLand: true }], note: 'Leap, slam down, crater and debris.', status: 'approximated' }],
+    e: { name: 'STONE PILLAR', cd: 5, windup: 0.25, recover: 0.3, anim: 'kick', tint: { main: 0xa07a4a, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'pillar', at: 'self', size: 0.85, hp: 40, life: 6, twin: 12, grow: { time: 1.1, size: 2.4 } }], note: 'A pillar lifts you up, a second one throws the target into the air. Hold to grow them. Punch a pillar to shoot it.', status: 'ported' },
+    f: { name: 'WALL OF STONE', cd: 7, windup: 0.25, recover: 0.3, anim: 'kick', tint: { main: 0x8a7a68, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'stone-wall', at: 'aim', range: 4, hp: 60, life: 10, grow: { time: 1.1, size: 2.3 } }], note: 'A wide stone wall in front of you. Hold to grow it. Punch it to shoot the stones.', status: 'ported' },
+    ult: [{ name: 'METEOR SLAM', cd: 16.65, windup: 0.8, recover: 0.5, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0x9a6a3a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 8, time: 0.55, lift: 14, damage: 0, radius: 0 }, { kind: 'blast', radius: 8, damage: 32, dpf: 6, knockback: 16, up: 8, stun: 0.7, elem: 'earth', crater: 2.2, onLand: true }], note: 'Leap, slam down, crater and debris.', status: 'approximated' }, ...BOULDER_FORMS.ult],
+    forms: BOULDER_FORMS.forms,
+    evo: BOULDER_FORMS.evo,
   },
   look: {
     build: 'heavy',

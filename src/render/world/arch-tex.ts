@@ -1,5 +1,6 @@
 // Surface library for buildings, breakable chunks and props: one texture array (painted in code) and one material.
 // Every vertex carries a layer number, so a whole region of the map is a single draw call.
+import { boomNode } from './arch-boom'
 import * as THREE from 'three/webgpu'
 import { GroundMap, nz } from './nature-common'
 import type { N } from './nature-tsl'
@@ -271,6 +272,7 @@ export function archMaterial(): THREE.MeshStandardNodeMaterial {
   still = new THREE.MeshStandardNodeMaterial()
   surface(still, { uv: uv() as unknown as V2, layer: varying(attribute<'float'>('lay', 'float')) as unknown as F, color: varying(attribute<'vec3'>('color', 'vec3')) as unknown as V3 })
   reactWalls(still)
+  still.positionNode = boomNode(positionLocal as unknown as N)
   return still
 }
 

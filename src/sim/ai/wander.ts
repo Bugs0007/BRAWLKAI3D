@@ -4,7 +4,7 @@
 import { atan2, TWO_PI } from '../dmath'
 import { ACT } from '../fighter'
 import type { Fighter } from '../fighter'
-import { AIM_UNITS, BTN, type Intent } from '../input'
+import { AIM_UNITS, BTN, NO_INPUT, quantYaw, type Intent } from '../input'
 import { next } from '../rng'
 import { SLOTS } from '../abilities/engine'
 import type { World } from '../world'
@@ -12,6 +12,8 @@ import { launchReady } from '../combat/moves'
 import { abilityOf, SLOT_KEYS } from '../abilities/engine'
 import { formLevel } from '../abilities/forms'
 import { heroDef } from '../../data/heroes'
+import { navGoal, navGuard } from '../level/nav'
+import { riding } from '../level/flowlines'
 
 const sq = (x: number): number => x * x
 
@@ -31,6 +33,7 @@ const WAYPOINTS: [number, number][] = [
 const targetOf = (w: World, f: Fighter): number => Math.floor(w.tick / 240 + f.id * 3) % WAYPOINTS.length
 
 export function botIntent(w: World, f: Fighter): Intent {
+  if (riding(w, f)) return { ...NO_INPUT, yaw: quantYaw(f.facing) } // hands off: the wind knows the way
   const skill = f.bot / 100
   const wp = WAYPOINTS[targetOf(w, f)]!
   let tx = wp[0]
@@ -62,13 +65,24 @@ export function botIntent(w: World, f: Fighter): Intent {
       }
     }
   }
-  const fighting = foe !== null && dist < 28 && !(orbGo && dist > 6)
+  // maps with islands: the way to the action leads over wind pads
+  const goal = navGoal(w, f, foe)
+  if (goal && (goal.far || !orbGo)) {
+    tx = goal.x
+    tz = goal.z
+  }
+  const fighting = foe !== null && dist < 28 && !(orbGo && dist > 6) && !goal
   if (fighting) {
     tx = foe!.pos.x
     tz = foe!.pos.z
   }
-  const dx = tx - f.pos.x
-  const dz = tz - f.pos.z
+  let dx = tx - f.pos.x
+  let dz = tz - f.pos.z
+  const away = navGuard(w, f, dx / (Math.sqrt(dx * dx + dz * dz) || 1), dz / (Math.sqrt(dx * dx + dz * dz) || 1))
+  if (away) {
+    dx = away[0]
+    dz = away[1]
+  }
   const yawRad = atan2(-dx, -dz)
   let yaw = Math.round((yawRad / TWO_PI) * AIM_UNITS) % AIM_UNITS
   if (yaw < 0) yaw += AIM_UNITS
@@ -120,6 +134,10 @@ export function botIntent(w: World, f: Fighter): Intent {
       }
     }
   }
+  // hold E or F most of the time, so the skill grows
+  if (f.act === ACT.CAST) buttons |= f.prevButtons & (BTN.SKILL1 | BTN.SKILL2) & (next(w.rng) < (dist < 4 ? 0.8 : 0.965) ? -1 : 0)
+  // full power: transform, best when the enemy is not close
+  if (f.power >= 100 && f.act === ACT.NONE && (dist > 4 || f.hp < f.maxHp * 0.4) && r < 0.08) buttons = BTN.POWER
   // defence skills: against a close attack, against shots, or when hurt
   if (foe !== null && f.act === ACT.NONE && f.dfT <= 0 && next(w.rng) < 0.03 + 0.12 * skill) {
     const close = dist < 3.4 && (foe.act === ACT.LIGHT || foe.act === ACT.ATTACK || foe.act === ACT.CAST)
@@ -132,5 +150,12 @@ export function botIntent(w: World, f: Fighter): Intent {
   if (!fighting && r > 1 - 0.004 * skill) buttons |= BTN.SHIFT
   // hold jump a few ticks so presses register as edges only sometimes
   if ((f.prevButtons & BTN.JUMP) !== 0 && f.vel.y > 0) buttons |= BTN.JUMP
+  if (goal?.far) buttons &= ~BTN.SHIFT // on foot to the pad
+  if (away) {
+    // no dash or walk off the rim; a jump and the air jump bring him back over ground
+    mz = 127
+    buttons &= ~BTN.SHIFT
+    if (!f.grounded && f.vel.y < 0 && f.airJumps > 0 && (f.prevButtons & BTN.JUMP) === 0) buttons |= BTN.JUMP
+  }
   return { buttons, mx: 0, mz, yaw, pitch }
 }

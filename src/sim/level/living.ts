@@ -5,7 +5,9 @@
 import { heroDef } from '../../data/heroes'
 import { cos, sin } from '../dmath'
 import { next } from '../rng'
-import { makeObb, type Obb } from '../physics/geom'
+import { makeObb, touchObb, type Obb } from '../physics/geom'
+import { hitSolids, makeSolids, stepSolids, type Solids } from './landmarks'
+import { makeRides, stepRides, type Rides } from './flowlines'
 import { ACT } from '../fighter'
 import { LAUNCH, launchFighter } from '../physics/launch'
 import { spawnDebris, worldHit } from '../physics/chunks'
@@ -23,6 +25,8 @@ export type Hazard =
   | { kind: 'lowgrav'; name: string; box: Box; mul: number; on?: number; off?: number; phase?: number }
   | { kind: 'water'; name: string; box: Box }
   | { kind: 'mover'; name: string; obb: number; ax: number; ay: number; az: number; bx: number; by: number; bz: number; speed: number; pause: number; dmg?: number; kb?: number; phase?: number }
+  /** lava: discs [x, z, radius, surface height] */
+  | { kind: 'lava'; name: string; spots: [number, number, number, number][]; dmg: number; up: number }
   | { kind: 'cannon'; name: string; x: number; y: number; z: number; yaw: number; pitch: number; every: number; phase: number; dmg: number }
 
 export type PropKind = 'barrel' | 'tnt' | 'crate'
@@ -37,9 +41,9 @@ export type WallState = { hp: number; burn: number; dead: boolean }
 /** A prop is a small rigid body (sphere): it can be pushed, launched, thrown by blasts, and it hurts what it hits. */
 export type PropState = { x: number; y: number; z: number; kind: number; hp: number; fuse: number; vx: number; vy: number; vz: number; rest: number; cd: number }
 /** kind: 0 stone wall, 1 stone pillar, 2 ice wall, 3 frost pool, 4 ward, 5 steam */
-export type Obj = { kind: number; obb: number; x: number; y: number; z: number; r: number; hp: number; born: number; life: number; owner: number }
+export type Obj = { kind: number; obb: number; x: number; y: number; z: number; r: number; hp: number; born: number; life: number; owner: number; /** size from holding the key, 1 = normal */ grow: number; grown: number; h0: number; w0: number }
 export type Fire = { x: number; y: number; z: number; t: number; spread: number }
-export type Living = { walls: WallState[]; props: PropState[]; objs: Obj[]; fires: Fire[]; craters: number[]; staticObbs: number }
+export type Living = { walls: WallState[]; props: PropState[]; objs: Obj[]; fires: Fire[]; craters: number[]; staticObbs: number; solid: Solids; /** only on maps with pads or rails */ rides?: Rides }
 
 export const OBJ = { STONE_WALL: 0, PILLAR: 1, ICE_WALL: 2, FROST_POOL: 3, WARD: 4, STEAM: 5 } as const
 const PROP_KIND = { barrel: 0, tnt: 1, crate: 2 } as const
@@ -58,6 +62,8 @@ export function makeLiving(w: Pick<World, 'level' | 'geo'>): Living {
     fires: [],
     craters: [],
     staticObbs: w.geo.obbs.length,
+    solid: makeSolids(w.level.landmarks),
+    ...(w.level.pads || w.level.rails ? { rides: makeRides(16) } : {}),
   }
 }
 
@@ -203,12 +209,26 @@ export function stepLiving(w: World): void {
           b.min.y = y - hy
           b.max.y = y + hy
         }
+        if (dx !== 0 || dz !== 0) touchObb(geo, h.obb)
         break
       }
+      case 'lava':
+        for (const f of fs) for (const s of h.spots) {
+          if (f.pos.y > s[3] + 0.08 || f.pos.y < s[3] - 3 || sq(f.pos.x - s[0]) + sq(f.pos.z - s[1]) > s[2] * s[2] || f.vel.y > 4) continue
+          // it burns and throws him out; heroes of fire take half
+          const hot = fireProof(f.hero)
+          envHit(w, f, hot ? h.dmg * 0.5 : h.dmg, 0, 0, 0, h.up)
+          if (!hot) f.burnT = Math.max(f.burnT, T(1.5))
+          f.airJumps = Math.max(1, f.airJumps)
+          w.events.push({ kind: 'lava', f: f.id, x: f.pos.x, y: s[3], z: f.pos.z, a: h.dmg })
+          break
+        }
+        break
       case 'cannon':
         break
     }
   }
+  stepRides(w)
   // killQueue is resolved by the combat module (needs ko)
   stepProps(w)
   stepFires(w)
@@ -476,7 +496,7 @@ function stepObjs(w: World): void {
     const o = lv.objs[k]!
     const age = w.tick - o.born
     let dead = age >= o.life || o.hp <= 0
-    if (o.kind === OBJ.PILLAR && o.obb >= 0 && w.tick - o.born <= PILLAR_RISE) risePillar(w, o)
+    if (o.kind === OBJ.PILLAR && o.obb >= 0 && (w.tick - o.born <= PILLAR_RISE || w.tick - o.grown <= 2)) risePillar(w, o)
     if (o.kind === OBJ.FROST_POOL) {
       for (const f of w.fighters) {
         if (f.act === ACT.DEAD) continue
@@ -536,15 +556,54 @@ export function spawnObject(w: World, owner: number, kind: number, x: number, y:
     w.geo.obbs.push(b)
     obb = w.geo.obbs.length - 1
   }
-  lv.objs.push({ kind, obb, x, y, z, r: hx, hp, born: w.tick, life: T(life), owner })
+  lv.objs.push({ kind, obb, x, y, z, r: hx, hp, born: w.tick, life: T(life), owner, grow: 1, grown: -9, h0: hy, w0: hx })
   w.events.push({ kind: 'break', f: owner, x, y, z, a: 3 })
 }
 
 const PILLAR_RISE = 13 // ticks
 
+/** The key is still held: the object gets bigger. s: size, 1 = normal. */
+export function growObject(w: World, o: Obj, s: number): void {
+  o.hp *= s / o.grow
+  o.grow = s
+  o.grown = w.tick
+  if (o.kind === OBJ.FROST_POOL || o.kind === OBJ.WARD || o.kind === OBJ.STEAM) {
+    o.r = o.w0 * s
+    return
+  }
+  const b = w.geo.obbs[o.obb]
+  if (!b) return
+  if (o.kind === OBJ.PILLAR) {
+    b.half.y = o.h0 * s
+    b.half.x = b.half.z = o.w0 * (1 + (s - 1) * 0.35)
+  } else {
+    b.half.x = o.w0 * s
+    b.half.y = o.h0 * (1 + (s - 1) * 0.7)
+    b.c.y = o.y + b.half.y
+  }
+  const rx = Math.abs(b.ax.x) * b.half.x + Math.abs(b.az.x) * b.half.z
+  const rz = Math.abs(b.ax.z) * b.half.x + Math.abs(b.az.z) * b.half.z
+  b.min.x = b.c.x - rx
+  b.max.x = b.c.x + rx
+  b.min.z = b.c.z - rz
+  b.max.z = b.c.z + rz
+  b.min.y = b.c.y - b.half.y
+  b.max.y = b.c.y + b.half.y
+  touchObb(w.geo, o.obb)
+}
+
+/** Remove a raised object at once (Boulder hits it). */
+export function breakObject(w: World, o: Obj): void {
+  if (o.obb >= 0) killObb(w.geo.obbs[o.obb]!)
+  const i = w.living.objs.indexOf(o)
+  if (i >= 0) w.living.objs.splice(i, 1)
+  w.events.push({ kind: 'break', f: o.owner, x: o.x, y: o.y, z: o.z, a: 0 })
+}
+
 /** The pillar grows out of the ground. It carries its maker up and throws an enemy into the air. */
 function risePillar(w: World, o: Obj): void {
   const b = w.geo.obbs[o.obb]!
+  // it is born at the floor and follows its own growing height
   const k = Math.min(1, (w.tick - o.born + 1) / PILLAR_RISE)
   const top = o.y + b.half.y * 2 * k * (2 - k)
   b.c.y = top - b.half.y
@@ -581,6 +640,7 @@ function risePillar(w: World, o: Obj): void {
 export function hurtWorld(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number): void {
   const lv = w.living
   worldHit(w, x, y, z, r, dmg, elem, 0, 0)
+  hitSolids(w, x, y, z, r, dmg, elem)
   const lw = w.level.living.walls
   for (let i = 0; i < lw.length; i++) {
     const ws = lv.walls[i]!

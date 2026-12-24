@@ -5,9 +5,12 @@
 //   west (-x): POND and stream, bridge      east (+x): PAGODA hill, big blossom tree
 //            south (+z): VILLAGE, wooden houses that break and burn, gate
 //   middle: the stone COURT. Around everything: the island edge, then a long fall.
+//   Five more islands stand around this one: isles.ts.
 import { cos, sin } from '../../sim/dmath'
+import { ARENA, ease, gorgeBed, isleAt, isleEdge, isleHeight, ISLES, lineDist, RING, ROADS, SQUARE } from './isles'
 
-export const SIZE = 136 // heightfield side in metres, cell 1 m, centred on 0
+export { ease }
+export const SIZE = 224 // heightfield side in metres, cell 1 m, centred on 0
 export const COURT = { x: 0, z: 0, hx: 17, hz: 17 }
 export const TERRACE = { x: 0, z: -35, hx: 17, hz: 10, y: 3 }
 export const HILL = { x: 36, z: -6, r: 17, y: 5.5, top: 7 }
@@ -18,25 +21,13 @@ export const VOID_Y = -70
 export type Zone = 'grass' | 'path' | 'court' | 'bed' | 'cliff'
 
 const sq = (x: number): number => Math.sqrt(x)
-const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x)
-export const ease = (a: number, b: number, x: number): number => {
-  const t = clamp01((x - a) / (b - a))
-  return t * t * (3 - 2 * t)
-}
-
-/** Metres from the island edge: > 0 inside, < 0 over the void. */
-export function edgeDist(x: number, z: number): number {
-  const d = sq(x * x + z * z)
-  if (d < 1) return 55
-  const cx = x / d
-  const cz = z / d
-  // wobble by direction, without atan2
-  const wob = 2.6 * sin(cx * 5.1 + cz * 2.3) + 1.9 * cos(cz * 7.3 - cx * 3.1) + 1.1 * sin(cx * 13.7 + cz * 11.9)
-  return 55 + wob - d
-}
+/** Metres from the edge of the nearest island: > 0 inside, < 0 over the void. */
+export const edgeDist = (x: number, z: number): number => isleEdge(isleAt(x, z), x, z)
+export const onMain = (x: number, z: number): boolean => isleAt(x, z) === ISLES[0]
 
 /** Distance to the middle line of the stream: from the pond west to the edge, and from the north side into the pond. */
 export function streamDist(x: number, z: number): number {
+  if (!onMain(x, z)) return 1e9
   // north branch: x = -30 - wave, z from -45 to 2
   let best = 1e9
   if (z < 4 && z > -60) {
@@ -63,6 +54,9 @@ export function pathDist(x: number, z: number): number {
   const line = (d: number): void => {
     if (d < best) best = d
   }
+  const i = isleAt(x, z)
+  for (const r of ROADS[i.id]) line(lineDist(x, z, r))
+  if (i.id !== 'main') return best
   const ab = (v: number): number => (v < 0 ? -v : v)
   if (z > 14 && z < 46) line(ab(x - 1.6 * sin(z * 0.2))) // south road
   if (x > 15 && x < 30) line(ab(z + 2 - 1.8 * sin(x * 0.25))) // to the hill
@@ -74,9 +68,23 @@ export function pathDist(x: number, z: number): number {
 
 const inBox = (x: number, z: number, b: { x: number; z: number; hx: number; hz: number }, m = 0): boolean => x > b.x - b.hx - m && x < b.x + b.hx + m && z > b.z - b.hz - m && z < b.z + b.hz + m
 
+/** < 0 on paved squares outside the main court */
+export function paved(x: number, z: number): number {
+  const i = isleAt(x, z)
+  if (i.id === 'market') {
+    const a = (x < SQUARE.x ? SQUARE.x - x : x - SQUARE.x) - SQUARE.hx
+    const b = (z < SQUARE.z ? SQUARE.z - z : z - SQUARE.z) - SQUARE.hz
+    return a > b ? a : b
+  }
+  if (i.id === 'arena') return sq((x - ARENA.x) * (x - ARENA.x) + (z - ARENA.z) * (z - ARENA.z)) - RING.r
+  return 1e9
+}
+
 export function heightAt(x: number, z: number): number {
-  const e = edgeDist(x, z)
+  const i = isleAt(x, z)
+  const e = isleEdge(i, x, z)
   if (e < 0) return VOID_Y
+  if (i.id !== 'main') return isleHeight(i, x, z, e)
   // soft rolling ground, flat where people fight
   let y = 0.55 * sin(x * 0.11 + 0.6) * cos(z * 0.09) + 0.3 * sin(x * 0.23 - z * 0.17)
   const ax = x < 0 ? -x : x
@@ -100,7 +108,8 @@ export function heightAt(x: number, z: number): number {
 
 export function zoneAt(x: number, z: number): Zone {
   if (edgeDist(x, z) < 0.6) return 'cliff'
-  if (inBox(x, z, COURT) || inBox(x, z, TERRACE)) return 'court'
+  if (inBox(x, z, COURT) || inBox(x, z, TERRACE) || paved(x, z) < 0) return 'court'
+  if (gorgeBed(x, z) < 0 && isleAt(x, z).id === 'gorge') return 'bed'
   if (pondK(x, z) < 1.02 || streamDist(x, z) < 2.0) return 'bed'
   if (pathDist(x, z) < 1.7) return 'path'
   return 'grass'

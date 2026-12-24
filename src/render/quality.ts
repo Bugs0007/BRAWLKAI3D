@@ -2,6 +2,8 @@
 // frames are really slow: first a lower picture scale, then the next tier. ?quality=
 // forces a tier. The result is remembered per browser.
 // (Before: start on medium and go up only under 9 ms. A 60 Hz screen never shows 9 ms, so nobody got high.)
+import { isTouchDevice } from '../input/device'
+
 export type Tier = 'high' | 'medium' | 'low'
 
 export type TierSpec = { pixelRatio: number; shadows: boolean; shadowSize: number; antialias: boolean; particles: number }
@@ -37,7 +39,13 @@ export function initialTier(params: URLSearchParams): { tier: Tier; auto: boolea
   if (q === 'high' || q === 'medium' || q === 'low') return { tier: q, auto: false }
   const s = stored()
   if (s) return { tier: s, auto: true }
-  return { tier: 'high', auto: true }
+  return { tier: isTouchDevice() ? phoneTier() : 'high', auto: true }
+}
+
+/** Phones and tablets start low or medium (no high): heat and battery count too. */
+function phoneTier(): Tier {
+  const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8
+  return mem <= 4 || navigator.hardwareConcurrency <= 4 ? 'low' : 'medium'
 }
 
 export type Step = { tier: Tier; scale: number }

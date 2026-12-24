@@ -3,6 +3,7 @@
 // heightM, with a ruler). Every control works with the mouse.
 // URL: ?lab=chars&model=_fixture,_fixture_long adds .glb test bodies from public/heroes/<id>/model.glb;
 //      ?lab=chars&compare starts in COMPARE.
+//      ?lab=chars&heroes shows the finished models (EMBER, TIDE, GALE, BOULDER), see hero-lab.ts.
 // Probe: __brawlkai.chars = { set(hero, clip, t, yaw) } for stills and tests.
 import * as THREE from 'three/webgpu'
 import { HERO_IDS, HEROES, type HeroId } from '../sim/movement/tuning'
@@ -28,6 +29,7 @@ const CSS = `
 `
 
 export async function startCharsLab(probe: Probe, forceWebGL: boolean): Promise<void> {
+  if (new URLSearchParams(window.location.search).has('heroes')) return (await import('./hero-lab')).startHeroLab(probe as never, forceWebGL)
   const host = document.getElementById('app')!
   const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))

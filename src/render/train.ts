@@ -5,6 +5,7 @@
 import { HERO_DEFS, HERO_IDS, heroDef } from '../data/heroes'
 import { shiftName } from './hud'
 import { el as make, injectTheme } from './ui/theme'
+import { kbd } from './ui/prompts'
 import { title } from './ui/glyphs'
 import { elementOf } from '../sim/movement/tuning'
 import { abilityOf, cdLeft, initAbilities, SLOTS } from '../sim/abilities/engine'
@@ -82,7 +83,7 @@ export class TrainPanel {
   setOpen(on: boolean): void {
     this.open = on
     this.el.classList.toggle('closed', !on)
-    this.tab.innerHTML = title('TRAINING', 15, { shadow: false }) + `<kbd>TAB</kbd>`
+    this.tab.innerHTML = title('TRAINING', 15, { shadow: false }) + kbd('TAB')
     this.tab.setAttribute('aria-label', 'TRAINING')
     this.tab.setAttribute('aria-expanded', String(on))
     const width = on ? WIDTH : 0
@@ -126,7 +127,7 @@ export class TrainPanel {
       e.stopPropagation()
       this.setOpen(!this.open)
     }
-    const e = (this.body = make('div', 'body', '<div class="help">Esc frees the mouse. Click a button. Click the game to play. T = reset. Tab opens and closes this panel.</div>', this.el))
+    const e = (this.body = make('div', 'body', '<div class="help">Esc frees the mouse. Click a button. Click the game to play. B = reset. Tab opens and closes this panel.</div>', this.el))
     e.appendChild(this.head('YOUR HERO'))
     const me = document.createElement('div')
     for (const id of HERO_IDS) me.appendChild(this.button(HERO_DEFS[id]!.name, () => this.setHero(0, id), 'me:' + id))
@@ -138,7 +139,7 @@ export class TrainPanel {
     e.appendChild(this.head('DUMMY DOES'))
     for (const m of ['stand', 'guard', 'bot'] as DummyMode[]) e.appendChild(this.button(m === 'stand' ? 'STAND STILL' : m === 'guard' ? 'GUARD' : 'ACT AS BOT', () => (this.dummy = m), 'dm:' + m))
     e.appendChild(this.head('OPTIONS'))
-    e.appendChild(this.button('RESET (T)', () => this.reset()))
+    e.appendChild(this.button('RESET (B)', () => this.reset()))
     e.appendChild(this.button('ORBS: finite', () => (this.w.infOrbs = !this.w.infOrbs), 'orbs'))
     e.appendChild(this.button('COOLDOWNS: normal', () => (this.w.free = !this.w.free), 'free'))
     e.appendChild(this.button('HITBOXES: off', () => this.setHit(!this.hitboxes), 'hit'))
@@ -169,6 +170,7 @@ export class TrainPanel {
     e.appendChild(this.impactEl)
     e.appendChild(this.head('FORM LEVEL (you)'))
     for (let l = -1; l <= 4; l++) e.appendChild(this.button(l < 0 ? 'ORBS' : 'LOCK ' + l, () => this.setForm(l), 'form:' + l))
+    e.appendChild(this.button('FILL POWER (then T)', () => { const p = this.w.fighters[0]; if (p) p.power = 100 }))
     e.appendChild(this.head('MOVES (button, cooldown, last damage)'))
     this.rows = document.createElement('div')
     this.rows.className = 'rows'

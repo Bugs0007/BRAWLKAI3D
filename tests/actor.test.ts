@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { AT, NP } from '../src/render/char/actor-rig'
-import { answered, attackFor, attackPose, CASTS, castPose, reachOf, STANCE } from '../src/render/char/actor-poses'
+import { answered, attackFor, attackPose, AWAKEN, awakenPose, CASTS, castPose, holdPose, reachOf, STANCE } from '../src/render/char/actor-poses'
+import { dutyOf, gaitPose, strideOf } from '../src/render/char/actor-gait'
 import { heroDef } from '../src/data/heroes'
 import { listMoves } from '../src/data/heroes/moves'
 import { heroCombat } from '../src/sim/combat/tuning'
@@ -83,6 +84,55 @@ describe('finished hero models', () => {
         const b = castPose(new Float64Array(NP), hero, slot, 'act', 1e-6, STANCE[hero], 0)
         for (let k = 0; k < NP; k++) expect(Math.abs(a[k]! - b[k]!), `${id} ${k}`).toBeLessThan(0.05)
       })
+    }
+  })
+
+  it('a foot on the ground stands still in the world, at every speed and in every direction', () => {
+    const leg = 0.72, toe = 0.18, ankle = 0.13
+    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) for (const v of [1.4, 4, 8.5, 12]) for (const dir of [0, 1.2, 3]) {
+      const L = strideOf(hero, v, leg), D = dutyOf(v)
+      const at = (ph: number): [number, number] => {
+        const o = gaitPose(new Float64Array(NP), hero, ph, v, dir, leg, toe, ankle, 0)
+        return [o[AT.fr]! * leg - Math.sin(dir) * ph * L, o[AT.fr + 2]! * leg + Math.cos(dir) * ph * L]
+      }
+      // flat part of the step: after the landing, before the heel comes up
+      const a = at(D * 0.25), b = at(D * 0.48)
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `${hero} ${v} ${dir}`).toBeLessThan(0.004)
+    }
+  })
+
+  it('the gait has no jump from one frame to the next, over the end of the cycle too', () => {
+    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) for (const v of [1.4, 4, 8.5, 12]) {
+      const n = 200
+      let last = gaitPose(new Float64Array(NP), hero, (n - 1) / n, v, 0, 0.72, 0.18, 0.13, 0)
+      for (let k = 0; k < n; k++) {
+        const o = gaitPose(new Float64Array(NP), hero, k / n, v, 0, 0.72, 0.18, 0.13, 0)
+        for (let q = 0; q < NP; q++) expect(Math.abs(o[q]! - last[q]!), `${hero} ${v} ${k} ${q}`).toBeLessThan(0.12)
+        last = o
+      }
+    }
+  })
+
+  it('transformation and held skills: finite, start out of the last pose, no jump between their parts', () => {
+    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) {
+      const P = (): Float64Array => new Float64Array(NP)
+      const start = awakenPose(P(), hero, 0, 0, STANCE[hero], 0)
+      const end = awakenPose(P(), hero, 1, 0, STANCE[hero], 0), open = awakenPose(P(), hero, -1, 1e-6, STANCE[hero], 0)
+      for (let k = 0; k < NP; k++) {
+        expect(Math.abs(start[k]! - STANCE[hero][k]!)).toBeLessThan(0.01)
+        expect(Math.abs(end[k]! - open[k]!), `${hero} burst ${k}`).toBeLessThan(0.12)
+      }
+      // the chest is closed before the burst and open after it
+      expect(end[AT.s]! - awakenPose(P(), hero, -1, 0.06, STANCE[hero], 0)[AT.s]!).toBeGreaterThan(0.7)
+      expect(AWAKEN.wind).toBe(0.95)
+      for (const slot of [0, 1]) {
+        expect(holdPose(P(), hero, slot, 0.1, 0)).toBe(false)
+        for (let t = 0.17; t < 1.3; t += 0.1) {
+          const o = castPose(P(), hero, slot, 'act', t, STANCE[hero], 0)
+          expect(holdPose(o, hero, slot, t, 0)).toBe(true)
+          expect(o.every(Number.isFinite)).toBe(true)
+        }
+      }
     }
   })
 })

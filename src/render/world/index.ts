@@ -10,6 +10,11 @@ import type { Tier } from '../quality'
 import { buildArchitecture } from './architecture'
 import { buildDistance } from './distance'
 import { buildNature } from './nature'
+import { buildArena } from './isle-arena'
+import { buildCrystal } from './isle-crystal'
+import { buildForge } from './isle-forge'
+import { buildGorge } from './isle-gorge'
+import { buildMarket } from './isle-market'
 import type { SimEvent } from '../../sim/events'
 import { Reactor } from './react'
 
@@ -27,6 +32,8 @@ export type Solids = Scenery & {
   /** one entry per level.geo.obbs index; undefined for chunk boxes. Moved and hidden by LivingView. */
   obbMeshes: (THREE.Object3D | undefined)[]
   collidables: THREE.Object3D[]
+  /** every tick: walls and roofs that broke */
+  onEvents?(events: readonly SimEvent[], world: World): void
 }
 
 export type WorldView = { group: THREE.Group; ground: Ground; solids: Solids; update(f: FrameInfo): void; terrainChanged(): void; /** every tick: what happened, so the island can react */ onEvents(events: readonly SimEvent[], world: World): void }
@@ -36,6 +43,7 @@ export function buildWorldView(ctx: WorldCtx): WorldView {
   const solids = buildArchitecture(ctx)
   const far = buildDistance(ctx)
   const parts: Scenery[] = [ground, solids, far]
+  if (ctx.level.name === 'sky-temple') parts.push(buildGorge(ctx), buildMarket(ctx), buildForge(ctx), buildCrystal(ctx), buildArena(ctx))
   const group = new THREE.Group()
   group.name = 'world'
   for (const p of parts) group.add(p.group)
@@ -47,7 +55,10 @@ export function buildWorldView(ctx: WorldCtx): WorldView {
       react.update(f)
       parts.forEach(p => p.update(f))
     },
-    onEvents: (e, w) => react.onEvents(e, w),
+    onEvents: (e, w) => {
+      react.onEvents(e, w)
+      solids.onEvents?.(e, w)
+    },
     terrainChanged: () => parts.forEach(p => p.terrainChanged?.()),
   }
 }

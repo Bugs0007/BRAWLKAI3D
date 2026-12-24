@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
 import { nz, uTime, type Nd, tsl } from './gpu'
 import { rand } from './noise'
+import { volcanoGeo, volcanoMat } from './shapes'
 
 const { attribute, cameraPosition, dot, float, instanceColor, min, mix, normalize, normalWorld, positionWorld, pow, saturate, smoothstep, vec2, vec3 } = tsl
 
@@ -97,6 +98,29 @@ function crystal(seed: number): THREE.BufferGeometry {
     ps.push(new THREE.Vector3(Math.cos(a) * d * 0.72, 0, Math.sin(a) * d * 0.72), new THREE.Vector3(Math.cos(a) * d, top, Math.sin(a) * d))
   }
   ps.push(new THREE.Vector3((r() - 0.5) * 0.08, 1, (r() - 0.5) * 0.08))
+  return withEdges(new ConvexGeometry(ps), 8)
+}
+
+/** A plate of broken floor: flat top, ragged sides, about 1 in radius and 0.3 thick, middle at 0. */
+function slab(seed: number): THREE.BufferGeometry {
+  const r = rand(seed)
+  const ps: THREE.Vector3[] = []
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * 6.283 + (r() - 0.5) * 0.5, d = 0.82 + r() * 0.3
+    ps.push(new THREE.Vector3(Math.cos(a) * d, 0.15 + (r() - 0.5) * 0.03, Math.sin(a) * d), new THREE.Vector3(Math.cos(a + 0.2) * d * 0.78, -0.2 - r() * 0.14, Math.sin(a + 0.2) * d * 0.78))
+  }
+  return withEdges(new ConvexGeometry(ps), 12)
+}
+
+/** A peak of ice: foot at 0, 1 high, about 0.3 in radius, one steep side, a chisel tip. */
+function berg(seed: number): THREE.BufferGeometry {
+  const r = rand(seed)
+  const ps: THREE.Vector3[] = []
+  for (const [h, k, n] of [[-0.05, 0.3, 7], [0.36, 0.27, 7], [0.68, 0.17, 5]] as const) for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.283 + r() * 0.55, d = k * (0.78 + r() * 0.4)
+    ps.push(new THREE.Vector3(Math.cos(a) * d + h * 0.05, h + (r() - 0.5) * 0.16, Math.sin(a) * d))
+  }
+  ps.push(new THREE.Vector3(0.07, 1, 0.02), new THREE.Vector3(0.015, 0.93, -0.035))
   return withEdges(new ConvexGeometry(ps), 8)
 }
 
@@ -219,8 +243,8 @@ const P = new THREE.Vector3()
 const S = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 
-export type SolidKind = 'rock0' | 'rock1' | 'column' | 'spire' | 'crystal0' | 'crystal1'
-export type EnergyKind = 'crescent' | 'spear' | 'star' | 'leaf' | 'fist' | 'bolt'
+export type SolidKind = 'rock0' | 'rock1' | 'column' | 'spire' | 'crystal0' | 'crystal1' | 'slab' | 'berg' | 'volcano'
+export type EnergyKind = 'crescent' | 'spear' | 'star' | 'leaf' | 'fist' | 'bolt' | 'lance'
 
 export function makeSolids(): Record<SolidKind, Solids> {
   const rock = rockMat(), ice = iceMat()
@@ -228,9 +252,12 @@ export function makeSolids(): Record<SolidKind, Solids> {
     rock0: new Solids(boulder(3, 17, 1, 0.82, 0.92), rock, 420),
     rock1: new Solids(boulder(12, 12, 1.1, 0.55, 0.8), rock, 260),
     column: new Solids(column(5, 7, 0.25, 0.55), rock, 90),
-    spire: new Solids(column(9, 6, 0.95, 0.16), rock, 60),
+    spire: new Solids(column(9, 6, 0.95, 0.16), rock, 260),
     crystal0: new Solids(crystal(4), ice, 320),
     crystal1: new Solids(crystal(15), ice, 220),
+    slab: new Solids(slab(21), rock, 90),
+    berg: new Solids(berg(8), ice, 90),
+    volcano: new Solids(volcanoGeo(), volcanoMat(), 2),
   }
 }
 
@@ -290,5 +317,6 @@ export function makeEnergy(): Record<EnergyKind, Solids> {
     leaf: new Solids(flatShape([[0, 1], [0.34, 0.25], [0.26, -0.45], [0, -0.8], [-0.26, -0.45], [-0.34, 0.25]], 0.09), m, 90, false),
     fist: new Solids(plain(fist), m, 24, false),
     bolt: new Solids(flatShape([[0.1, 1.4], [0.42, 0.25], [0.12, 0.25], [0.3, -1.4], [-0.38, 0.0], [-0.05, 0.02]], 0.12), m, 24, false),
+    lance: new Solids(flatShape([[0, 1.75], [0.17, 1.12], [0.3, 0.98], [0.1, 0.8], [0.055, 0.2], [0.05, -1.5], [0, -1.8], [-0.05, -1.5], [-0.055, 0.2], [-0.1, 0.8], [-0.3, 0.98], [-0.17, 1.12]], 0.07), m, 6, false),
   }
 }

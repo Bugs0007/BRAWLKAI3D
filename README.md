@@ -2,7 +2,7 @@
 
 A 3D third-person arena brawler that runs in the browser. It is the 3D sister of Brawlkai 2D (brawlkai.vercel.app).
 
-- **Movement:** supernatural "flow" movement: slide, double jump, air dash, wall run, wall kick, and element Shift moves for the four original Elementalists.
+- **Movement:** supernatural "flow" movement: slide, double jump, wall run, wall kick, and element Shift moves for the four original Elementalists.
 - **Combat:** 3-hit light string, charged heavy bolt, guard, power orbs that add form layers, E / F / R / V kits per hero.
 - **Living terrain:** fire that spreads, craters, stone and ice walls, explosive props, a wooden building that burns.
 - **Heroes:** 20 data-driven heroes. 4 original (EMBER, TIDE, BOULDER, GALE) and 16 anime heroes ported from the 2D game.
@@ -40,7 +40,7 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | Mouse | Aim and camera. Wheel zooms. |
 | Space | Jump. Twice: double jump. Next to a wall: wall kick. |
 | Shift | Shift move (element move, flight, blink or rush, by hero) |
-| Q | Air dash |
+| Caps Lock (or X) | Block |
 | C | Slide, ground pound in the air, drop from a ledge |
 | Left mouse | Light string (3 hits) |
 | Right mouse | Heavy bolt. Hold to charge. |

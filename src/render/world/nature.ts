@@ -93,8 +93,8 @@ function rocks(map: GroundMap, zones: Zones): THREE.Group {
     big[k % 2]!.push({ m: place(x, map.at(x, z) + s * 0.15, z, r() * 6.28, s * 1.2, s * 0.75, s, 0, 0), c: col() })
     k++
   }
-  for (let i = 0, k = 0; i < 6000 && k < 420; i++) { // pebbles where the path meets the grass
-    const x = (r() - 0.5) * 104, z = (r() - 0.5) * 104, p = zones.path(x, z)
+  for (let i = 0, k = 0; i < 14000 && k < 620; i++) { // pebbles where the path meets the grass
+    const x = (r() - 0.5) * 212, z = (r() - 0.5) * 212, p = zones.path(x, z)
     if (p < 0.9 || p > 2.1 || zones.court(x, z) < 0.3 || zones.bed(x, z) < 0.5 || zones.edge(x, z) < 1) continue
     const s = 0.05 + r() * r() * 0.12
     pebbles.push({ m: place(x, map.at(x, z) + s * 0.2, z, r() * 6.28, s * 1.2, s * 0.8, s), c: col().multiplyScalar(1.2) })

@@ -1,3 +1,4 @@
+import { dmgMul } from '../src/sim/abilities/forms'
 import { describe, expect, it } from 'vitest'
 import { combat as C, ticks } from '../src/sim/combat/tuning'
 import { formOf } from '../src/sim/combat/combat'
@@ -184,7 +185,8 @@ describe('combat: guard, armour, forms', () => {
     tap(w, BTN.LIGHT)
     run(w, 30)
     const boosted = w.fighters[1]!.maxHp - w.fighters[1]!.hp
-    expect(boosted).toBeCloseTo(base * (1 + C.form_damage_bonus * 4), 1)
+    expect(boosted).toBeCloseTo(base * dmgMul(w.fighters[0]!), 1)
+    expect(dmgMul(w.fighters[0]!)).toBeGreaterThanOrEqual(1 + C.form_damage_bonus * 4)
   })
   it('armour: Boulder keeps swinging through a light hit that staggers others', () => {
     const w = duel('boulder', 'ember', 1.5)

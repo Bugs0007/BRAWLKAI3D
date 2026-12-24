@@ -90,6 +90,33 @@ const BUST: Record<string, () => string> = {
     poly('#f4f2fc', '32,24 38,14 52,4 50,18 66,14 60,24 52,22 45,34 42,22 34,30'),
 }
 
+/**
+ * The frame around the big portrait for a form level: 1 a burning ring, 2 armour plates, 3 wings, 4 a crown with rays.
+ * Drawn on the same 100 grid as the portrait, with room around it (viewBox -20 .. 120).
+ */
+export function formFrame(level: number, size: number, main: string, light: string): string {
+  if (level <= 0) return ''
+  const ink = '#17121f'
+  const at = (deg: number, r: number): string => {
+    const a = ((deg - 90) * Math.PI) / 180
+    return `${(50 + Math.cos(a) * r).toFixed(1)},${(50 + Math.sin(a) * r).toFixed(1)}`
+  }
+  const shape = (fill: string, pts: string[], extra = ''): string => `<polygon points="${pts.join(' ')}" fill="${fill}" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round" ${extra}/>`
+  let back = '', front = ''
+  // rays behind the head, they turn slowly
+  if (level >= 4) back += `<g class="rays">${Array.from({ length: 12 }, (_, k) => shape(k % 2 ? main : light, [at(k * 30 - 5, 48), at(k * 30, k % 2 ? 62 : 69), at(k * 30 + 5, 48)])).join('')}</g>`
+  // wings: three blades to each side
+  if (level >= 3) for (const s of [1, -1]) for (let k = 0; k < 3; k++) back += shape(k === 1 ? light : main, [at(s * (62 + k * 22), 45), at(s * (48 + k * 24), 68 - k * 5), at(s * (76 + k * 22), 47)])
+  // the ring
+  front += `<circle cx="50" cy="50" r="48" fill="none" stroke="${ink}" stroke-width="7.5"/><circle cx="50" cy="50" r="48" fill="none" stroke="${main}" stroke-width="4.6"/><circle class="run" cx="50" cy="50" r="48" fill="none" stroke="${light}" stroke-width="2.4" stroke-dasharray="${level >= 2 ? '34 16.3' : '62 38.5'}"/>`
+  // plates at the corners
+  if (level >= 2) for (const d of [135, 180, 225]) front += shape(main, [at(d - 11, 44), at(d - 7, 54), at(d, d === 180 ? 60 : 56), at(d + 7, 54), at(d + 11, 44)]) + shape(light, [at(d - 4, 48), at(d, 54), at(d + 4, 48)])
+  // a crown on top
+  if (level >= 4) front += shape(light, ['32,6', '30,-14', '40,-4', '50,-19', '60,-4', '70,-14', '68,6', '50,1']) + shape(main, ['47,-3', '50,-9', '53,-3', '50,1'])
+  else if (level >= 2) front += shape(light, [at(-13, 45), at(-8, 54), at(0, level >= 3 ? 65 : 59), at(8, 54), at(13, 45)]) + shape(main, [at(-4, 49), at(0, 56), at(4, 49)])
+  return `<svg class="bk-frame" viewBox="-20 -20 140 140" width="${size * 1.4}" height="${size * 1.4}" aria-hidden="true"><g>${back}</g><g class="face"></g>${front}</svg>`
+}
+
 /** Round portrait, `size` px. ring = team or accent colour. */
 export function portrait(hero: string, size: number, ring?: string): string {
   const a = accentOf(hero)

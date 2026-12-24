@@ -1,7 +1,7 @@
 // Destructible structures: axis-aligned chunks with HP and material, hierarchical
 // fracture (big -> 8 smaller -> debris), a support graph, falling groups, debris
 // bodies. Deterministic: fixed iteration order, seeded rng only, no wall clock.
-import { makeObb, terrainAt, capsuleContacts, type Contact } from './geom'
+import { makeObb, terrainAt, capsuleContacts, touchObb, type Contact } from './geom'
 import { LIMITS, type Chunk, type Debris, type Group } from './phys'
 import { MAT, matIndex, type MaterialId } from './materials'
 import { next } from '../rng'
@@ -21,6 +21,7 @@ function placeObb(w: World, c: Chunk): number {
   const b = makeObb(idx, { x: c.x, y: c.y, z: c.z }, { x: c.hx, y: c.hy, z: c.hz }, 0, 0, 0, SURF[c.mat] ?? 'stone')
   b.chunk = true
   w.geo.obbs[idx] = b
+  touchObb(w.geo, idx)
   return idx
 }
 function moveObb(w: World, c: Chunk): void {
@@ -65,7 +66,7 @@ function addChunk(w: World, c: Omit<Chunk, 'obb' | 'alive'>): number {
 
 export function newStruct(w: World, name: string): number {
   const id = w.phys.structs.length
-  w.phys.structs.push({ id, name, dirty: false, chunks: [] })
+  w.phys.structs.push({ id, name, dirty: false, chunks: [], vol: 0 })
   return id
 }
 
@@ -89,6 +90,7 @@ export function addBox(w: World, st: number, mat: MaterialId, cx: number, cy: nu
         const hp = hpOf(mi, sx, sy, sz)
         const ground = terrainAt(w.geo.hf, x, z)?.h ?? -1e9
         const anchored = fixed || y - sy <= ground + 0.06
+        w.phys.structs[st]!.vol += 8 * sx * sy * sz
         addChunk(w, { mat: mi, x, y, z, hx: sx, hy: sy, hz: sz, hp, maxHp: hp, struct: st, anchored, burn: 0 })
         n++
       }
@@ -256,6 +258,7 @@ export function damageChunks(w: World, x: number, y: number, z: number, radius: 
 
 // --- support graph and falling groups ------------------------------------------------
 const EPS = 0.04
+const STAND = 0.68 // part of a building's volume that must be left, else it collapses
 function touching(a: Chunk, b: Chunk): boolean {
   return Math.abs(a.x - b.x) <= a.hx + b.hx + EPS && Math.abs(a.y - b.y) <= a.hy + b.hy + EPS && Math.abs(a.z - b.z) <= a.hz + b.hz + EPS
 }
@@ -266,6 +269,14 @@ function checkSupport(w: World, sid: number): number {
   const s = p.structs[sid]!
   s.dirty = false
   const ids = s.chunks.filter(i => p.chunks[i]!.alive).sort((a, b) => a - b)
+  // a building that lost a third of its body gives up: only its footing still holds, the rest comes down
+  let vol = 0
+  for (const i of ids) vol += 8 * p.chunks[i]!.hx * p.chunks[i]!.hy * p.chunks[i]!.hz
+  if (s.vol > 8 && vol < s.vol * STAND) for (const i of ids) {
+    const c = p.chunks[i]!
+    if (c.anchored && c.hy * 2 > 0.5) c.anchored = false
+    if (c.anchored && c.y + c.hy > (terrainAt(w.geo.hf, c.x, c.z)?.h ?? 0) + 0.6) c.anchored = false
+  }
   // grid of 1 m cells for neighbour lookup
   const cell = new Map<number, number[]>()
   const key = (x: number, y: number, z: number): number => (Math.floor(x) + 512) * 1048576 + (Math.floor(y) + 512) * 1024 + (Math.floor(z) + 512)
@@ -493,7 +504,7 @@ function stepDebris(w: World): void {
 }
 
 // --- elements, fire -----------------------------------------------------------------
-const JOULES_PER_DMG = 300
+const JOULES_PER_DMG = 750
 /**
  * An element attack at a point (docs/specs/element-rules.md): damage becomes energy.
  * Earth hits harder on stone-like material, fire ignites wood and melts ice, water and air are weak.
@@ -504,7 +515,7 @@ export function worldHit(w: World, x: number, y: number, z: number, r: number, d
   let e = dmg * JOULES_PER_DMG * (elem === 4 || elem === 2 ? 0.5 : elem === 1 ? 0.6 : 1)
   const stoneLike = elem === 3
   if (stoneLike) e *= 1.5
-  const res = damageChunks(w, x, y, z, Math.max(0.5, r), e, dirx, dirz, Math.min(10, 2 + dmg * 0.2))
+  const res = damageChunks(w, x, y, z, Math.max(0.5, r), e, dirx, dirz, Math.min(15, 3 + dmg * 0.35))
   if (elem === 1) {
     for (let i = 0; i < p.chunks.length; i++) {
       const c = p.chunks[i]!

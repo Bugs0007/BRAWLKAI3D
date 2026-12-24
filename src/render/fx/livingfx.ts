@@ -34,6 +34,7 @@ export class LivingFx {
   event(e: SimEvent): void {
     const v = this.v, h = this.h
     if (e.kind === 'crater') {
+      this.h.decals.drop(e.x, e.z, e.a * 1.3 + 1)
       const y = h.groundAt(e.x, e.z, e.y)
       v.pebbles(e.x, y, e.z, 8 + e.a * 4, 5 + e.a, 0.12 + e.a * 0.02)
       v.dirt(e.x, y, e.z, 0.6 + e.a * 0.3)
@@ -118,7 +119,25 @@ export class LivingFx {
     }
   }
 
+  /** Stones that hover after a thump: they shake loose, rise and turn slowly. */
+  private rocks(world: World, dt: number): void {
+    const h = this.h, v = this.v
+    for (const r of world.rocks) {
+      const c = rockColor(r.id)
+      const a = h.time * 1.4 + r.id
+      const k = r.size * Math.min(1, r.t / 6)
+      const y = r.y + Math.sin(h.time * 3 + r.id) * 0.07
+      h.solid.rock0.now(r.x, y, r.z, a * 0.7, a, a * 0.4, k, k, k, c[0], c[1], c[2])
+      if (r.t < 4) {
+        v.pebbles(r.x, r.y, r.z, 3, 4, 0.12)
+        v.dust(r.x, r.y, r.z, 0.4, DIRT)
+        h.decals.add(r.x, h.groundAt(r.x, r.z, r.y + 0.3), r.z, { tile: TILE.CRACK, r: 0.9, life: 6, color: SOIL, alpha: 0.9 })
+      } else if (emitN(dt * 7)) v.pebbles(r.x, y - k, r.z, 1, 0.8, 0.06)
+    }
+  }
+
   private objects(world: World, dt: number): void {
+    this.rocks(world, dt)
     const h = this.h, v = this.v
     for (const o of world.living.objs) {
       let s = this.objs.get(o)

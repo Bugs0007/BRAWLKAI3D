@@ -4,19 +4,24 @@
 // surface and its collider always agree. Pure numbers and dmath only.
 import { HILL, heightAt, SIZE, TERRACE } from './sky-temple-layout'
 import { makeObb, type Heightfield, type Obb } from '../../sim/physics/geom'
-import { atan2 } from '../../sim/dmath'
+import { atan2, cos, sin } from '../../sim/dmath'
 import type { Level, StructDef } from '../../sim/level/greybox'
+import type { Landmarks, SolidDef } from '../../sim/level/landmarks'
 import type { LevelLiving } from '../../sim/level/living'
+import { BLOCKS, D_COLUMNS, D_FLOATS, D_HOUSES, D_LANTERNS, D_MARKS, D_ORBS, D_PROPS, D_ROOFS, D_STAIRS, D_STALLS, D_STOREYS, D_WALLS, LAVA, NAV, PADS, RAILS, SPANS, spanAt } from './districts'
 
 const H90 = Math.PI / 2
-export type Region = 'temple' | 'pagoda' | 'court' | 'west' | 'rim'
+/** gorge, market, forge, crystal, arena: the outer islands, see isles.ts and districts.ts */
+export type Region = 'temple' | 'pagoda' | 'court' | 'west' | 'rim' | 'gorge' | 'market' | 'forge' | 'crystal' | 'arena'
+const MAIN: Record<string, boolean> = { temple: true, pagoda: true, court: true, west: true, rim: true }
+export const isMain = (r: Region): boolean => MAIN[r] === true
 
 /**
  * A curved tiled roof on a rectangle. hx, hz: half size at the eave. ix, iz: half size at the top (ridge or upper wall).
  * Height above the eave at slope position t (0 eave, 1 top): roofH(). gable: from this t up, the two short sides are
  * upright gables (0 = no hipped skirt, undefined = hipped to the top). up: corner lift in metres (visual only).
  */
-export type Roof = { region: Region; x: number; y: number; z: number; hx: number; hz: number; ix: number; iz: number; rise: number; sag: number; gable?: number; up: number; strips: number; ridge: number; tone: number }
+export type Roof = { region: Region; x: number; y: number; z: number; hx: number; hz: number; ix: number; iz: number; rise: number; sag: number; gable?: number; up: number; strips: number; ridge: number; tone: number; /** landmark; the main island finds it from the place */ mark?: string }
 export const roofH = (r: Roof, t: number): number => r.rise * ((1 - r.sag) * t + r.sag * t * t)
 
 const TY = TERRACE.y
@@ -42,7 +47,7 @@ export const ROOFS: Roof[] = [
   { region: 'court', x: 20.4, y: 4.2, z: -10.6, hx: 3.0, hz: 5.6, ix: 0, iz: 2.7, rise: 1.75, sag: 0.25, gable: 0.4, up: 0.5, strips: 3, ridge: 0.3, tone: 0 },
 ]
 
-export type Column = { region: Region; x: number; z: number; y0: number; y1: number; r: number; brackets: boolean }
+export type Column = { region: Region; x: number; z: number; y0: number; y1: number; r: number; brackets: boolean; mark?: string }
 export const COLUMNS: Column[] = []
 const col = (region: Region, x: number, z: number, y0: number, y1: number, r: number, brackets = true): void => {
   COLUMNS.push({ region, x, z, y0, y1, r, brackets })
@@ -63,7 +68,7 @@ for (const s of [-1, 1]) for (const e of [-1, 1]) {
 for (const s of [-1, 1]) for (const z of [-15, -12.1, -9.1, -6.2]) col('court', s * 18.7, z, 0.35, 4.6, 0.22)
 
 /** Plaster walls with a timber frame. axis: the direction the wall runs along. window: glowing lattice. */
-export type Wall = { region: Region; x: number; z: number; y0: number; y1: number; len: number; axis: 'x' | 'z'; t: number; window: boolean }
+export type Wall = { region: Region; x: number; z: number; y0: number; y1: number; len: number; axis: 'x' | 'z'; t: number; window: boolean; mark?: string }
 export const WALLS: Wall[] = [
   { region: 'temple', x: 0, z: TZ - CZ, y0: FLOOR, y1: 10.2, len: 22.8, axis: 'x', t: 0.16, window: false },
   { region: 'temple', x: -9.45, z: TZ + CZ, y0: FLOOR, y1: CT, len: 3.1, axis: 'x', t: 0.13, window: true },
@@ -74,14 +79,15 @@ for (const e of [-1, 1]) WALLS.push({ region: 'pagoda', x: PAGODA.x, z: PAGODA.z
 for (const s of [-1, 1]) WALLS.push({ region: 'court', x: s * 22.2, z: -10.6, y0: -0.6, y1: 4.7, len: 9.2, axis: 'z', t: 0.16, window: true })
 
 /** Solid upper storeys: the look is a plaster box with lattice windows and a rail. */
-export const STOREYS: { region: Region; x: number; z: number; y0: number; y1: number; hx: number; hz: number; bays: [number, number] }[] = [
+export type Storey = { region: Region; x: number; z: number; y0: number; y1: number; hx: number; hz: number; bays: [number, number]; mark?: string }
+export const STOREYS: Storey[] = [
   { region: 'temple', x: 0, z: TZ, y0: 11.7, y1: 17.2, hx: 7.4, hz: 3.7, bays: [6, 3] },
   { region: 'pagoda', x: PAGODA.x, z: PAGODA.z, y0: PB + 4.2, y1: PB + 8.0, hx: 2.75, hz: 2.75, bays: [3, 3] },
   { region: 'pagoda', x: PAGODA.x, z: PAGODA.z, y0: PB + 7.8, y1: PB + 11.6, hx: 2.25, hz: 2.25, bays: [3, 3] },
 ]
 
 /** Stairs: a ramp collider under visual steps. (x, z) is the middle of the top edge, dir the way down. */
-export type Stairs = { region: Region; x: number; z: number; y0: number; y1: number; hw: number; run: number; dir: 'z+' | 'x-' | 'x+' }
+export type Stairs = { region: Region; x: number; z: number; y0: number; y1: number; hw: number; run: number; dir: 'z+' | 'z-' | 'x-' | 'x+' }
 export const FRONT = TERRACE.z + TERRACE.hz
 export const STAIRS: Stairs[] = [
   { region: 'temple', x: 0, z: FRONT + 0.35, y0: 0, y1: TY, hw: 4.6, run: 5.6, dir: 'z+' },
@@ -94,7 +100,7 @@ export const bridgeY = (u: number): number => BRIDGE.y + BRIDGE.rise * (1 - u * 
 
 export const LANTERNS: { x: number; z: number; y: number; big: boolean }[] = []
 /** Floating stones off the rim. bob: metres of slow up and down travel. */
-export const FLOATS: { x: number; y: number; z: number; r: number; bob: number }[] = [
+export const FLOATS: { x: number; y: number; z: number; r: number; bob: number; ice?: boolean }[] = [
   { x: 55.5, y: 1.4, z: -22, r: 2.0, bob: 0 },
   { x: 55.5, y: 2.6, z: -29.5, r: 1.6, bob: 1.6 },
   { x: 49.5, y: 3.6, z: -36, r: 1.9, bob: 0 },
@@ -104,6 +110,14 @@ export const FLOATS: { x: number; y: number; z: number; r: number; bob: number }
   { x: -34.5, y: 1.6, z: 48.5, r: 2.0, bob: 0 },
 ]
 
+// the outer islands use the same lists, so they get the same solids and the same look
+ROOFS.push(...D_ROOFS)
+COLUMNS.push(...D_COLUMNS)
+WALLS.push(...D_WALLS)
+STOREYS.push(...D_STOREYS)
+STAIRS.push(...D_STAIRS)
+FLOATS.push(...D_FLOATS)
+
 /** STYLE[i] tells the scenery how to draw level.geo.obbs[i]. 'none' = drawn from the lists above. */
 export const STYLE: string[] = []
 
@@ -112,10 +126,10 @@ export const STYLE: string[] = []
 export type Part = StructDef['parts'][number] & { style?: string; slope?: { axis: 'x' | 'z'; dir: 1 | -1; k: number; end?: boolean } }
 
 /** A village house on flat ground: stone footing, timber frame, plaster, paper windows, stepped roof under tile panels. The ridge runs along x. */
-function house(x: number, z: number, hx: number, hz: number, h: number, door: 1 | -1, tone: string): Part[] {
+function house(x: number, z: number, hx: number, hz: number, h: number, door: 1 | -1, tone: string, y0 = 0): Part[] {
   const p: Part[] = []
   const put = (style: string, mat: Part['mat'], px: number, py: number, pz: number, bx: number, by: number, bz: number): Part => {
-    const q: Part = { mat, x: x + px, y: py, z: z + pz, hx: bx, hy: by, hz: bz, style }
+    const q: Part = { mat, x: x + px, y: y0 + py, z: z + pz, hx: bx, hy: by, hz: bz, style }
     p.push(q)
     return q
   }
@@ -188,13 +202,13 @@ function fence(x0: number, z0: number, x1: number, z1: number): Part[] {
   return p
 }
 
-function stall(x: number, z: number, side: 1 | -1, cloth: string): Part[] {
+function stall(x: number, z: number, side: 1 | -1, cloth: string, y0 = 0): Part[] {
   const p: Part[] = []
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push({ mat: 'wood', x: x + sx * 1.5, y: 1.15, z: z + sz * 0.9, hx: 0.07, hy: 1.25 + (sz === side ? -0.1 : 0.1), hz: 0.07, style: 'post' })
-  p.push({ mat: 'wood', x, y: 0.5, z: z + side * 0.75, hx: 1.45, hy: 0.5, hz: 0.3, style: 'crate' })
-  p.push({ mat: 'wood', x, y: 1.06, z: z + side * 0.75, hx: 1.6, hy: 0.06, hz: 0.42, style: 'plank' })
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push({ mat: 'wood', x: x + sx * 1.5, y: y0 + 1.15, z: z + sz * 0.9, hx: 0.07, hy: 1.25 + (sz === side ? -0.1 : 0.1), hz: 0.07, style: 'post' })
+  p.push({ mat: 'wood', x, y: y0 + 0.5, z: z + side * 0.75, hx: 1.45, hy: 0.5, hz: 0.3, style: 'crate' })
+  p.push({ mat: 'wood', x, y: y0 + 1.06, z: z + side * 0.75, hx: 1.6, hy: 0.06, hz: 0.42, style: 'plank' })
   for (let k = 0; k < 3; k++) {
-    const q: Part = { mat: 'wood', x, y: 2.62 - k * 0.14, z: z + side * (-0.75 + k * 0.8), hx: 1.8, hy: 0.1, hz: 0.4, style: 'cloth-' + cloth }
+    const q: Part = { mat: 'wood', x, y: y0 + 2.62 - k * 0.14, z: z + side * (-0.75 + k * 0.8), hx: 1.8, hy: 0.1, hz: 0.4, style: 'cloth-' + cloth }
     q.slope = { axis: 'z', dir: side, k: 0.175 }
     p.push(q)
   }
@@ -202,25 +216,25 @@ function stall(x: number, z: number, side: 1 | -1, cloth: string): Part[] {
 }
 
 /** The village gate: vermilion posts, two beams, a small tiled roof on top. */
-function gate(x: number, z: number): Part[] {
+function gate(x: number, z: number, y0 = 0): Part[] {
   const p: Part[] = []
   const w = 4
   for (const s of [-1, 1]) {
-    p.push({ mat: 'stone', x: x + s * w, y: 0.1, z, hx: 0.55, hy: 0.55, hz: 0.55, style: 'stone' })
-    p.push({ mat: 'wood', x: x + s * w, y: 3.45, z, hx: 0.3, hy: 2.8, hz: 0.3, style: 'lacquer' })
-    for (const e of [-1, 1]) p.push({ mat: 'wood', x: x + s * w, y: 1.4, z: z + e * 0.95, hx: 0.16, hy: 1.8, hz: 0.16, style: 'lacquer' })
-    p.push({ mat: 'wood', x: x + s * w, y: 2.6, z, hx: 0.12, hy: 0.14, hz: 0.8, style: 'lacquer' }) // hold the rear posts
-    for (const e of [-1, 1]) p.push({ mat: 'wood', x: x + s * w, y: 2.6, z: z + e * 0.95, hx: 0.2, hy: 0.16, hz: 0.2, style: 'gold' })
+    p.push({ mat: 'stone', x: x + s * w, y: y0 + 0.1, z, hx: 0.55, hy: 0.55, hz: 0.55, style: 'stone' })
+    p.push({ mat: 'wood', x: x + s * w, y: y0 + 3.45, z, hx: 0.3, hy: 2.8, hz: 0.3, style: 'lacquer' })
+    for (const e of [-1, 1]) p.push({ mat: 'wood', x: x + s * w, y: y0 + 1.4, z: z + e * 0.95, hx: 0.16, hy: 1.8, hz: 0.16, style: 'lacquer' })
+    p.push({ mat: 'wood', x: x + s * w, y: y0 + 2.6, z, hx: 0.12, hy: 0.14, hz: 0.8, style: 'lacquer' }) // hold the rear posts
+    for (const e of [-1, 1]) p.push({ mat: 'wood', x: x + s * w, y: y0 + 2.6, z: z + e * 0.95, hx: 0.2, hy: 0.16, hz: 0.2, style: 'gold' })
   }
-  p.push({ mat: 'wood', x, y: 5.05, z, hx: 4.9, hy: 0.24, hz: 0.18, style: 'lacquer' })
-  p.push({ mat: 'wood', x, y: 5.75, z, hx: 0.75, hy: 0.46, hz: 0.12, style: 'plaque' })
-  p.push({ mat: 'wood', x, y: 6.45, z, hx: 5.5, hy: 0.24, hz: 0.3, style: 'lacquer' })
+  p.push({ mat: 'wood', x, y: y0 + 5.05, z, hx: 4.9, hy: 0.24, hz: 0.18, style: 'lacquer' })
+  p.push({ mat: 'wood', x, y: y0 + 5.75, z, hx: 0.75, hy: 0.46, hz: 0.12, style: 'plaque' })
+  p.push({ mat: 'wood', x, y: y0 + 6.45, z, hx: 5.5, hy: 0.24, hz: 0.3, style: 'lacquer' })
   for (const s of [-1, 1] as const) {
-    const q: Part = { mat: 'wood', x, y: 6.86, z: z + s * 0.5, hx: 6.0, hy: 0.17, hz: 0.5, style: 'roof-blue' }
+    const q: Part = { mat: 'wood', x, y: y0 + 6.86, z: z + s * 0.5, hx: 6.0, hy: 0.17, hz: 0.5, style: 'roof-blue' }
     q.slope = { axis: 'z', dir: s, k: 0.42, end: true }
     p.push(q)
   }
-  p.push({ mat: 'wood', x, y: 7.16, z, hx: 6.0, hy: 0.15, hz: 0.16, style: 'ridge-blue' })
+  p.push({ mat: 'wood', x, y: y0 + 7.16, z, hx: 6.0, hy: 0.15, hz: 0.16, style: 'ridge-blue' })
   return p
 }
 
@@ -238,6 +252,9 @@ function structures(): StructDef[] {
   S.push({ name: 'stall a', parts: stall(-4.2, 32.6, 1, 'red') })
   S.push({ name: 'stall b', parts: stall(4.6, 32.4, 1, 'blue') })
   S.push({ name: 'stall c', parts: stall(2.6, 40.4, -1, 'gold') })
+  D_HOUSES.forEach((h, i) => S.push({ name: `market house ${i}`, parts: house(h.x, h.z, h.hx, h.hz, h.h, h.door, h.tone, h.y) }))
+  D_STALLS.forEach((q, i) => S.push({ name: `market stall ${i}`, parts: stall(q.x, q.z, q.side, q.cloth, q.y) }))
+  S.push({ name: 'market gate', parts: gate(61.2, 52.4, 2) })
   S.push({ name: 'fence a', parts: fence(-20, 27.6, -20, 34) })
   S.push({ name: 'fence b', parts: fence(-20, 46.2, -5.5, 46.2) })
   S.push({ name: 'fence c', parts: fence(8, 46.2, 20, 46.2) })
@@ -256,10 +273,43 @@ function props(): LevelLiving['props'] {
   // court and temple
   put('crate', 15.4, -15.2); put('barrel', 14.3, -15.4); put('barrel', -15.2, 15.6); put('crate', -14.8, -15.3); put('tnt', -15.8, -15.4)
   put('barrel', 14.6, -29.2); put('crate', -14.8, -29); put('crate', -14.7, -30)
+  for (const [kind, x, z] of D_PROPS) put(kind, x, z)
   return P
 }
 
+// ---- landmarks: what can break, and what falls with it ----------------------------------------
+/** single things that break alone: health */
+const SOLO: Record<string, number> = { lantern: 9, lowwall: 22, capwall: 48, rail: 26, cheek: 40 }
+const MARKS: Landmarks['marks'] = [
+  { name: 'hall', keep: 0.6, above: ['hall top'] },
+  { name: 'hall top', keep: 0, above: [] },
+  { name: 'bell tower', keep: 0.5, above: [] },
+  { name: 'drum tower', keep: 0.5, above: [] },
+  { name: 'pagoda 1', keep: 0.5, above: ['pagoda 2'] },
+  { name: 'pagoda 2', keep: 0, above: ['pagoda 3'] },
+  { name: 'pagoda 3', keep: 0, above: [] },
+  { name: 'gallery west', keep: 0.5, above: [] },
+  { name: 'gallery east', keep: 0.5, above: [] },
+  { name: 'bridge', keep: 0.5, above: [] },
+  ...D_MARKS,
+]
+const mark = (name: string): number => {
+  let i = MARKS.findIndex(m => m.name === name)
+  if (i < 0) i = MARKS.push({ name, keep: 0, above: [] }) - 1
+  return i
+}
+/** The landmark a building part belongs to, from its region and place. */
+function markOf(region: Region, x: number, y: number, z: number): number {
+  if (region === 'pagoda') return mark(y > PB + 7.7 ? 'pagoda 3' : y > PB + 4.1 && y !== PB + 7.1 ? 'pagoda 2' : y === PB + 7.1 ? 'pagoda 2' : 'pagoda 1')
+  if (region === 'court') return mark(x < 0 ? 'gallery west' : 'gallery east')
+  if (Math.abs(x) > 15 && z > -33) return mark(x < 0 ? 'drum tower' : 'bell tower')
+  return mark(y > 11.5 ? 'hall top' : 'hall')
+}
+
 export function buildSkyTemple(): Level {
+  const solids: SolidDef[] = []
+  /** the next boxes belong to this landmark (null: they never break) */
+  let now: SolidDef = null
   const half = SIZE / 2
   const h: number[] = []
   for (let j = 0; j <= SIZE; j++) for (let i = 0; i <= SIZE; i++) h.push(heightAt(i - half, j - half))
@@ -270,6 +320,8 @@ export function buildSkyTemple(): Level {
   const box = (style: string, cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, yaw = 0, pitch = 0): number => {
     obbs.push(makeObb(obbs.length, { x: cx, y: cy, z: cz }, { x: hx, y: hy, z: hz }, yaw, pitch))
     STYLE.push(style)
+    const own = SOLO[style]
+    solids.push(now ?? (own ? { mark: mark(`${style} ${obbs.length}`), hp: own, support: true } : null))
     return obbs.length - 1
   }
   /** A slab whose top face goes from (d0, y0) to (d1, y1); d is measured from (x, z) along the direction yaw points to. */
@@ -282,8 +334,9 @@ export function buildSkyTemple(): Level {
     const nu = run / len
     const d = (d0 + d1) / 2 - (nd * th) / 2
     const y = (y0 + y1) / 2 - (nu * th) / 2
-    const sx = yaw === 0 ? 0 : yaw === H90 ? 1 : yaw === -H90 ? -1 : 0
-    const sz = yaw === 0 ? 1 : yaw === Math.PI ? -1 : 0
+    const flat = yaw === 0 || yaw === H90 || yaw === -H90 || yaw === Math.PI
+    const sx = flat ? (yaw === H90 ? 1 : yaw === -H90 ? -1 : 0) : sin(yaw)
+    const sz = flat ? (yaw === 0 ? 1 : yaw === Math.PI ? -1 : 0) : cos(yaw)
     box(style, x + sx * d, y, z + sz * d, hw, th / 2, len / 2, yaw, a)
   }
 
@@ -315,18 +368,26 @@ export function buildSkyTemple(): Level {
   for (const s of [-1, 1]) box('podium', s * 20.5, -0.15, -10.6, 2.2, 0.5, 5.1)
 
   for (const st of STAIRS) {
-    const yaw = st.dir === 'z+' ? 0 : st.dir === 'x+' ? H90 : -H90
+    const yaw = st.dir === 'z+' ? 0 : st.dir === 'z-' ? Math.PI : st.dir === 'x+' ? H90 : -H90
     slab('none', st.x, st.z, yaw, st.run, st.y0, 0, st.y1, st.hw, 0.5)
   }
-  for (const c of COLUMNS) box('none', c.x, (c.y0 + c.y1) / 2, c.z, c.r * 0.92, (c.y1 - c.y0) / 2, c.r * 0.92)
+  for (const c of COLUMNS) {
+    now = { mark: c.mark ? mark(c.mark) : markOf(c.region, c.x, c.y0, c.z), hp: 14 + c.r * 70, support: true }
+    box('none', c.x, (c.y0 + c.y1) / 2, c.z, c.r * 0.92, (c.y1 - c.y0) / 2, c.r * 0.92)
+  }
   for (const w of WALLS) {
     const a = w.axis === 'x'
+    now = { mark: w.mark ? mark(w.mark) : markOf(w.region, w.x, w.y0, w.z), hp: w.window ? 26 : 45, support: true }
     box('none', w.x, (w.y0 + w.y1) / 2, w.z, a ? w.len / 2 : w.t, (w.y1 - w.y0) / 2, a ? w.t : w.len / 2)
   }
-  for (const s of STOREYS) box('none', s.x, (s.y0 + s.y1) / 2, s.z, s.hx, (s.y1 - s.y0) / 2, s.hz)
+  for (const s of STOREYS) {
+    now = { mark: s.mark ? mark(s.mark) : markOf(s.region, s.x, s.y0, s.z), hp: s.hx > 5 ? 110 : 60, support: true }
+    box('none', s.x, (s.y0 + s.y1) / 2, s.z, s.hx, (s.y1 - s.y0) / 2, s.hz)
+  }
 
   // --- roofs: strips of slabs that follow the curve
   for (const r of ROOFS) {
+    now = { mark: r.mark ? mark(r.mark) : markOf(r.region, r.x, r.y, r.z), hp: r.hx > 8 ? 48 : 30, support: false }
     const zr = r.ix >= r.iz // the ridge (or the long side) runs along x
     const at = (a: number, b: number, t: number): number => a + (b - a) * t
     for (let k = 0; k < r.strips; k++) {
@@ -349,6 +410,8 @@ export function buildSkyTemple(): Level {
     }
   }
 
+  now = null
+
   // --- walls for wall runs and wall kicks, 3.4 m apart, beside the court
   for (const s of [-1, 1]) {
     box('capwall', s * 19.4, 1.9, 8.6, 0.3, 2.9, 4.4)
@@ -366,6 +429,7 @@ export function buildSkyTemple(): Level {
     LANTERNS.push({ x: s * 12.6, z: -26.8, y: TY, big: false }, { x: s * 5.6, z: -28.4, y: TY, big: false }, { x: s * 17.6, z: 1.6, y: heightAt(s * 17.6, 1.6), big: false }, { x: s * 17.6, z: -3.8, y: heightAt(s * 17.6, -3.8), big: false })
   }
   LANTERNS.push({ x: 28.4, z: -5.2, y: heightAt(28.4, -5.2), big: false }, { x: 28.4, z: -0.6, y: heightAt(28.4, -0.6), big: false }, { x: -26.4, z: -5.6, y: heightAt(-26.4, -5.6), big: false }, { x: -26.4, z: -0.8, y: heightAt(-26.4, -0.8), big: false })
+  LANTERNS.push(...D_LANTERNS)
   for (const l of LANTERNS) {
     const k = l.big ? 1.25 : 1
     box('lantern', l.x, l.y + 0.95 * k - 0.1, l.z, 0.3 * k, 0.95 * k + 0.1, 0.3 * k)
@@ -374,7 +438,9 @@ export function buildSkyTemple(): Level {
   // --- bridge
   {
     const B = BRIDGE
+    now = { mark: mark('bridge'), hp: 30, support: true }
     for (let k = 0; k < B.n; k++) {
+      now = { mark: mark('bridge'), hp: 30, support: true }
       const u0 = -1 + (2 * k) / B.n
       const u1 = -1 + (2 * (k + 1)) / B.n
       const x0 = B.x + u0 * B.half
@@ -383,14 +449,39 @@ export function buildSkyTemple(): Level {
       const y1 = bridgeY(u1)
       if (u1 <= 0.001) slab('none', B.x, B.z, -H90, -(x0 - B.x), y0, -(x1 - B.x), y1, B.w, 0.3)
       else slab('none', B.x, B.z, H90, x1 - B.x, y1, x0 - B.x, y0, B.w, 0.3)
+      now = { mark: mark('bridge'), hp: 9, support: false }
       for (const s of [-1, 1]) box('none', (x0 + x1) / 2, (y0 + y1) / 2 + 0.4, B.z + s * (B.w - 0.05), (x1 - x0) / 2, 0.45, 0.07)
     }
   }
 
+  // --- outer islands: single blocks, and the bridges between the islands
+  for (const q of BLOCKS) {
+    now = q.hp > 0 ? { mark: mark(q.mark ?? `${q.style} ${obbs.length}`), hp: q.hp, support: !q.free } : null
+    box(q.style, q.x, q.y, q.z, q.hx, q.hy, q.hz, q.yaw ?? 0, q.pitch ?? 0)
+  }
+  SPANS.forEach((q, i) => {
+    const m = mark(`span ${i}`)
+    const yaw = atan2(q.b[0] - q.a[0], q.b[2] - q.a[2])
+    const len = Math.sqrt((q.b[0] - q.a[0]) * (q.b[0] - q.a[0]) + (q.b[2] - q.a[2]) * (q.b[2] - q.a[2]))
+    for (let k = 0; k < q.n; k++) {
+      const p0 = spanAt(q, k / q.n)
+      const p1 = spanAt(q, (k + 1) / q.n)
+      now = { mark: m, hp: 34, support: true }
+      // the slab runs along the bridge: its low or high end first, both work
+      slab('none', q.a[0], q.a[2], yaw, ((k + 1) / q.n) * len, p1[1], (k / q.n) * len, p0[1], q.w, 0.28)
+      const y = (p0[1] + p1[1]) / 2 + 0.42
+      now = { mark: m, hp: 9, support: false }
+      const nx = cos(yaw), nz = -sin(yaw)
+      for (const s of [-1, 1]) box('none', (p0[0] + p1[0]) / 2 + nx * s * (q.w - 0.05), y, (p0[2] + p1[2]) / 2 + nz * s * (q.w - 0.05), 0.07, 0.42, len / q.n / 2, yaw)
+    }
+  })
+
+  now = null
   // --- floating stones
   const hazards: LevelLiving['hazards'] = []
+  hazards.push({ kind: 'lava', name: 'lava', spots: LAVA, dmg: 9, up: 15 })
   FLOATS.forEach((f, i) => {
-    const o = box('float', f.x, f.y - 0.6, f.z, f.r, 0.6, f.r)
+    const o = box(f.ice ? 'icefloat' : 'float', f.x, f.y - 0.6, f.z, f.r, 0.6, f.r)
     if (f.bob > 0) hazards.push({ kind: 'mover', name: `stone ${i}`, obb: o, ax: f.x, ay: f.y - 0.6, az: f.z, bx: f.x, by: f.y - 0.6 + f.bob, bz: f.z, speed: 0.6, pause: 1.2, phase: i * 1.7 })
   })
 
@@ -402,6 +493,11 @@ export function buildSkyTemple(): Level {
     spawns: [s(0, 11), s(5, 11), s(-5, 11), s(10, 11), s(0, -11), s(5, -11), s(-5, -11), s(10, -11)],
     labels: [],
     living: { hazards, props: props(), walls: [] },
+    pads: PADS,
+    rails: RAILS,
+    nav: NAV,
+    orbs: [[10, -8], [-12, 8], [24, 24], [-30, -20], ...D_ORBS],
     structures: structures(),
+    landmarks: { marks: MARKS, solids },
   }
 }
