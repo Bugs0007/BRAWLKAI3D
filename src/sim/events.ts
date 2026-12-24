@@ -35,6 +35,7 @@ export type EventKind =
   | 'guardbreak'
   | 'smash' // last hit of an air combo throws f far. src = attacker
   | 'throw' // a hard hit sends f flying, a = speed. src = attacker
+  | 'through' // a thrown body goes through a wall: a = its speed
   | 'breakout' // out of a combo with a shock wave. a = 0 paid with power, 1 by himself
   | 'charge'
   | 'shoot' // a = charge 0..1
@@ -50,6 +51,7 @@ export type EventKind =
   | 'transform'
   | 'denied'
   | 'clash'
+  | 'mix' // two elements meet: a = MIX (abilities/elements.ts), f = owner, src = the other fighter
   | 'dragon' // a: 0 called, 1 bite, 2 end
   | 'defend' // a defence skill starts, a = 1 cloak 2 shell 3 stone 4 mirror
   | 'warded' // a defence worked: a = 1 shot absorbed, 2 shot reflected, 3 thorns, 4 counter
@@ -61,6 +63,7 @@ export type EventKind =
   | 'groundbounce' // heavy slam into the floor
   | 'shatter' // a chunk broke, a = material index
   | 'solid' // a column, wall or roof slab of a landmark broke: a = box index, x y z = the hit
+  | 'crack' // a permanent part of a building is hurt but stands: a = box index
   | 'demolish' // a whole landmark comes down: a = landmark index
   | 'collapse' // a group of chunks fell and broke, a = chunk count
   | 'pad' // a wind pad throws a fighter: a = pad index

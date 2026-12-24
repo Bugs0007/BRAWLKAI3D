@@ -51,7 +51,7 @@ function shoot(w: World, f: Fighter, x: number, y: number, z: number, size: numb
   w.shots.push({
     id: w.nextShot++, owner: f.id, x, y, z, dx: -sin(yaw) / l, dy: up / l, dz: -cos(yaw) / l,
     speed: 25 - wait, born: w.tick, life: 80, dmg: dmg * dmgMul(f), r: size, kb: near ? 0.6 : 5 + size * 5, up: near ? 0 : 2.5, pierce: 0, explode: size > 0.6 && !near ? 1.8 : 0, stun: near ? 0.36 : 0.3, burn: 0,
-    grav: 2, homing: 0.25, cal: 8, shape: SHAPES.indexOf('rock'), tint: 0x9a7a58, hit: [], elem: 3, crater: 0, ground: false, slow: 0,
+    grav: 2, homing: 0.25, cal: 8, shape: SHAPES.indexOf('rock'), tint: 0x9a7a58, hit: [], elem: 3, crater: 0, ground: false, slow: 0, hold: 0, wall: -1,
   })
 }
 

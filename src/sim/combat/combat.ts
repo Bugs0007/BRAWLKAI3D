@@ -13,9 +13,10 @@ import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
+import { coiled } from '../abilities/dragon'
 import { SHIFT_STATES } from '../movement/flow'
 import { comboDmg, comboStun, comboTick } from './breakout'
-import { THROW, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/throw'
+import { THROW, WEIGHT, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/throw'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
 
@@ -331,11 +332,12 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
   }
   // guard: attacker must be in front of the guarding fighter
   const [gx, gz] = fwd(t.facing)
-  if (t.act === ACT.GUARD && -(kx * gx + kz * gz) >= C.guard.arc_cos) {
+  const coil = t.act === ACT.GUARD && coiled(w, t) // his dragon is around him
+  if (t.act === ACT.GUARD && (coil || -(kx * gx + kz * gz) >= C.guard.arc_cos)) {
     dmg *= C.guard.damage_mult
     kb *= C.guard.knockback_mult
     up = 0
-    t.guardHp -= dmgIn
+    t.guardHp -= coil ? dmgIn * 0.5 : dmgIn
     t.counterT = MOVES.counterWindow
     t.hitstop = a.hitstop = Math.max(a.hitstop, ticks(C.guard.hitstop))
     if (t.guardHp <= 0) {
@@ -380,8 +382,10 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     t.reactH = 1
     t.reactT = 0
   }
-  a.hitstop = Math.max(a.hitstop, hitstop)
-  t.hitstop = Math.max(t.hitstop, hitstop)
+  // a blow with the body freezes both, a shot from far away only the one it hits
+  const gx2 = t.pos.x - a.pos.x, gz2 = t.pos.z - a.pos.z
+  if (gx2 * gx2 + gz2 * gz2 < 20) a.hitstop = Math.max(a.hitstop, hitstop)
+  t.hitstop = Math.max(t.hitstop, hitstop + (heavy && hitstop > 7 ? WEIGHT.late : 0))
   applyDamage(w, a, t, dmg)
   emit(w, 'hit', t, dmg)
   pushBack(w, t, kx, kz, kb, up)
@@ -410,8 +414,8 @@ function pushBack(w: World, t: Fighter, kx: number, kz: number, kb: number, up: 
     } else launchFighter(t, kx, kz, kb, up)
     return
   }
-  t.kbX = kx * kb
-  t.kbZ = kz * kb
+  t.kbX = kx * kb * WEIGHT.push
+  t.kbZ = kz * kb * WEIGHT.push
   t.kbT = ticks(C.knockback_time)
   if (up > 0) {
     t.vel.y = up
@@ -500,7 +504,7 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
 function koThrow(w: World, t: Fighter, kx: number, kz: number): void {
   const last = w.winner >= 0
   throwFar(w, t, kx, kz, last ? THROW.final : THROW.ko)
-  const n = last ? 14 : 8
+  const n = last ? 20 : 14
   t.hitstop = Math.max(t.hitstop, n)
   const k = w.fighters[t.lastHitBy]
   if (k && k !== t) k.hitstop = Math.max(k.hitstop, n)
@@ -535,7 +539,7 @@ export function deadTick(w: World, f: Fighter): void {
   f.respawnT -= 1
   if (f.respawnT > 0) return
   f.corpse = 0
-  f.smash = f.launchT = f.stagger = f.hitstop = f.downT = 0
+  f.smash = f.launchT = f.stagger = f.hitstop = f.downT = f.burst = 0
   f.grounded = false
   f.pos.x = f.spawn.x
   f.pos.y = f.spawn.y
@@ -552,6 +556,7 @@ export function deadTick(w: World, f: Fighter): void {
   f.guardHp = C.guard.max
   f.poise = heroCombat(f.hero).poise
   f.stam = 100
+  f.mana = 100
   f.hang = f.follow = f.strN = f.bufST = 0
   emit(w, 'respawn', f)
 }

@@ -9,7 +9,7 @@ import { combat as CB } from '../sim/combat/tuning'
 import type { Tuning } from '../sim/movement/tuning'
 import type { World } from '../sim/world'
 import type { SimEvent } from '../sim/events'
-import { abilityOf } from '../sim/abilities/engine'
+import { abilityOf, MANA, manaCost } from '../sim/abilities/engine'
 import { formDef, formLevel, layerOf, maxForms, POWER } from '../sim/abilities/forms'
 import { sound } from '../audio/sound'
 import { accentOf, el, injectTheme, mix, type Accent } from './ui/theme'
@@ -114,6 +114,12 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-brk{position:fixed;left:50%;top:78%;transform:translate(-50%,0) skewX(-8deg);padding:7px 18px;font-size:19px;font-weight:900;letter-spacing:.1em;color:#1a0f08;background:linear-gradient(#fff6c8,#ffc23a);box-shadow:0 0 22px rgba(255,190,60,.7);opacity:0;transition:opacity .08s;pointer-events:none}
 .bk-brk.on{opacity:1;animation:bk-brk .22s ease-in-out infinite alternate}
 @keyframes bk-brk{to{transform:translate(-50%,0) skewX(-8deg) scale(1.07)}}
+.bk-mana{position:absolute;left:104px;bottom:calc(100% - 2px);width:206px;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.1em;color:#bfe0ff;text-shadow:0 1px 3px #000}
+.bk-mana .tr{position:relative;flex:1;height:11px;transform:skewX(-18deg);background:rgba(13,9,18,.85);box-shadow:0 0 0 1.5px rgba(140,190,255,.6);overflow:hidden}
+.bk-mana .tr i{position:absolute;inset:0;transform-origin:left;background:linear-gradient(180deg,rgba(255,255,255,.5),transparent 40%,rgba(0,0,0,.2)),linear-gradient(90deg,#2a5cff,#5cc8ff)}
+.bk-mana em{font-style:normal;min-width:24px;text-align:right}
+.bk-mana.low .tr i{background:#7a5cff}
+.bk-mana.no .tr{animation:bk-no .3s;box-shadow:0 0 0 2px #ff4a3d}
 .bk-guard{flex:1;height:4px;background:rgba(0,0,0,.6);transform:skewX(-18deg)}
 .bk-guard i{display:block;height:100%;background:#9fdcff;transform-origin:left}
 .bk-charms{display:flex;gap:7px;padding:0 3px}
@@ -244,6 +250,7 @@ export class PlayHud {
   private world: World | null = null
   private params = new URLSearchParams(location.search)
   private rightOffset: number
+  private mana!: { root: HTMLElement; bar: HTMLElement; num: HTMLElement; no: number }
   private stam!: { root: HTMLElement; fill: HTMLElement }
   private me: { plate: HTMLDivElement; emblem: HTMLElement; name: HTMLElement; form: HTMLElement; hp: HTMLElement; fill: HTMLElement; trail: HTMLElement; seg: HTMLElement; text: HTMLElement; guard: HTMLElement; charms: HTMLElement; elem: HTMLElement }
   private hero = ''
@@ -308,13 +315,14 @@ export class PlayHud {
       '<div class="plate"></div><div class="emblem"></div><div class="elem"></div><div class="name"><span class="nm"></span><span class="form-name bk-form"></span></div>' +
       '<div class="bk-pow"><div class="tr"><i></i><u></u><s></s></div></div>' +
       '<div class="bk-hp"><i class="trail"></i><i class="fill"></i><i class="seg"></i></div>' +
-      '<div class="bk-under"><span id="chtext"></span><span class="bk-guard"><i></i></span><span class="bk-charms"></span></div>' +
+      '<div class="bk-under"><span id="chtext"></span><span class="bk-guard"><i></i></span><span class="bk-charms"></span></div><div class="bk-mana"><b>MANA</b><span class="tr"><i></i></span><em></em></div>' +
       '<div class="bk-call">' + kbd('T') + '<span><small></small><b></b></span></div>'
     const q = (s: string): HTMLElement => plate.querySelector(s)!
     this.me = { plate, emblem: q('.emblem'), name: q('.nm'), form: q('.form-name'), hp: q('.bk-hp'), fill: q('.fill'), trail: q('.trail'), seg: q('.seg'), text: q('#chtext'), guard: q('.bk-guard i'), charms: q('.bk-charms'), elem: q('.elem') }
 
     this.brk.innerHTML = kbd('CAPS') + ' BREAK FREE'
     this.root.appendChild(this.brk)
+    this.mana = { root: q('.bk-mana'), bar: q('.bk-mana i'), num: q('.bk-mana em'), no: 0 }
     this.pow = { root: q('.bk-pow'), bar: q('.bk-pow .tr i'), call: q('.bk-call'), line: q('.bk-call small'), name: q('.bk-call b') }
     this.card = el('div', 'bk-card', '', this.root)
     this.fresh = el('div', 'bk-new', '', this.root)
@@ -472,6 +480,7 @@ export class PlayHud {
           if (e.f === 0) {
             const s = this.slots.find(o => o.k === e.a)
             if (s) s.noT = now + 320
+            if (f && f.mana < manaCost(e.a)) this.mana.no = now + 320
           }
           break
         case 'hit':
@@ -780,6 +789,12 @@ export class PlayHud {
       }
     })
     this.updatePower(f, now)
+    this.put('mana', f.mana.toFixed(0), v => {
+      this.mana.bar.style.transform = `scaleX(${(Number(v) / MANA.max).toFixed(2)})`
+      this.mana.num.textContent = v
+      this.mana.root.classList.toggle('low', Number(v) < 18)
+    })
+    this.put('manano', String(now < this.mana.no), v => this.mana.root.classList.toggle('no', v === 'true'))
 
     this.put('ch', f.act === ACT.CHARGE ? (Math.min(1, f.actT / 60)).toFixed(2) : '0', v => (this.chargeRing.style.strokeDashoffset = String(100.5 * (1 - Number(v)))))
 
@@ -791,8 +806,10 @@ export class PlayHud {
       const locked = (ab.minForm ?? 0) > formLevel(f)
       const total = (ab.charges ?? 1) > 1 && f.ch[s.k]! > 0 ? 12 : Math.max(1, ab.cd * 60)
       const secs = left / 60
+      // not enough mana: the icon fills up like a cooldown, without a number
+      const lack = f.mana < manaCost(s.k) ? 1 - f.mana / manaCost(s.k) : 0
       const text = locked ? `FORM ${ab.minForm}\nPRESS ${keyText('T')}` : secs > 0.05 ? (secs >= 3 ? String(Math.ceil(secs)) : secs.toFixed(1)) : ''
-      this.slot(s, now, locked ? 1 : left / total, text, (ab.charges ?? 1) > 1 ? String(f.ch[s.k]) : '', locked ? 'locked' : f.ch[s.k]! <= 0 ? 'cool' : '')
+      this.slot(s, now, locked ? 1 : Math.max(left / total, lack), text, (ab.charges ?? 1) > 1 ? String(f.ch[s.k]) : '', locked ? 'locked' : f.ch[s.k]! <= 0 || lack > 0 ? 'cool' : '')
       if (s.fill) {
         const ready = !locked && left <= 0 && f.ch[s.k]! > 0
         if (ready && !this.dragonReady && !document.body.classList.contains('bk-menu')) {

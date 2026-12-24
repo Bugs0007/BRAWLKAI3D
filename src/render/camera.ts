@@ -60,6 +60,19 @@ export class CameraRig {
     this.trauma = Math.min(1, Math.max(this.trauma, a) + Math.min(this.trauma, a) * 0.15)
   }
 
+  /** Tons reach the ground: slow and deep, 0..1. */
+  quake(a: number): void {
+    this.tremor = Math.min(1, Math.max(this.tremor, a) + Math.min(this.tremor, a) * 0.3)
+  }
+  private tremor = 0
+
+  /** A blow lands: the lens goes in for a moment (degrees) and the view nods (m/s). */
+  strike(deg: number, nod: number): void {
+    const k = 0.35 + 0.65 * this.feel
+    this.punchFov = Math.min(this.punchFov, -deg * k)
+    this.dipV -= nod * k
+  }
+
   /** A shove of the view in a world direction (hit direction), metres. */
   kick(x: number, y: number, z: number): void {
     this.kickV.set(x, y, z).multiplyScalar(this.feel)
@@ -194,17 +207,21 @@ export class CameraRig {
     this.lastYaw = aim
     const wantRoll = wall ? 0 : Math.max(-0.03, Math.min(0.03, -strafe * 0.0022 + yawV * 0.003))
     this.roll += (wantRoll - this.roll) * (1 - Math.exp(-7 * dt))
-    this.trauma = Math.max(0, this.trauma - dt * 1.7)
+    this.trauma = Math.max(0, this.trauma - dt * 1.9)
+    this.tremor = Math.max(0, this.tremor - dt * 0.85)
+    const q = this.tremor * this.tremor * this.feel * 2
     const sh = this.trauma * this.trauma * this.feel
     const n = (f: number, p: number): number => Math.sin(this.t * f + p) * 0.6 + Math.sin(this.t * f * 1.83 + p * 2.7) * 0.4
-    this.eu.set(pitch + sh * 0.034 * n(43, 0), yaw + sh * 0.026 * n(37, 2), this.roll + sh * 0.028 * n(33, 4))
+    this.camera.position.y += q * 0.1 * n(19, 1)
+    this.camera.position.x += q * 0.05 * n(14, 3)
+    this.eu.set(pitch + sh * 0.046 * n(41, 0) + q * 0.011 * n(16, 2), yaw + sh * 0.032 * n(35, 2), this.roll + sh * 0.036 * n(31, 4) + q * 0.014 * n(10, 5))
     this.camera.quaternion.copy(this.frameQ).multiply(this.qa.setFromEuler(this.eu))
 
     const near = wallHit && this.dist > free - 0.25 ? Math.min(this.dist - 0.8, this.dist - free + 0.2) : 0
     this.near = Math.max(0.08, near)
     this.punchFov *= Math.exp(-6 * dt)
     const fovWant = cameraSpec.fov + cameraSpec.fov_sprint_add * fast + this.punchFov
-    this.fov += (fovWant - this.fov) * (1 - Math.exp(-10 * dt))
+    this.fov += (fovWant - this.fov) * (1 - Math.exp((this.punchFov < -0.5 ? -26 : -10) * dt))
     if (Math.abs(this.camera.fov - this.fov) > 0.01 || Math.abs(this.camera.near - this.near) > 0.001) {
       this.camera.near = this.near
       this.camera.fov = this.fov

@@ -1,6 +1,8 @@
 // Building blocks: enveloped tones and noise bursts with a voice limit.
 // Every voice starts at zero gain and ramps, so there are no clicks.
 
+import { makeHeavy, type Heavy } from './heavy'
+
 export type Out = AudioNode
 
 export class Synth {
@@ -16,6 +18,45 @@ export class Synth {
       s = (s * 16807) % 2147483647
       d[i] = (s / 2147483647) * 2 - 1
     }
+  }
+
+  private readonly heavy = new Map<Heavy, AudioBuffer[]>()
+  private turn = 0
+
+  /** Make the heavy sounds: three of the hits, so two blows never sound the same. */
+  prepare(): void {
+    const sr = this.ctx.sampleRate
+    for (const k of ['thump', 'slam', 'boom', 'stone', 'wood', 'roar', 'gust', 'splash', 'flame'] as const) {
+      const many = k === 'thump' ? 3 : k === 'slam' || k === 'stone' ? 2 : 1
+      this.heavy.set(k, Array.from({ length: many }, (_, i) => {
+        const d = makeHeavy(k, sr, i + 1), b = this.ctx.createBuffer(1, d.length, sr)
+        b.copyToChannel(d as Float32Array<ArrayBuffer>, 0)
+        return b
+      }))
+    }
+  }
+
+  /** Play a heavy sound. rate: lower = bigger. lp: darker. */
+  hit(out: Out, k: Heavy, gain: number, rate = 1, at = 0, lp = 0): void {
+    const list = this.heavy.get(k)
+    if (!list || this.voices >= this.max + 8) return
+    const t = this.ctx.currentTime + at
+    const src = this.ctx.createBufferSource()
+    src.buffer = list[this.turn++ % list.length]!
+    const r = rate * (0.94 + Math.random() * 0.12)
+    src.playbackRate.value = r
+    const g = this.ctx.createGain()
+    g.gain.value = gain
+    g.connect(out)
+    const nodes: AudioNode[] = [g]
+    if (lp > 0) {
+      const f = this.ctx.createBiquadFilter()
+      f.type = 'lowpass'
+      f.frequency.value = lp
+      src.connect(f).connect(g)
+      nodes.push(f)
+    } else src.connect(g)
+    this.run(src, nodes, t, src.buffer.duration / r)
   }
 
   private env(out: Out, t: number, peak: number, attack: number, dur: number): GainNode {

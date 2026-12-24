@@ -395,6 +395,7 @@ export class Animator {
     if (mocapSprint || this.lock.l.w > 0.01 || this.lock.r.w > 0.01) this.contactLock(mocapSprint && grounded, hs, dt)
     else if (this.groundW > 0.02 && this.gaitW < 0.99) this.placeFeet(this.groundW * (1 - this.gaitW))
     if (this.rag?.on) this.ragPose(this.rag)
+    else if (this.rag && this.rag.rise > 0) this.ragRise(this.rag, dt)
     this.ch.root.updateMatrixWorld(true)
     updateSprings(this.ch, dt)
     this.lastState = state
@@ -404,6 +405,16 @@ export class Animator {
   /** knocked out: the ragdoll sets the pose (see ragdoll.ts) */
   rag: Ragdoll | null = null
   readonly bone = (name: string): THREE.Object3D | undefined => this.ch.rig.bones[name as BoneName]
+
+  private readonly lay: THREE.Quaternion[] = BONE_NAMES.map(() => new THREE.Quaternion())
+  private readonly layAt = new THREE.Vector3()
+  /** He gets up from the pose where he lay. */
+  private ragRise(rag: Ragdoll, dt: number): void {
+    rag.rise = Math.max(0, rag.rise - dt / 0.38)
+    const k = ease(rag.rise), { bones, order } = this.ch.rig
+    order.forEach((n, i) => bones[n].quaternion.slerp(this.lay[i]!, k))
+    bones.pelvis.position.lerp(this.layAt, k)
+  }
 
   private ragPose(rag: Ragdoll): void {
     const { bones, order, parentIndex, root } = this.ch.rig
@@ -417,6 +428,8 @@ export class Animator {
       world[i] = parent.clone().multiply(bones[n].quaternion)
     })
     bones.pelvis.position.copy(root.worldToLocal(this.v1.copy(rag.pelvis)))
+    order.forEach((n, i) => this.lay[i]!.copy(bones[n].quaternion))
+    this.layAt.copy(bones.pelvis.position)
   }
 
   private v1 = new THREE.Vector3()

@@ -3,9 +3,10 @@ import * as THREE from 'three/webgpu'
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
 import { nz, uTime, type Nd, tsl } from './gpu'
 import { rand } from './noise'
+import { seeMask } from '../see'
 import { volcanoGeo, volcanoMat } from './shapes'
 
-const { attribute, cameraPosition, dot, float, instanceColor, min, mix, normalize, normalWorld, positionWorld, pow, saturate, smoothstep, vec2, vec3 } = tsl
+const { attribute, cameraPosition, dot, float, instanceColor, max, min, mix, normalize, normalWorld, positionGeometry, positionWorld, pow, saturate, smoothstep, vec2, vec3 } = tsl
 
 /**
  * Add 'edge' (vec3) to a triangle soup: the distance to each side of the triangle in metres,
@@ -129,13 +130,18 @@ const edgeD = (): Nd => {
   return min(min(e.x, e.y), e.z)
 }
 
-/** Rock: painted planes, light top, chipped bright edges, layers in the stone. */
+/**
+ * Rock: painted planes, light top, chipped bright edges, layers in the stone.
+ * A blue below zero means hot rock: dark crust, fire in the cracks and corners (-1 = very hot).
+ */
 export function rockMat(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, flatShading: true })
   const w = positionWorld as Nd
   const n = nz(vec2(w.x.add(w.z.mul(0.7)).mul(0.17), w.y.mul(0.31).add(w.z.mul(0.08))))
   const up = (normalWorld as Nd).y
-  const base = instanceColor as Nd
+  const raw = instanceColor as Nd
+  const hot = saturate(raw.z.negate())
+  const base = max(raw, vec3(0.05))
   const layer = smoothstep(0.5, 0.56, nz(vec2(w.x.add(w.z).mul(0.035), w.y.mul(0.42).add(w.x.mul(0.05)))).r)
   let col: Nd = base.mul(1.35).mul(mix(0.82, 1.08, smoothstep(0.35, 0.65, n.r)))
   col = mix(col, col.mul(vec3(0.8, 0.76, 0.82)), layer.mul(0.35))
@@ -143,8 +149,15 @@ export function rockMat(): THREE.MeshStandardNodeMaterial {
   const chip = smoothstep(0.05, 0.015, edgeD().sub(n.r.sub(0.4).mul(0.09)))
   col = mix(col, col.mul(1.35).add(0.05), chip.mul(0.75))
   m.colorNode = col as never
+  const q = positionGeometry as Nd
+  const c1 = nz(vec2(q.x.add(q.y.mul(0.6)).mul(0.33), q.z.sub(q.y.mul(0.45)).mul(0.33))).r
+  const vein = smoothstep(0.04, 0.0, c1.sub(0.5).abs()).add(smoothstep(0.075, 0.0, edgeD()).mul(0.8))
+  const pulse = (uTime as Nd).mul(9).add(q.x.mul(5)).sin().mul(0.18).add(0.9)
+  const heat = saturate(vein).mul(pulse)
+  m.emissiveNode = mix(vec3(0.95, 0.12, 0.01), vec3(1.9, 0.95, 0.22), smoothstep(0.35, 0.95, heat)).mul(heat.add(0.03)).mul(hot) as never
   // a stone that flies past the lens must not fill the screen
-  m.maskNode = (cameraPosition as Nd).sub(w).length().greaterThan(2.4) as never
+  m.maskNode = (cameraPosition as Nd).sub(w).length().greaterThan(2.4).and(seeMask()) as never
+  m.maskShadowNode = tsl.bool(true) as never
   return m
 }
 

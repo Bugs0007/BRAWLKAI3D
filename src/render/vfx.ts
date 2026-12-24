@@ -49,6 +49,10 @@ export class Vfx {
 
   /** Ring wave that runs over the ground. */
   groundRing(x: number, y: number, z: number, r: number, pal: Pal, life = 0.4): void {
+    // only on a floor; in the air a flat ring looks wrong
+    const g = this.h.decals.floor(x, z, y)
+    if (g === null || y - g > 1.2) return
+    y = Math.min(y, g + 0.1)
     this.h.cards.ring.add(x, y + 0.09, z, { life, w0: r * 0.35, w1: r * 2, a: pal.core, b: pal.mid, mode: MODE.FLAT, ay: 1, add: 0.3, alpha: 0.85 })
   }
 
@@ -68,6 +72,12 @@ export class Vfx {
 
   /** The floor breaks: cracks, plates, dust ring. r in metres. */
   slam(x: number, y: number, z: number, r: number, glow?: Pal): void {
+    const g = this.h.decals.floor(x, z, y)
+    if (g === null) {
+      this.dust(x, y, z, 0.4 + r * 0.25) // nothing to break here
+      return
+    }
+    y = g
     this.h.decals.add(x, y, z, { tile: TILE.CRACK, r: r * 1.25, life: 7, color: SOIL, alpha: 0.95, glow: glow ? glow.edge : undefined, glowLife: 0.9 })
     this.dust(x, y, z, 0.6 + r * 0.45)
     this.groundRing(x, y, z, r * 1.5, glow ?? DUST, 0.45)
@@ -90,14 +100,18 @@ export class Vfx {
   hit(x: number, y: number, z: number, k: number, pal: Pal, dx = 0, dy = 0, dz = 0): void {
     const h = this.h
     const directed = dx !== 0 || dz !== 0 || dy !== 0
+    // the burst stands behind the two bodies: they are dark shapes in front of the light, and the blow stays visible
+    const off = 0.8 + k * 0.7, bx = x + h.view.x * off, by = y + h.view.y * off, bz = z + h.view.z * off
     // big hits: a dark star behind the bright one, for two or three frames (impact frame without a white screen)
-    if (k > 0.45) h.cards.star.add(x, y, z, { life: 0.1 + k * 0.05, w0: 2.6 + k * 2.6, w1: 3 + k * 3.4, a: DARK, b: DARK, rot: R() * 6, add: 0, alpha: 0.85 })
-    h.cards.star.add(x, y, z, { life: 0.11 + k * 0.07, w0: 1.3 + k * 2.1, w1: 1.8 + k * 2.8, a: WHITE, b: pal.edge, rot: R() * 6, add: 0.1 })
-    h.cards.glow.add(x, y, z, { life: 0.16, w0: 1.1 + k * 1.8, w1: 0.5, a: pal.mid, b: pal.edge, alpha: 0.55 })
+    if (k > 0.45) h.cards.star.add(bx, by, bz, { life: 0.1 + k * 0.05, w0: 2.6 + k * 2.4, w1: 3 + k * 3, a: DARK, b: DARK, rot: R() * 6, add: 0, alpha: 0.85 })
+    h.cards.star.add(bx, by, bz, { life: 0.11 + k * 0.07, w0: 1.3 + k * 2.1, w1: 1.8 + k * 2.8, a: WHITE, b: pal.edge, rot: R() * 6, add: 0.1 })
+    // the point of contact itself: small and white
+    h.cards.star.add(x, y, z, { life: 0.07 + k * 0.03, w0: 0.5 + k * 0.5, w1: 0.8 + k * 0.6, a: WHITE, b: WHITE, rot: R() * 6, add: 0.3 })
+    h.cards.glow.add(bx, by, bz, { life: 0.16, w0: 1.1 + k * 1.8, w1: 0.5, a: pal.mid, b: pal.edge, alpha: 0.55 })
     const ring = { life: 0.2 + k * 0.12, w0: 0.45, w1: 1.7 + k * 2.6, a: pal.core, b: pal.edge, add: 0.35 }
     if (directed) h.cards.ring.add(x + dx * 0.15, y, z + dz * 0.15, { ...ring, mode: MODE.FLAT, ax: dx, ay: dy + 0.001, az: dz, vx: dx * 3, vy: dy * 3, vz: dz * 3 })
-    else h.cards.ring.add(x, y, z, ring)
-    if (k > 0.55) h.cards.ring.add(x, y, z, { ...ring, delay: 0.04, w1: 2 + k * 3.2, life: 0.26 })
+    else h.cards.ring.add(bx, by, bz, ring)
+    if (k > 0.55) h.cards.ring.add(bx, by, bz, { ...ring, delay: 0.04, w1: 2 + k * 3.2, life: 0.26 })
     // streak fan along the push
     for (let i = this.n(6 + k * 12); i > 0; i--) {
       let vx = S(), vy = S() * 0.8 + 0.15, vz = S()

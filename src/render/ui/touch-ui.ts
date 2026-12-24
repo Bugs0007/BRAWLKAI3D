@@ -4,7 +4,7 @@ import { BTN } from '../../sim/input'
 import { ACT, type Fighter } from '../../sim/fighter'
 import { combat as CB } from '../../sim/combat/tuning'
 import { staminaOf } from '../../sim/movement/flow'
-import { abilityOf } from '../../sim/abilities/engine'
+import { abilityOf, manaCost } from '../../sim/abilities/engine'
 import { formLevel, POWER } from '../../sim/abilities/forms'
 import { device, isTouchDevice } from '../../input/device'
 import { pauseGame, type InputHub } from '../../input/hub'
@@ -356,9 +356,9 @@ export class TouchUi {
         const many = (ab.charges ?? 1) > 1
         const total = many && f.ch[d.k]! > 0 ? 12 : Math.max(1, ab.cd * 60)
         const secs = left / 60
-        const ready = !locked && left <= 0 && f.ch[d.k]! > 0
+        const ready = !locked && left <= 0 && f.ch[d.k]! > 0 && f.mana >= manaCost(d.k)
         const big = d.k === 2 || d.k === 3
-        this.show(b, locked ? 'lock' : ready ? (big ? 'glow' : '') : 'cool', locked || ready ? 0 : 1 - left / total, locked ? `FORM\n${ab.minForm}` : secs > 0.05 ? (secs >= 3 ? String(Math.ceil(secs)) : secs.toFixed(1)) : '', many ? String(f.ch[d.k]) : '')
+        this.show(b, locked ? 'lock' : ready ? (big ? 'glow' : '') : 'cool', locked || ready ? 0 : 1 - Math.max(left / total, f.mana < manaCost(d.k) ? 1 - f.mana / manaCost(d.k) : 0), locked ? `FORM\n${ab.minForm}` : secs > 0.05 ? (secs >= 3 ? String(Math.ceil(secs)) : secs.toFixed(1)) : '', many ? String(f.ch[d.k]) : '')
       } else if (d.id === 'shift') this.show(b, f.stam < staminaOf(f).start ? 'cool' : '', f.stam > 99.5 ? 0 : f.stam / 100, '', '')
       else if (d.id === 'guard') {
         const g = f.guardHp / CB.guard.max

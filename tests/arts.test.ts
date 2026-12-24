@@ -30,7 +30,7 @@ describe('attack, defence and dragon skills', () => {
   })
   for (const h of FOUR) {
     it(`${h}: both attack skills and the dragon hurt an enemy`, () => {
-      for (const [slot, gap, t] of [[4, 6, 150], [5, h === 'gale' ? 4 : 5, 150], [3, 9, 460]] as const) {
+      for (const [slot, gap, t] of [[4, 6, 150], [5, h === 'gale' ? 4 : 5, 150], [3, 9, 1200]] as const) {
         const w = setup(h, gap)
         const before = life(w, 1) + w.fighters[1]!.deaths * 1000
         use(w, slot, t)
@@ -44,7 +44,7 @@ describe('attack, defence and dragon skills', () => {
         use(w, 3, 70)
         expect(w.dragons.length).toBe(1)
         w.free = false
-        use(w, 7, 420)
+        use(w, 7, 1000)
         expect(w.dragons.length).toBe(0)
         return snapshotHash(w)
       }

@@ -326,17 +326,35 @@ const groupOf = (i: number, side: number, kick: boolean): number => {
 }
 const FEET = [AT.fr, AT.fr + 1, AT.fr + 2, AT.fl, AT.fl + 1, AT.fl + 2, AT.tr, AT.tr + 1, AT.tl, AT.tl + 1, AT.ar, AT.al, AT.kr, AT.kl]
 
+/**
+ * The body works harder than the arm: hips, chest and weight go further into the coil and further past the hit.
+ * The hit pose itself only sinks and steps in more, so the fist still arrives where the sim hits.
+ */
+const HEFT = { load: 1.15, wind: 1.28, hit: 1, after: 1.2 } as const
+const BODY = [AT.p, AT.p + 1, AT.p + 2, AT.pr, AT.pr + 1, AT.pr + 2, AT.s, AT.s + 1, AT.s + 2]
+function heft(r: Params, base: Params, which: keyof typeof HEFT): Params {
+  const k = HEFT[which]
+  if (k !== 1) for (const i of BODY) r[i] = base[i]! + (r[i]! - base[i]!) * k
+  else {
+    r[AT.p + 1]! -= 0.05
+    r[AT.p + 2]! += 0.05
+  }
+  r[AT.p + 1] = Math.max(-0.56, r[AT.p + 1]!)
+  return r
+}
+
 /** Key pose of an attack for one side. */
 function strikeKey(name: AttackName, which: 'load' | 'wind' | 'hit' | 'after', hero: HeroId, side: number): Params {
   return cached(`${name}:${which}:${side > 0 ? 'r' : 'l'}:${hero}`, () => {
     const s: Strike = ATTACKS[name]
     const base = STANCE[hero]
     const r = pose(base, which === 'after' ? { ...s.hit, ...(s.after ?? over(base, s.hit)) } : s[which] ?? s.wind)
+    heft(r, base, which)
     if (side > 0) return r
     const l = mirror(pose(mirror(base), which === 'after' ? { ...s.hit, ...(s.after ?? over(base, s.hit)) } : s[which] ?? s.wind))
     // a left punch keeps the left foot in front: the hero does not swap his stance between two punches
     if (s.smear !== 'leg') for (const i of FEET) l[i] = r[i]!
-    return l
+    return heft(l, base, which)
   })
 }
 
@@ -395,11 +413,20 @@ export function attackPose(o: Params, hero: HeroId, name: AttackName, side: numb
   } else if (u < hold) {
     // contact: held for the hit stop with a short shiver, then the blow carries on and settles
     // (the sim may already show the next tick when it freezes, so the hit pose stays one tick longer)
-    const k = snap((u - at - tick * 1.05) / Math.max(tick, hold - at - tick))
+    // in the hit stop he still leans into it: the blow grinds on slowly, it does not stand like a photo
+    const k = Math.max(snap((u - at - tick * 1.05) / Math.max(tick, hold - at - tick)), 0.42 * (1 - Math.exp(-since * 9)))
     lerpParams(o, hit, after, k)
-    const shake = Math.exp(-since * 16) * Math.sin(since * 75) * 0.05
+    const shake = Math.exp(-since * 13) * Math.sin(since * 70) * 0.075
+    // his weight drops onto the front leg with the blow
+    const drop = (since / 0.06) * Math.exp(1 - since / 0.06)
+    o[AT.p + 1]! -= 0.085 * drop * (1 - air)
+    o[AT.h]! += 0.16 * drop
     for (const i of [AT.s, AT.s + 1, AT.s + 2, AT.pr, AT.pr + 1]) o[i]! += (hit[i]! - wind[i]!) * shake
-  } else lerpParams(o, after, base, smooth((u - hold) / Math.max(tick, 1 - hold)))
+  } else {
+    // home, a little too far, and back: a body has mass
+    const k = sat((u - hold) / Math.max(tick, 1 - hold))
+    lerpParams(o, after, base, 1 - Math.exp(-4.6 * k) * Math.cos(3.6 * k) * (1 - k))
+  }
   if (s.turns) {
     const k = s.late ? smooth((u - at) / Math.max(0.2, (1 - at) * 0.85)) : smooth(u / at)
     for (let i = 0; i < 3; i++) o[AT.R + i]! += k >= 1 ? 0 : s.turns[i]! * Math.PI * 2 * k * (i === 1 ? side : 1)

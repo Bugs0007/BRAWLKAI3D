@@ -88,3 +88,7 @@
 - 2026-12-24: health x3.5, combo limit and BREAK FREE, SMASH through walls. 771 tests pass. Ember Shift follows WASD.
 - 2026-12-24: watch mode with film camera. 775 tests pass.
 - 2026-12-25: throws, ragdoll, dragon fights, own block effects, balance buffs, hit facing fixed. Golden hash d02292c7 (sim changed on purpose).
+- 2026-12-25 (night): elements meet, mana, falling buildings, rubble, tutorial. Golden hash changed on purpose.
+- 2026-12-25 (night, 2): hot rock has a dark crust with fire in the cracks. A hit on a standing building throws chips, wood and dust, and more pieces come off.
+- 2026-12-25 (night, 3): companion dragon, heavy sound, new film shots, see-through props in WATCH.
+- 2026-12-25 (night, 4): weight of hits, falling houses that shake the ground, new battle music, film camera with springs, bots do not get stuck on the market island. 802 of 802 tests. Golden hash 68edb4ac, changed on purpose.

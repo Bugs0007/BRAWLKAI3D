@@ -6,7 +6,7 @@ import { MODE } from './cards'
 import type { Defences } from './defence'
 import type { Hub } from './hub'
 import { TILE } from './noise'
-import { AIR, DIRT, FIRE, ICE, WATER, type Pal } from './palette'
+import { AIR, DIRT, FIRE, ICE, WATER, type Pal, type RGB } from './palette'
 
 const R = Math.random
 const S = (): number => R() * 2 - 1
@@ -71,6 +71,7 @@ export class SpecialShots {
         return true
       }
       case 'wave': {
+        if (sh.hold > 0) return true // it stands at a wall: surge.ts draws the water
         const g = h.groundAt(x, z, y - 0.8)
         const end = clamp01((sh.life / 60 - age) / 0.25), k = Math.min(1, age / 0.22) * (0.25 + 0.75 * end)
         const wide = r * 1.75
@@ -97,7 +98,15 @@ export class SpecialShots {
         return true
       }
       case 'rock': {
-        const c = rockColor(sh.id), k = r * 1.45 * pop
+        const c = rockColor(sh.id).slice() as RGB, k = r * 1.45 * pop
+        if (sh.burn > 0) {
+          // fire made it glow
+          c[0] *= 0.3
+          c[1] *= 0.22
+          c[2] = -1
+          for (let q = emitN(dt * 70 * h.amount); q > 0; q--) h.blobs.add(x + S() * k * 0.7, y + S() * k * 0.7, z + S() * k * 0.7, { pal: FIRE, r0: 0.24, r1: 0.08, life: 0.35, vx: -dx * 3, vy: 1.5, vz: -dz * 3, stretch: 0.6, heat: 0.1 })
+          h.light(x, y + k * 1.5, z, FIRE.light, 6, 7)
+        }
         h.solid.rock0.now(x, y, z, t * 7, sh.id, t * 4.2, k, k, k, c[0], c[1], c[2])
         for (let q = 0; q < 6; q++) {
           const a = q * 1.047 + t * 5, c2 = rockColor(q), e = k * (0.2 + (q % 3) * 0.07)

@@ -7,6 +7,7 @@
 //   ?foe=<id>                       training dummy hero, or the second fighter in watch mode
 //   ?mode=watch&hero=a&foe=b&ko=3   watch two bots fight, with a film camera (src/render/director.ts)
 //   ?mode=1v1|2v2|3v3|ffa           match mode (default 1v1; ffa uses ?n=3..8 fighters, default 4)
+//   ?mode=tutorial                  17 short lessons with a sparring partner (src/render/tutorial.ts)
 //   ?quality=high|medium|low        force a tier (else auto-detect, remembered)
 //   ?webgl                          force the WebGL2 backend
 //   ?capture                        manual clock: window.__brawlkai.advance(n, intent)
@@ -77,11 +78,13 @@ function setup(): WorldSetup {
   } else if (mode === 'ffa') {
     const n = Math.min(8, Math.max(3, Number(params.get('n') ?? 4) | 0))
     for (let k = 1; k < n; k++) fighters.push({ hero: pick(k), bot, team: k, spawn: k })
+  } else if (mode === 'tutorial') {
+    fighters.push({ hero: 'tide', bot: 0, team: 1, spawn: 4 })
   } else if (mode === 'train') {
     const foe = params.get('foe')
     fighters.push({ hero: HERO_IDS.includes(foe as HeroId) ? (foe as HeroId) : pick(1), bot: 0, team: 1, spawn: 4 })
   } else if (skill > 0) fighters.push({ hero: pick(1), bot, team: 1, spawn: 4 })
-  return { killLimit: labRaw || mode === 'train' ? 0 : fighters.length === 2 ? 5 : 10, // 1v1: health is 3.5 times, so five knock-outs are a full match
+  return { killLimit: labRaw || mode === 'train' || mode === 'tutorial' ? 0 : fighters.length === 2 ? 5 : 10, // 1v1: health is 3.5 times, so five knock-outs are a full match
      seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'sky-temple'), fighters }
 }
 
@@ -118,6 +121,7 @@ async function main(): Promise<void> {
       capture: params.has('capture'),
       train: params.get('mode') === 'train',
       watch: params.get('mode') === 'watch',
+      tutorial: params.get('mode') === 'tutorial',
       script: params.get('script') === 'golden' ? goldenIntent : undefined,
     },
     probe,

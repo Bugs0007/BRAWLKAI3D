@@ -6,6 +6,7 @@ import type { Ability } from '../data/heroes/types'
 import { heroHp } from '../sim/combat/tuning'
 import { sound } from '../audio/sound'
 import { shiftName } from './hud'
+import { tutorialDone } from './tutorial'
 import { accentOf, el, injectTheme } from './ui/theme'
 import { logo, title } from './ui/glyphs'
 import { abilityIcon, heroIcon, icon, shiftIcon } from './ui/icons'
@@ -22,6 +23,7 @@ const ROLE: Record<string, { role: string; line: string; diff: number }> = {
 }
 const DIFF = ['', 'EASY', 'MEDIUM', 'HARD']
 const MODES: [string, string, string, string][] = [
+  ['tutorial', 'TUTORIAL', 'Learn it all, 5 minutes', 'mode=tutorial'],
   ['train', 'TRAINING', 'Dummy and all toggles', 'mode=train'],
   ['1v1', '1 VS 1', 'Duel a bot', 'mode=1v1'],
   ['2v2', '2 VS 2', 'One ally', 'mode=2v2'],
@@ -68,7 +70,7 @@ const CSS = `
 #startmenu .mini.on{background-image:var(--tile-on);color:#2a1a12}
 #startmenu .mini.on small{color:#5a4030}
 #startmenu .modes{position:absolute;left:20px;top:536px;width:848px}
-#startmenu .tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-top:10px}
+#startmenu .tiles{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:10px}
 #startmenu .vs{display:flex;align-items:center;gap:8px;margin-left:auto}#startmenu .vs[hidden]{display:none}
 #startmenu .vs .bk-btn{display:flex;align-items:center;gap:7px;padding:3px 14px 3px 6px;font-size:13px}#startmenu .vs svg{display:block}
 #startmenu .tiles .bk-btn{height:66px;padding:8px 3px;font-size:14px;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
@@ -128,7 +130,7 @@ export function showMenu(host: HTMLElement): void {
   if (!HERO_DEFS[foe]) foe = 'tide'
   /** watch mode: which corner the next hero card fills */
   let corner: 0 | 1 = 0
-  let mode = load('mode', '1v1')
+  let mode = load('mode', tutorialDone() ? '1v1' : 'tutorial') // new players start with the lessons
   if (!MODES.some(m => m[0] === mode)) mode = '1v1'
   let map = load('map', 'sky-temple')
   if (!MAPS.some(m => m[0] === map)) map = 'sky-temple'
@@ -172,10 +174,10 @@ export function showMenu(host: HTMLElement): void {
   let hint: HTMLDivElement | null = null
   function paintGo(): void {
     if (!fight || !hint) return
-    const label = mode === 'train' ? 'TRAIN' : mode === 'watch' ? 'WATCH' : 'FIGHT'
+    const label = mode === 'tutorial' ? 'LEARN' : mode === 'train' ? 'TRAIN' : mode === 'watch' ? 'WATCH' : 'FIGHT'
     fight.innerHTML = title(label, 40, { fill: 'url(#bk-pale)' })
     fight.setAttribute('aria-label', label)
-    hint.textContent = mode === 'watch' ? `${HERO_DEFS[hero]!.name} vs ${HERO_DEFS[foe]!.name}` : `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
+    hint.textContent = mode === 'tutorial' ? 'EMBER · 17 short lessons' : mode === 'watch' ? `${HERO_DEFS[hero]!.name} vs ${HERO_DEFS[foe]!.name}` : `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
   }
 
   // --- heroes ---
@@ -348,7 +350,7 @@ export function showMenu(host: HTMLElement): void {
   const go = el('div', 'go', '', stage)
   fight = button('bk-btn bk-cta', '', go, () => {
     const q = MODES.find(m => m[0] === mode)![3]
-    location.search = `?hero=${hero}&${q}${mode === 'watch' ? `&foe=${foe}` : ''}${map === 'sky-temple' ? '' : `&map=${map}`}`
+    location.search = `?hero=${mode === 'tutorial' ? 'ember' : hero}&${q}${mode === 'watch' ? `&foe=${foe}` : ''}${map === 'sky-temple' ? '' : `&map=${map}`}`
   })
   hint = el('div', 'hint', '', stage)
   paintModes()

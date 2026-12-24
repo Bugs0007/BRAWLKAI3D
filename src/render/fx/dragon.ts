@@ -2,7 +2,7 @@
 // that the sim keeps in world.dragons. The bend runs on the CPU, so all dragons share one buffer per material:
 // solid (fire, earth) and see-through (water, air). Nothing is made during play.
 import * as THREE from 'three/webgpu'
-import { DRAGON_DIVE, DRAGON_RISE, type Dragon } from '../../sim/abilities/dragon'
+import { BREATH, DM, DRAGON_DIVE, DRAGON_RISE, type Dragon } from '../../sim/abilities/dragon'
 import type { World } from '../../sim/world'
 import type { Vfx } from '../vfx'
 import type { Attacks } from './attacks'
@@ -363,6 +363,8 @@ type Vis = {
   gone: number // seconds since the end, -1 while alive
   t: number; life: number; ox: number; oy: number; oz: number
   step: number
+  /** size: small beside its owner, big when it attacks */
+  big: number
 }
 
 export class Dragons {
@@ -455,7 +457,7 @@ export class Dragons {
     const h = this.h
     let s = this.vis.get(d.id)
     if (!s) {
-      s = { id: d.owner, elem: d.elem, pal: BY_ELEM[d.elem] ?? HIT, seed: (d.id * 0.37) % 7, x: d.x, y: d.y, z: d.z, px: d.x, py: d.y, pz: d.z, tick: d.t, pts: new Float32Array(44 * 3), n: 0, len: 0, jaw: 0, bite: 0, side: new THREE.Vector3(Math.cos(world.fighters[d.owner]!.facing + 0.2), 0, Math.sin(world.fighters[d.owner]!.facing + 0.2)).multiplyScalar(-1), roar: false, gone: -1, t: 0, life: 1, ox: d.x, oy: d.y, oz: d.z, step: 0 }
+      s = { id: d.owner, elem: d.elem, pal: BY_ELEM[d.elem] ?? HIT, seed: (d.id * 0.37) % 7, x: d.x, y: d.y, z: d.z, px: d.x, py: d.y, pz: d.z, tick: d.t, pts: new Float32Array(44 * 3), n: 0, len: 0, jaw: 0, bite: 0, side: new THREE.Vector3(Math.cos(world.fighters[d.owner]!.facing + 0.2), 0, Math.sin(world.fighters[d.owner]!.facing + 0.2)).multiplyScalar(-1), roar: false, gone: -1, t: 0, life: 1, ox: d.x, oy: d.y, oz: d.z, step: 0, big: 0.45 }
       this.vis.set(d.id, s)
     }
     if (d.t !== s.tick) {
@@ -492,8 +494,14 @@ export class Dragons {
     const own = world.fighters[d.owner]!
     for (const f of world.fighters) if (f.team !== own.team && f.hp > 0) near = Math.min(near, Math.hypot(f.pos.x - d.x, f.pos.y + 0.9 - d.y, f.pos.z - d.z))
     s.bite = Math.max(0, s.bite - dt)
+    const calm = d.t >= DRAGON_RISE && d.mode <= DM.BREATH
+    const o = world.fighters[d.owner]!.pos
+    // slim beside its owner; it grows on the way to the enemy
+    const away = clamp01((Math.hypot(d.x - o.x, d.z - o.z) - 2.4) / 4)
+    const goal = d.t < DRAGON_RISE ? 0.5 : d.mode === DM.GUARD ? 0.33 : d.mode === DM.BREATH ? 0.46 : calm ? 0.4 : d.mode === DM.BACK || d.mode === DM.STRIKE ? 0.4 + 0.36 * away : 1
+    s.big += (goal - s.big) * (1 - Math.exp(-dt * (goal > s.big ? 9 : 4)))
     const roar = d.t > DRAGON_RISE - 6 && d.t < DRAGON_RISE + 24
-    const want = s.bite > 0.2 ? 0 : s.bite > 0 ? 0.5 : roar ? 1 : near < 8 ? 0.95 : 0.22 + Math.sin(h.time * 3) * 0.08
+    const want = d.mode === DM.BREATH ? (d.mt < 6 ? 0.2 : d.mt < BREATH.ticks - 4 ? 1.1 : 0.3) : s.bite > 0.2 ? 0 : s.bite > 0 ? 0.5 : roar ? 1 : !calm && near < 8 ? 0.95 : 0.22 + Math.sin(h.time * 3) * 0.08
     s.jaw += (want - s.jaw) * (1 - Math.exp(-dt * (s.bite > 0 ? 40 : 12)))
     if (!s.roar && d.t >= DRAGON_RISE) {
       s.roar = true
@@ -515,9 +523,9 @@ export class Dragons {
     // length table of the path
     CUM[0] = 0
     for (let i = 1; i < n; i++) CUM[i] = CUM[i - 1]! + Math.hypot(P[i * 3]! - P[i * 3 - 3]!, P[i * 3 + 1]! - P[i * 3 - 2]!, P[i * 3 + 2]! - P[i * 3 - 1]!)
-    const L = Math.max(0.5, Math.min(LENGTH, CUM[n - 1]!))
+    const L = Math.max(0.5, Math.min(LENGTH * (0.36 + 0.64 * s.big), CUM[n - 1]!))
     s.len = L
-    const size = (0.35 + 0.65 * grow) * (0.55 + 0.45 * Math.min(1, L / 8))
+    const size = (0.35 + 0.65 * grow) * (0.55 + 0.45 * Math.min(1, L / (8 * s.big))) * s.big
     let seg = 0
     for (let j = 0; j < RINGS; j++) {
       const want = (j / (RINGS - 1)) * L
@@ -621,39 +629,62 @@ export class Dragons {
     }
   }
 
+  /** The breath: a jet out of the mouth, in the colour and the weight of the element. */
+  private breath(s: Vis, d: Dragon, dt: number): void {
+    const h = this.h, v = this.v
+    const x = s.x + d.dx * 0.9, y = s.y + d.dy * 0.9, z = s.z + d.dz * 0.9
+    const go = (sp: number, wide: number): { vx: number; vy: number; vz: number } => ({ vx: d.dx * sp + S() * wide, vy: d.dy * sp + S() * wide, vz: d.dz * sp + S() * wide })
+    h.light(x + d.dx * 2, y + d.dy * 2, z + d.dz * 2, s.pal.light, d.elem === 1 ? 70 : 26, 11)
+    const n = emitN(dt * (d.elem === 3 ? 40 : 95) * h.amount)
+    for (let q = 0; q < n; q++) {
+      const sp = 17 + R() * 9
+      if (d.elem === 1) h.blobs.add(x, y, z, { pal: FIRE, r0: 0.16, r1: 0.42 + R() * 0.26, life: 0.42 + R() * 0.2, ...go(sp, 2.4), drag: 1.6, g: -2, stretch: 0.7, heat: 0.15, hold: 0.3 })
+      else if (d.elem === 2) h.blobs.add(x, y, z, { pal: q % 4 ? WATER : ICE, r0: 0.17, r1: 0.3 + R() * 0.2, life: 0.55 + R() * 0.2, ...go(sp + 3, 1.7), drag: 0.6, g: 6, stretch: 1, amp: 0.25, heat: 0.2, hold: 0.7 })
+      else if (d.elem === 3) h.blobs.add(x, y, z, { pal: DIRT, lit: 1, r0: 0.2, r1: 0.8 + R() * 0.4, life: 0.6 + R() * 0.3, ...go(sp * 0.7, 2.4), drag: 2, amp: 0.4, flow: 0.12, hold: 0.2 })
+      else h.blobs.add(x, y, z, { pal: STORM, lit: 1, r0: 0.18, r1: 0.7 + R() * 0.4, life: 0.4 + R() * 0.2, ...go(sp + 6, 2.2), drag: 1.4, stretch: 0.5, amp: 0.4, flow: 0.14, hold: 0.2 })
+    }
+    if (d.elem === 1 && emitN(dt * 30)) v.embers(x + d.dx * 3, y + d.dy * 3, z + d.dz * 3, 1, 3, 1)
+    if (d.elem === 3 && emitN(dt * 26)) v.pebbles(x + d.dx, y + d.dy, z + d.dz, 1, 6, 0.14, h.groundAt(x, z, y - 1))
+    if (d.elem !== 3 && emitN(dt * 11)) h.cards.ring.add(x, y, z, { life: 0.3, w0: 0.4, w1: 2.4, a: s.pal.core, b: s.pal.edge, mode: MODE.FLAT, ax: d.dx, ay: d.dy + 0.001, az: d.dz, vx: d.dx * 15, vy: d.dy * 15, vz: d.dz * 15, add: 0.4, alpha: 0.6 })
+  }
+
   /** What the living body gives off: fire, spray, dust, wind, light. */
   private gives(s: Vis, d: Dragon, dt: number): void {
-    const h = this.h, v = this.v, k = h.amount, P = s.pts, pal = s.pal
+    const h = this.h, v = this.v, P = s.pts, pal = s.pal
+    // beside his owner he gives off little: the player must see the fight
+    const calm = d.t >= DRAGON_RISE && d.mode <= DM.BREATH
+    const k = h.amount * (calm ? 0.3 : 1)
+    if (d.mode === DM.BREATH && d.mt > BREATH.start - 3 && d.mt < BREATH.ticks) this.breath(s, d, dt)
     const spot = (o: THREE.Vector3): THREE.Vector3 => {
       const i = Math.floor(R() * Math.max(1, s.n * 0.75)) * 3
       return o.set(P[i]!, P[i + 1]!, P[i + 2]!)
     }
     const g = h.groundAt(d.x, d.z, d.y - 1.5), low = d.y - g < 2.6
     const dive = d.life - d.t < DRAGON_DIVE
-    h.light(s.x, s.y + 0.5, s.z, pal.light, d.elem === 1 ? 90 : 42, 14)
+    h.light(s.x, s.y + 0.5, s.z, pal.light, (d.elem === 1 ? 90 : 42) * (calm ? 0.22 : 1), 14)
     const mid = Math.min(s.n - 1, 14) * 3
-    h.light(P[mid]!, P[mid + 1]!, P[mid + 2]!, pal.light, d.elem === 1 ? 60 : 24, 12)
+    if (!calm) h.light(P[mid]!, P[mid + 1]!, P[mid + 2]!, pal.light, d.elem === 1 ? 60 : 24, 12)
     if (d.elem === 1) {
       for (let q = emitN(dt * 70 * k); q > 0; q--) {
         spot(X)
         h.blobs.add(X.x + S() * 0.45, X.y + 0.35 + R() * 0.4, X.z + S() * 0.45, { pal: FIRE, r0: 0.3 + R() * 0.16, r1: 0.12, life: 0.35 + R() * 0.25, vx: S(), vy: 2 + R() * 2, vz: S(), g: -3, stretch: 0.9, hold: 0.2 })
       }
-      for (let q = emitN(dt * 40); q > 0; q--) {
+      for (let q = emitN(dt * (calm ? 9 : 40)); q > 0; q--) {
         spot(X)
         v.embers(X.x, X.y, X.z, 1, 1.5, 2)
       }
-      if (emitN(dt * 7)) {
+      if (!calm && emitN(dt * 7)) {
         spot(X)
         v.smoke(X.x, X.y + 0.9, X.z, 0.6)
       }
       // fire in the throat
-      if (s.jaw > 0.5) h.blobs.add(s.x + d.dx * 1.6, s.y + d.dy * 1.6, s.z + d.dz * 1.6, { pal: FIRE, r0: 0.24, r1: 0.5, life: 0.28, vx: d.dx * 24 + S() * 2, vy: d.dy * 24 + S() * 2, vz: d.dz * 24 + S() * 2, drag: 2, stretch: 0.6, heat: 0.2, hold: 0.2 })
+      if (!calm && s.jaw > 0.5) h.blobs.add(s.x + d.dx * 1.6, s.y + d.dy * 1.6, s.z + d.dz * 1.6, { pal: FIRE, r0: 0.24, r1: 0.5, life: 0.28, vx: d.dx * 24 + S() * 2, vy: d.dy * 24 + S() * 2, vz: d.dz * 24 + S() * 2, drag: 2, stretch: 0.6, heat: 0.2, hold: 0.2 })
     } else if (d.elem === 2) {
       for (let q = emitN(dt * 60 * k); q > 0; q--) {
         spot(X)
         h.blobs.add(X.x + S() * 0.6, X.y + S() * 0.5, X.z + S() * 0.6, { pal: WATER, r0: 0.06 + R() * 0.09, r1: 0.03, life: 0.6, vx: S() * 2, vy: R() * 1.5, vz: S() * 2, g: 11, stretch: 0.8, amp: 0.2, hold: 0.8 })
       }
-      if (emitN(dt * 8)) {
+      if (!calm && emitN(dt * 8)) {
         spot(X)
         v.steam(X.x, X.y, X.z, 0.6)
       }
@@ -662,28 +693,28 @@ export class Dragons {
         h.cards.dot.add(X.x + S(), X.y + S(), X.z + S(), { life: 0.6, w0: 0.1, w1: 0.03, a: ICE.core, b: ICE.mid })
       }
     } else if (d.elem === 3) {
-      for (let q = emitN(dt * 24); q > 0; q--) {
+      for (let q = emitN(dt * (calm ? 5 : 24)); q > 0; q--) {
         spot(X)
         v.pebbles(X.x, X.y - 0.4, X.z, 1, 1.6, 0.12, h.groundAt(X.x, X.z, X.y - 1))
         h.blobs.add(X.x + S() * 0.5, X.y - 0.3, X.z + S() * 0.5, { pal: DIRT, lit: 1, r0: 0.2, r1: 0.6, life: 0.7, vy: -0.6, vx: S() * 0.6, vz: S() * 0.6, amp: 0.4, flow: 0.1, hold: 0.2 })
       }
     } else {
-      if (emitN(dt * 18)) {
+      if (emitN(dt * (calm ? 4 : 18))) {
         spot(X)
         v.swirl(X.x, X.y, X.z, 0.9 + R() * 0.7, AIR, 0.4, false, 0.08)
       }
-      if (emitN(dt * 12)) {
+      if (emitN(dt * (calm ? 3 : 12))) {
         spot(X)
         v.leaves(X.x, X.y, X.z, 1, 3)
       }
-      for (let q = emitN(dt * 20); q > 0; q--) {
+      for (let q = emitN(dt * (calm ? 5 : 20)); q > 0; q--) {
         spot(X)
         h.blobs.add(X.x + S() * 0.5, X.y + S() * 0.5, X.z + S() * 0.5, { pal: STORM, lit: 1, r0: 0.25, r1: 0.6, life: 0.6, amp: 0.4, flow: 0.12, hold: 0.2 })
       }
     }
     // the ground feels it pass
     s.step += dt * d.speed
-    if (low && d.t > DRAGON_RISE && s.step > 1.7) {
+    if (low && !calm && d.mode !== DM.BACK && d.t > DRAGON_RISE && s.step > 1.7) {
       s.step = 0
       if (d.elem === 1) h.decals.add(d.x, g, d.z, { tile: TILE.SCORCH, r: 1.7, life: 7, color: [0.012, 0.009, 0.012], alpha: 0.85, glow: FIRE.edge, glowLife: 2 })
       else if (d.elem === 2) h.decals.add(d.x, g, d.z, { tile: TILE.WET, r: 1.7, life: 5, color: [0.03, 0.07, 0.12], alpha: 0.5 })

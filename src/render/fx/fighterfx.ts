@@ -21,9 +21,10 @@ import { PLATE, WALL } from './shapes'
 import { Supers } from './supers'
 import { Auras } from './auras'
 import { TILE } from './noise'
-import { AIR, STORM, BY_ELEM, DIRT, DUST, elementPal, energyPal, FIRE, GOLD, GUARD, HIT, ICE, STEAM, WATER, type Pal, type RGB } from './palette'
+import { AIR, STORM as CLEAR, BY_ELEM, DIRT, DUST, elementPal, energyPal, FIRE, GOLD, GUARD, HIT, ICE, STEAM, WATER, type Pal, type RGB } from './palette'
 import { IceRoad } from './roads'
 import { Guards } from './guards'
+import { Mix } from './mix'
 import { SHELL, FUNNEL, TUBE } from './volumes'
 import { rockColor, type Vfx } from '../vfx'
 
@@ -67,6 +68,10 @@ export class FighterFx {
   private queue: SimEvent[] = []
   private stones: Stone[] = Array.from({ length: 130 }, () => ({ on: false }) as Stone)
   private nextStone = 0
+  /** effects that wait for the end of a hit stop: seconds left */
+  private later: { t: number; run: () => void }[] = []
+  /** chip clouds of this frame */
+  private chips = 0
   private shots = new Map<number, Seen>()
   private projs = new Map<number, Seen>()
   private zones = new Map<Zone, { seed: number; t: number }>()
@@ -76,6 +81,7 @@ export class FighterFx {
   private dragons: Dragons
   private def: Defences
   private guards: Guards
+  private mix: Mix
   private special: SpecialShots
   private orbT: number[] = []
   private sup: Supers
@@ -90,6 +96,7 @@ export class FighterFx {
     h.group.add(this.dragons.group)
     this.def = new Defences(h, v)
     this.guards = new Guards(h, v)
+    this.mix = new Mix(h, v)
     this.sup = new Supers(h, v, this.atk)
     this.auras = new Auras(h, v)
     this.special = new SpecialShots(h, v, this.atk, this.def)
@@ -153,6 +160,7 @@ export class FighterFx {
     this.drawShots(world, dt)
     this.drawProjs(world, dt)
     this.drawZones(world, dt)
+    this.mix.update(world, dt)
     this.drawOrbs(world, dt)
     this.drawStones(world, dt)
     this.road.update(world)
@@ -160,6 +168,12 @@ export class FighterFx {
     this.sup.update(world, dt)
     this.awk.update(world.fighters, dt)
     this.dragons.update(world, dt, this.h.alpha)
+    for (let k = this.later.length - 1; k >= 0; k--) {
+      const q = this.later[k]!
+      if ((q.t -= dt) > 0) continue
+      this.later.splice(k, 1)
+      q.run()
+    }
     this.v.update(dt)
   }
 
@@ -167,6 +181,7 @@ export class FighterFx {
     const v = this.v, h = this.h
     const struck = new Set<number>()
     for (const e of this.queue) if (e.kind === 'hitfx') struck.add(e.f)
+    this.chips = 0
     for (const e of this.queue) {
       const f = world.fighters[e.f]
       const pal = f ? this.palOf(f) : HIT
@@ -185,6 +200,12 @@ export class FighterFx {
           const hp = a ? this.palOf(a) : HIT
           v.hit(e.x, e.y, e.z, k, hp, dx, 0.12, dz)
           if (f) this.atk.mark(f, e.x, e.y, e.z, hp, k)
+          // the feet carry it: dust under the one who hits and behind the heels of the one who takes it
+          if (a && f && e.a > 6) {
+            if (a.grounded) v.dust(a.pos.x + dx * 0.55, a.pos.y, a.pos.z + dz * 0.55, 0.45 + k)
+            if (f.grounded) v.dust(f.pos.x + dx * 0.4, f.pos.y, f.pos.z + dz * 0.4, 0.4 + k * 0.8)
+            if (e.a > 13 && a.grounded) v.groundRing(a.pos.x + dx * 0.5, a.pos.y, a.pos.z + dz * 0.5, 2.2 + k * 2, DUST, 0.3)
+          }
           break
         }
         case 'hit':
@@ -202,6 +223,18 @@ export class FighterFx {
             this.state(e.f, f).flash = 1
           }
           break
+        case 'through': {
+          // he goes through a wall: the wall comes out with him
+          const s = f ? Math.hypot(f.vel.x, f.vel.z) || 1 : 1, ux = f ? f.vel.x / s : 0, uz = f ? f.vel.z / s : 0
+          const g = h.groundAt(e.x, e.z, e.y)
+          for (let q = Math.round(26 * h.amount); q > 0; q--) {
+            const sp = 5 + R() * 16
+            h.bit(q % 3 ? 'rock0' : 'rock1', e.x + S() * 0.9, e.y + S() * 1.1, e.z + S() * 0.9, ux * sp + S() * 5, 1 + R() * 7, uz * sp + S() * 5, 0.07 + R() * R() * 0.36, 3 + R() * 3, q % 3 ? [0.6, 0.55, 0.48] : [0.34, 0.19, 0.1], g)
+          }
+          for (let q = 0; q < 14; q++) h.blobs.add(e.x + S() * 0.8, e.y + S(), e.z + S() * 0.8, { pal: DUST, lit: 1, r0: 0.4 + R() * 0.3, r1: 1.5 + R(), life: 0.7 + R() * 0.6, vx: ux * (3 + R() * 9) + S() * 3, vy: 0.5 + R() * 2, vz: uz * (3 + R() * 9) + S() * 3, drag: 2.6, amp: 0.45, flow: 0.12, hold: 0.2 })
+          h.cards.ring.add(e.x, e.y, e.z, { life: 0.32, w0: 1, w1: 7.5, a: [1.3, 1.25, 1.1], b: [0.7, 0.62, 0.5], mode: MODE.FLAT, ax: ux, ay: 0.001, az: uz, add: 0.4 })
+          break
+        }
         case 'guardbreak':
           v.energyBlast(e.x, e.y + 1.1, e.z, 1.3, pal)
           break
@@ -214,14 +247,18 @@ export class FighterFx {
         }
         case 'throw':
         case 'smash': {
-          // the last hit of an air combo: a hard burst and two rings that stand across the throw
+          // contact now. The blast comes when the freeze ends and he flies: rings that stand across his way
           const c = f ? this.palOf(world.fighters[e.src ?? -1] ?? f) : HIT
-          v.energyBlast(e.x, e.y + 1, e.z, e.kind === 'throw' ? 1.5 : 2.6, c)
-          v.hit(e.x, e.y + 1, e.z, e.kind === 'throw' ? 1 : 1.6, c)
-          if (f) for (let k = 0; k < 3; k++) {
-            const l = Math.hypot(f.vel.x, f.vel.y, f.vel.z) || 1
-            h.cards.ring.add(e.x + (f.vel.x / l) * k * 1.1, e.y + 1 + (f.vel.y / l) * k * 1.1, e.z + (f.vel.z / l) * k * 1.1, { life: 0.3 + k * 0.08, w0: 0.5, w1: 6 - k * 1.4, a: [1, 1, 1], b: [1, 0.72, 0.2], mode: MODE.FLAT, ax: f.vel.x / l, ay: f.vel.y / l + 0.001, az: f.vel.z / l, add: 0.7 })
-          }
+          const big = e.kind === 'smash'
+          v.hit(e.x, e.y + 1, e.z, big ? 1.2 : 0.8, c)
+          if (f) this.later.push({ t: Math.max(0.03, f.hitstop / 60), run: () => {
+            const l = Math.hypot(f.vel.x, f.vel.y, f.vel.z) || 1, ux = f.vel.x / l, uy = f.vel.y / l, uz = f.vel.z / l
+            const x = f.pos.x, y = f.pos.y + 0.9, z = f.pos.z
+            v.energyBlast(x - ux * 0.8, y, z - uz * 0.8, big ? 2 : 1.1, c)
+            for (let k = 0; k < 4; k++) h.cards.ring.add(x + ux * k * 1.5, y + uy * k * 1.5, z + uz * k * 1.5, { life: 0.3 + k * 0.07, delay: k * 0.03, w0: 0.6, w1: (big ? 6.5 : 4.6) - k * 1, a: [1, 1, 1], b: [1, 0.72, 0.2], mode: MODE.FLAT, ax: ux, ay: uy + 0.001, az: uz, add: 0.6 })
+            for (let k = 0; k < 10; k++) h.cards.streak.add(x + S() * 0.6, y + S() * 0.7, z + S() * 0.6, { life: 0.25, w0: 0.09, w1: 0.02, h0: 2.4, h1: 3.4, a: [1.4, 1.4, 1.4], b: c.edge, mode: MODE.ALONG, ax: ux, ay: uy, az: uz, vx: ux * 16, vy: uy * 16, vz: uz * 16, add: 0.5 })
+            v.dust(x, f.pos.y, z, 1.4)
+          } })
           break
         }
         case 'ko':
@@ -305,13 +342,26 @@ export class FighterFx {
           v.fireBlast(e.x, e.y + 0.3, e.z, 1.5)
           v.embers(e.x, e.y + 0.4, e.z, 16, 6)
           break
-        case 'demolish': {
-          // the blast that brings the building down
+        case 'solid':
+          h.decals.drop(e.x, e.z, 5) // marks on a floor that is gone
+          break
+        case 'crack': {
+          // a wall is hurt but stands: plaster, stone and wood jump off it
+          if (++this.chips > 6) break // one blast hurts many boxes
           const g = h.groundAt(e.x, e.z, e.y)
-          v.slam(e.x, g, e.z, 5.5, FIRE)
-          v.embers(e.x, e.y + 1, e.z, 26, 6)
-          h.flash(e.x, e.y + 2, e.z, FIRE.light, 160, 26, 0.45)
-          for (let k = 0; k < 16; k++) h.blobs.add(e.x + S() * 1.5, e.y + 0.6 + R() * 2, e.z + S() * 1.5, { pal: FIRE, r0: 0.6 + R() * 0.5, r1: 1.3 + R() * 0.8, life: 0.5 + R() * 0.4, vx: S() * 7, vy: 2 + R() * 6, vz: S() * 7, drag: 3, heat: 0.2, amp: 0.5 })
+          for (let k = Math.round(9 * h.amount); k > 0; k--) {
+            const a = R() * 6.283, sp = 3 + R() * 6, wood = k % 3 === 0
+            h.bit(wood ? 'rock1' : 'rock0', e.x + S() * 0.8, e.y + S() * 0.8, e.z + S() * 0.8, Math.cos(a) * sp, 2 + R() * 6, Math.sin(a) * sp, 0.06 + R() * R() * 0.24, 3 + R() * 3, wood ? [0.34, 0.19, 0.1] : [0.62, 0.57, 0.5], g)
+          }
+          for (let k = 0; k < 4; k++) h.blobs.add(e.x + S() * 0.6, e.y + S() * 0.6, e.z + S() * 0.6, { pal: DUST, lit: 1, r0: 0.3, r1: 0.9 + R() * 0.6, life: 0.6 + R() * 0.5, vx: S() * 4, vy: 0.6 + R() * 2, vz: S() * 4, drag: 3.4, g: 0.4, amp: 0.45, flow: 0.12, hold: 0.2 })
+          break
+        }
+        case 'demolish': {
+          h.decals.drop(e.x, e.z, 14)
+          // the feet of the building give way: stone dust. The mass itself lands later (arch-boom.ts)
+          const g = h.groundAt(e.x, e.z, e.y)
+          v.slam(e.x, g, e.z, 4)
+          for (let k = 0; k < 16; k++) h.blobs.add(e.x + S() * 1.5, e.y + 0.6 + R() * 2, e.z + S() * 1.5, { pal: DUST, lit: 1, r0: 0.5 + R() * 0.4, r1: 1.4 + R() * 0.9, life: 0.7 + R() * 0.6, vx: S() * 7, vy: 1 + R() * 3, vz: S() * 7, drag: 3.2, g: -0.3, amp: 0.45, flow: 0.12, hold: 0.2 })
           break
         }
         case 'follow':
@@ -344,6 +394,9 @@ export class FighterFx {
         case 'defend':
         case 'warded':
           this.def.event(e, f, pal)
+          break
+        case 'mix':
+          this.mix.event(e, world)
           break
         case 'clash':
           v.hit(e.x, e.y, e.z, 1, HIT)
@@ -399,6 +452,47 @@ export class FighterFx {
     this.columns.push({ x, y, z, t: 0, life: 0.55, r: 0.75 * k + 0.2, h: 5 * k, pal, seed: R() * 9 })
     h.flash(x, y + 1, z, pal.light, 60 * k, 9, 0.5)
   }
+
+  /** A house reaches the ground: a low wall of dust runs out over the floor and follows it down the hill, stones jump. */
+  shockwave(x: number, y: number, z: number, k: number): void {
+    const h = this.h, v = this.v
+    const floor = (px: number, pz: number): number | null => h.floorUnder(px, y + 6, pz, 30)
+    const g = floor(x, z)
+    if (g === null) return
+    const n = Math.round((34 + 40 * k) * h.amount)
+    for (let q = 0; q < n; q++) {
+      const a = (q / n) * 6.283 + S() * 0.1, ca = Math.cos(a), sa = Math.sin(a), r = 1.5 + R() * 3.5
+      const px = x + ca * r, pz = z + sa * r, y0 = floor(px, pz)
+      if (y0 === null) continue
+      let sp = (13 + R() * 9) * (0.6 + 0.5 * k)
+      const life = 1.1 + R() * 0.9, way = (sp / 1.25) * (1 - Math.exp(-1.25 * life))
+      // where it will be at the end: it rolls down there, and it does not run out over an edge
+      let y1 = floor(px + ca * way, pz + sa * way)
+      if (y1 === null) {
+        sp *= 0.3
+        y1 = floor(px + ca * way * 0.3, pz + sa * way * 0.3) ?? y0
+      }
+      h.blobs.add(px, y0 + 0.35, pz, { pal: DUST, lit: 1, r0: 0.7 + R() * 0.6, r1: 1.7 + R() * 1.5 + k, life, delay: R() * 0.08, vx: ca * sp, vy: ((y1 - y0) / life) * 1.6 + 0.2 + R() * 0.7, vz: sa * sp, drag: 1.25, g: 0.1, amp: 0.45, flow: 0.1, hold: 0.25 })
+    }
+    // the bright ring only where the floor is flat enough to carry it
+    let wide = 0
+    for (const r of [5, 9, 13]) {
+      let ok = true
+      for (let q = 0; q < 8 && ok; q++) {
+        const f = floor(x + Math.cos(q * 0.785) * r, z + Math.sin(q * 0.785) * r)
+        ok = f !== null && Math.abs(f - g) < 0.5
+      }
+      if (!ok) break
+      wide = r
+    }
+    if (wide > 0) h.cards.ring.add(x, g + 0.2, z, { life: 0.5, w0: 2, w1: wide * 2, a: [1, 0.95, 0.85], b: [0.55, 0.48, 0.4], mode: MODE.FLAT, ax: 0, ay: 1, az: 0, add: 0.25, alpha: 0.5 })
+    for (let q = 0; q < 9; q++) {
+      const a = R() * 6.283, d = 4 + R() * 12, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, f = floor(px, pz)
+      if (f !== null) v.pebbles(px, f, pz, 3, 3 + 3 * k, 0.13, f)
+    }
+    h.punch = Math.max(h.punch, 0.35 + 0.35 * k)
+  }
+
   private columns: { x: number; y: number; z: number; t: number; life: number; r: number; h: number; pal: Pal; seed: number }[] = []
 
   private blink(x: number, y: number, z: number, pal: Pal): void {
@@ -908,7 +1002,7 @@ export class FighterFx {
         h.solid[k % 2 ? 'rock0' : 'rock1'].now(x + Math.cos(a) * d, y + u * (0.5 + (k % 3) * 0.7) + 0.1, z + Math.sin(a) * d, a, a * 1.3, k, e, e, e, c[0], c[1], c[2])
       }
       if (pal.kind === 'air') {
-        h.funnels.now(FUNNEL.TORNADO, x, y, z, 1.5 + u, 3.4, STORM, s.seed, 0.3 + u * 0.35, 1.2, 1.4, 0.1, 0)
+        h.funnels.now(FUNNEL.TORNADO, x, y, z, 1.5 + u, 3.4, CLEAR, s.seed, 0.3 + u * 0.35, 1.2, 1.4, 0.1, 0)
         if (emitN(dt * 24)) this.v.swirl(x, y + R() * 2, z, 1.2 + u * 1.6, AIR, 0.35, true, 0.08)
       }
       if (first?.kind === 'projectile' && (first.shape ?? 'orb') === 'orb') {
@@ -1171,6 +1265,16 @@ export class FighterFx {
 
   private tornado(z: Zone, seed: number, g: number, k: number, end: number, dt: number): void {
     const h = this.h, v = this.v, t = h.time
+    // the wind took up fire or water
+    const STORM = z.took === 1 ? FIRE : z.took === 2 ? WATER : CLEAR
+    if (z.took > 0) {
+      for (let i = emitN(dt * 60 * h.amount); i > 0; i--) {
+        const a = R() * 6.283, d = z.r * 0.5 * k
+        h.blobs.add(z.x + Math.cos(a) * d, g + 0.2 + R() * z.r, z.z + Math.sin(a) * d, { pal: STORM, r0: 0.28 + R() * 0.2, r1: 0.12, life: 0.6, vx: -Math.sin(a) * 8, vy: 5 + R() * 4, vz: Math.cos(a) * 8, stretch: 0.9, heat: 0.15, amp: 0.4 })
+      }
+      h.light(z.x, g + 2, z.z, STORM.light, 70, z.r * 3)
+      if (z.took === 1 && emitN(dt * 24)) v.embers(z.x, g + 1, z.z, 1, 7, 2)
+    }
     const field = z.r > 6
     const one = (x: number, zz: number, r: number, ht: number, sd: number, a: number): void => {
       // body, bright inner core, loose outer veil
@@ -1283,6 +1387,7 @@ export class FighterFx {
   }
 
   private stone(x: number, y: number, z: number, yaw: number, s: number, life: number, lean: number): void {
+    if (this.h.decals.floor(x, z, y) === null) return // stones come out of a floor, not out of the air
     const q = this.stones[this.nextStone]!
     this.nextStone = (this.nextStone + 1) % this.stones.length
     Object.assign(q, { on: true, x, y, z, yaw, t: 0, life, s, k: this.nextStone, lean })

@@ -82,6 +82,7 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   reseed(11)
   const boom = new Boom(ctx.world)
   boom.smoke = (...a) => chunkView()?.blowUp(...a)
+  boom.rubble = (...a) => chunkView()?.rubble(...a)
   const mat = archMaterial()
   const batches = new Map<string, Batch>()
   const B = (r: string): Batch => {

@@ -194,7 +194,7 @@ describe('combat: guard, armour, forms', () => {
   it('armour: Boulder keeps swinging through a light hit that staggers others', () => {
     const w = duel('boulder', 'ember', 1.5)
     // Boulder starts a swing, Ember hits him during its startup
-    for (let t = 0; t < 60; t++) step(w, [press(t >= 4 && t < 6 ? BTN.LIGHT : 0), back(t < 2 ? BTN.LIGHT : 0)])
+    for (let t = 0; t < 90; t++) step(w, [press(t >= 4 && t < 6 ? BTN.LIGHT : 0), back(t < 2 ? BTN.LIGHT : 0)])
     expect(w.fighters[0]!.hp).toBeLessThan(w.fighters[0]!.maxHp) // Boulder took the hit
     expect(w.fighters[1]!.hp).toBeLessThan(w.fighters[1]!.maxHp) // and his own swing still landed (armour)
   })
@@ -267,9 +267,14 @@ describe('combat: modes and bots', () => {
     expect(go()).toBe(go())
   })
   it('bots fight: someone gets a kill within two minutes', () => {
-    const w = createWorld({ seed: 5, fighters: [{ hero: 'ember', bot: 90 }, { hero: 'boulder', bot: 90 }] })
-    for (let i = 0; i < 7200; i++) step(w, [NO_INPUT, NO_INPUT])
-    expect(w.fighters[0]!.kills + w.fighters[1]!.kills).toBeGreaterThan(0)
+    // one fight can be long: ten seeds gave 0 to 4 kills each, 19 in all before the longer hit stop and 20 after it
+    let kills = 0
+    for (const seed of [5, 6]) {
+      const w = createWorld({ seed, fighters: [{ hero: 'ember', bot: 90 }, { hero: 'boulder', bot: 90 }] })
+      for (let i = 0; i < 7200; i++) step(w, [NO_INPUT, NO_INPUT])
+      kills += w.fighters[0]!.kills + w.fighters[1]!.kills
+    }
+    expect(kills).toBeGreaterThan(0)
   })
   it('2v2: teammates never hurt each other', () => {
     const w = createWorld({ seed: 9, fighters: [{ hero: 'ember', bot: 90, team: 0 }, { hero: 'tide', bot: 90, team: 0 }, { hero: 'boulder', bot: 90, team: 1 }, { hero: 'gale', bot: 90, team: 1 }] })

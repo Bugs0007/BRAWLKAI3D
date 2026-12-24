@@ -28,6 +28,14 @@ export const THROW = {
   final: { speed: 33, up: 9, time: 90, smash: 70, angles: WIDE },
 } as const satisfies Record<string, Throw>
 
+/**
+ * The weight of a blow. A hit stop is long enough to feel it: `stopK` x the data + `stopAdd` ticks. The one who is hit
+ * stays frozen `late` ticks longer on heavy blows. A push and a throw start fast and slow down (same distance as before).
+ */
+export const WEIGHT = { stopK: 1.45, stopAdd: 1.5, stopMax: 13, late: 2, push: 1.9, pushKeep: 0.885, burst: 1.4, burstKeep: 0.975, burstT: 16, wall: 5, splat: 6 } as const
+/** Ticks of hit stop from the ticks in the data. Quick flurries (2 ticks or less) stay quick. */
+export const stopTicks = (n: number): number => (n <= 2 ? n + 1 : Math.min(WEIGHT.stopMax, Math.round(n * WEIGHT.stopK + WEIGHT.stopAdd)))
+
 /** Skills: knockback up to `from` m/s stays as it is, above it the flight grows by `k`. */
 export const BLOW = { from: 5, k: 2.1, max: 30, through: 19, reach: 26 } as const
 export const blowSpeed = (kb: number): number => (kb <= BLOW.from ? kb : Math.min(Math.max(kb, BLOW.max), BLOW.from + (kb - BLOW.from) * BLOW.k))
@@ -56,6 +64,7 @@ export function throwFar(w: World, t: Fighter, fx: number, fz: number, p: Throw)
   const s = p.speed * d.k
   t.hang = 0
   t.kbT = 0
-  launchVel(t, d.x * s, p.up, d.z * s, p.time)
+  launchVel(t, d.x * s * WEIGHT.burst, p.up, d.z * s * WEIGHT.burst, p.time)
+  t.burst = WEIGHT.burstT
   t.smash = Math.max(t.act === ACT.DEAD ? 0 : t.smash, Math.round(p.smash * d.k))
 }

@@ -6,7 +6,8 @@ import { rockColor, type Vfx } from '../vfx'
 import { MODE } from './cards'
 import type { Hub } from './hub'
 import { TILE } from './noise'
-import { AIR, DIRT, FIRE, ICE, type RGB } from './palette'
+import { AIR, DIRT, FIRE, ICE, WATER, type RGB } from './palette'
+import { MUD, MUDDY } from './mix'
 import { SHELL } from './volumes'
 
 const R = Math.random
@@ -25,7 +26,7 @@ const SOIL: RGB = [0.05, 0.035, 0.03]
 const FLAMES = 330
 
 export class LivingFx {
-  private objs = new Map<Obj, { t: number; seed: number; hp: number }>()
+  private objs = new Map<Obj, { t: number; seed: number; hp: number; full: number }>()
   private burning: number[] = []
   private scan = 0
 
@@ -143,10 +144,12 @@ export class LivingFx {
       let s = this.objs.get(o)
       const g = h.groundAt(o.x, o.z, o.y + 0.3)
       if (!s) {
-        this.objs.set(o, (s = { t: 0, seed: hash(o.born + o.owner * 7) * 50, hp: o.hp }))
+        this.objs.set(o, (s = { t: 0, seed: hash(o.born + o.owner * 7) * 50, hp: o.hp, full: o.hp }))
         this.born(o, g, world)
       }
       s.t += dt
+      s.full = Math.max(s.full, o.hp)
+      const hurt = clamp01(1 - o.hp / s.full), pressed = world.shots.some(q => q.hold > 0 && q.wall === o.obb)
       if (o.hp < s.hp - 0.5) {
         const n = Math.min(10, 3 + (s.hp - o.hp) * 0.4)
         if (o.kind === OBJ.ICE_WALL) v.shards(o.x + S(), g + 1, o.z + S(), n, 4, 0.2, g)
@@ -157,7 +160,7 @@ export class LivingFx {
       const b = o.obb >= 0 ? world.geo.obbs[o.obb] : undefined
       switch (o.kind) {
         case OBJ.STONE_WALL:
-          if (b) this.stoneWall(b.c.x, g, b.c.z, b.ax.x, b.ax.z, b.half.x, b.half.y * 2 - 0.3, s.t, s.seed, left)
+          if (b) this.stoneWall(b.c.x, g, b.c.z, b.ax.x, b.ax.z, b.half.x, b.half.y * 2 - 0.3, s.t, s.seed, left, hurt, pressed)
           break
         case OBJ.PILLAR:
           if (b) this.pillar(b.c.x, g, b.c.z, b.half.x, b.half.y * 2 - 0.3, s.t, s.seed, left, clamp01((b.max.y - g) / (b.half.y * 2 - 0.3)))
@@ -185,6 +188,9 @@ export class LivingFx {
           }
           break
         }
+        case OBJ.MUD:
+          if (emitN(dt * 5)) h.blobs.add(o.x + S() * o.r * 0.6, g + 0.05, o.z + S() * o.r * 0.6, { pal: MUD, r0: 0.05, r1: 0.2, life: 0.6, amp: 0.2, hold: 0.8 })
+          break
         default:
           for (let k = emitN(dt * 40 * h.amount); k > 0; k--) v.steam(o.x + S() * o.r * 0.7, g + 0.2, o.z + S() * o.r * 0.7, 0.8)
       }
@@ -225,6 +231,7 @@ export class LivingFx {
       for (let k = 0; k < 10; k++) v.steam(o.x + S() * o.r * 0.7, g + 0.1, o.z + S() * o.r * 0.7, 1)
       h.flash(o.x, g + 1, o.z, ICE.light, 60, 12, 0.5)
     } else if (o.kind === OBJ.WARD) v.windBurst(o.x, o.y, o.z, o.r)
+    else if (o.kind === OBJ.MUD) for (let k = 0; k < 3; k++) h.decals.add(o.x + S() * o.r * 0.3, g, o.z + S() * o.r * 0.3, { tile: TILE.WET, r: o.r * (1.15 - k * 0.2), life: o.life / 60 + 1, color: MUDDY, alpha: 0.95 })
   }
 
   private gone(o: Obj, seed: number, world: World): void {
@@ -248,7 +255,7 @@ export class LivingFx {
   }
 
   /** Tall rough columns, shoulder to shoulder. The middle comes first. */
-  private stoneWall(x: number, g: number, z: number, ax: number, az: number, hw: number, ht: number, t: number, seed: number, left: number): void {
+  private stoneWall(x: number, g: number, z: number, ax: number, az: number, hw: number, ht: number, t: number, seed: number, left: number, hurt = 0, pressed = false): void {
     const h = this.h
     const n = Math.max(3, Math.round(hw * 2.7))
     const yaw = Math.atan2(-az, ax)
@@ -261,7 +268,19 @@ export class LivingFx {
       const tall = ht * (0.88 + e * 0.3 - Math.abs(u) * 0.12)
       const off = (hash(seed + k * 5) - 0.5) * 0.24
       const c = rockColor(k + Math.floor(seed))
-      h.solid.column.now(x + ax * hw * u * 0.93 - az * off, g - 0.12 - (1 - up) * tall, z + az * hw * u * 0.93 + ax * off, (e - 0.5) * 0.12, yaw + e * 6, -u * 0.07, w, tall, w * 1.15, c[0], c[1], c[2])
+      const shake = pressed ? Math.sin(h.time * 60 + k * 2.1) * 0.035 : 0
+      const px = x + ax * hw * u * 0.93 - az * (off + shake), pz = z + az * hw * u * 0.93 + ax * (off + shake), py = g - 0.12 - (1 - up) * tall
+      if (hurt < 0.2) h.solid.column.now(px, py, pz, (e - 0.5) * 0.12, yaw + e * 6, -u * 0.07, w, tall, w * 1.15, c[0], c[1], c[2])
+      else {
+        // cracked: every column is in three blocks that shift against each other, with dark gaps between them
+        for (let q = 0; q < 3; q++) {
+          const j = hash(seed + k * 7 + q * 3), i = hash(seed + k * 3 + q * 11)
+          const m = (hurt - 0.1) * (0.1 + q * 0.09)
+          const sx = (j - 0.5) * 2 * m, sz = (i - 0.5) * 2 * m
+          h.solid.column.now(px + sx, py + (tall / 3) * q * 1.01, pz + sz, (e - 0.5) * 0.12 + (j - 0.5) * hurt * 0.5, yaw + e * 6 + (i - 0.5) * hurt, -u * 0.07 + (i - 0.5) * hurt * 0.5, w * (0.98 - hurt * 0.08), (tall / 3) * (0.97 - hurt * 0.07), w * 1.1, c[0] * (1 - hurt * 0.25), c[1] * (1 - hurt * 0.25), c[2] * (1 - hurt * 0.2))
+        }
+        if (pressed && R() < 0.12) h.blobs.add(px, g + R() * tall, pz, { pal: WATER, r0: 0.09, r1: 0.03, life: 0.4, vx: S() * 5, vy: 1, vz: S() * 5, g: 10, stretch: 0.9, heat: 0.25 })
+      }
       // broken ground at the foot, both sides
       for (const s of [-1, 1]) {
         const q = hash(seed + k * 3 + s), r = (0.2 + q * 0.2) * Math.min(1, up)

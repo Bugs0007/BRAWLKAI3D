@@ -18,7 +18,7 @@ import { deal, alive } from './combat'
 import { lockOn } from '../abilities/engine'
 import { punchRocks, thump } from '../abilities/rocks'
 import { hangUp } from '../physics/launch'
-import { THROW, throwFar } from '../physics/throw'
+import { stopTicks, THROW, throwFar } from '../physics/throw'
 
 export const MOVES = {
   buffer: 8, // ticks a press waits for a cancel window
@@ -424,7 +424,7 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     up = 0
   } else t.hang = 0
   const before = t.hp + t.formHp
-  deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), tk(h.stop ?? 0.06), !!h.heavy)
+  deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), stopTicks(tk(h.stop ?? 0.06)), !!h.heavy)
   if (t.act === ACT.DEAD) {
     if (h.down) t.fling[1] = -22 // into the floor, and up again
     emitFx(w, t, f, cx, cy, cz, dmg)
@@ -476,8 +476,8 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     if (p && f.actT >= 0 && h === m.hits[m.hits.length - 1]) {
       throwFar(w, t, fx, fz, { ...p, speed: p.speed * Math.max(1, Math.min(1.25, hc.knockback)) })
       if (p === THROW.heavy) {
-        t.hitstop = Math.max(t.hitstop, 8)
-        f.hitstop = Math.max(f.hitstop, 8)
+        t.hitstop = Math.max(t.hitstop, 13)
+        f.hitstop = Math.max(f.hitstop, 11)
       }
       w.events.push({ kind: 'throw', f: t.id, x: t.pos.x, y: t.pos.y, z: t.pos.z, a: p.speed, src: f.id })
     }
@@ -495,8 +495,8 @@ export const SMASH = THROW.smash
 export function smash(w: World, f: Fighter, t: Fighter, fx: number, fz: number): void {
   throwFar(w, t, fx, fz, SMASH)
   t.smash = SMASH.time
-  t.hitstop = Math.max(t.hitstop, 9)
-  f.hitstop = Math.max(f.hitstop, 9)
+  t.hitstop = Math.max(t.hitstop, 15)
+  f.hitstop = Math.max(f.hitstop, 13)
   w.events.push({ kind: 'smash', f: t.id, x: t.pos.x, y: t.pos.y, z: t.pos.z, a: SMASH.speed, src: f.id })
 }
 

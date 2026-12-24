@@ -43,6 +43,8 @@ type Spin = { ref: Debris; q: THREE.Quaternion; ax: THREE.Vector3; w: number; sh
 type Chip = { x: number; y: number; z: number; vx: number; vy: number; vz: number; q: THREE.Quaternion; ax: THREE.Vector3; w: number; s: number; shape: number; life: number; r: number; g: number; b: number }
 
 const CHIPS = 320
+/** rubble that stays on the floor until the round ends; the oldest goes first */
+const RUBBLE = 1100
 const PUFFS = 420
 const UP = new THREE.Vector3(0, 1, 0)
 const XA = new THREE.Vector3(1, 0, 0)
@@ -148,15 +150,15 @@ export const chunkView = (): ChunkView | null => view
 
 export class ChunkView {
   readonly group = new THREE.Group()
-  private box = new InstBatch(bevelBox(), LIMITS.chunks + 500, 'chunk boxes')
+  private box = new InstBatch(bevelBox(), LIMITS.chunks + 500 + RUBBLE, 'chunk boxes')
   private panel = new InstBatch(roofPanel(false), 500, 'roof panels')
   private panelEnd = new InstBatch(roofPanel(true), 160, 'roof eaves')
   private ridge = new InstBatch(ridgePiece(), 80, 'ridges')
   private curl = new InstBatch(ridgeEnd(), 40, 'ridge ends')
   private win = new InstBatch(latticePanel(), 120, 'windows')
   private cloth = new InstBatch(awning(), 40, 'awnings')
-  private stone = new InstBatch(lump(), LIMITS.debris + CHIPS, 'rubble')
-  private tile = new InstBatch(shard(), LIMITS.debris + CHIPS, 'shards')
+  private stone = new InstBatch(lump(), LIMITS.debris + CHIPS + RUBBLE, 'rubble')
+  private tile = new InstBatch(shard(), LIMITS.debris + CHIPS + RUBBLE, 'shards')
   private all = [this.box, this.panel, this.panelEnd, this.ridge, this.curl, this.win, this.cloth, this.stone, this.tile]
   private dust = new Dust()
   private queue: SimEvent[] = []
@@ -165,6 +167,9 @@ export class ChunkView {
   private spins: (Spin | undefined)[] = []
   private chips: Chip[] = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), ax: new THREE.Vector3(1, 0, 0), w: 0, s: 0, shape: 0, life: 0, r: 1, g: 1, b: 1 }))
   private chipHead = 0
+  private heap: { shape: 0 | 1 | 2; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number }[] = []
+  private heapHead = 0
+  private heapNew = false
   private phys: World['phys'] | null = null
   private lastLive = -1
   private wait = 0
@@ -238,6 +243,41 @@ export class ChunkView {
     if (dust >= 0) this.dust.add(x + nx * 0.2, y, z + nz * 0.2, Math.min(5, 1 + (count >> 2)), dust, speed * 0.35, 0.7)
   }
 
+  /** A part of a roof or a wall has reached the floor: here it lies as tiles, broken planks or blocks in its own colour. */
+  rubble(x: number, y: number, z: number, size: number, layer: number, r: number, g: number, b: number): void {
+    const R = Math.random
+    if (layer === L.GLOW || layer === L.CLOTH || layer === L.CRACK) return // paper and cloth leave nothing
+    const shape = layer === L.TILE ? 1 : layer === L.WOOD || layer === L.PLANK || layer === L.PAINT || layer === L.GOLD ? 0 : 2
+    const n = shape === 1 ? 3 : shape === 0 ? 1 + (R() < 0.35 ? 1 : 0) : 1 + (R() < 0.6 ? 1 : 0)
+    const s0 = Math.min(1, 0.45 + size)
+    for (let k = 0; k < n; k++) {
+      const a = R() * 6.283, d = R() * 0.55, t = 0.72 + R() * 0.4
+      const yaw = this.q.setFromAxisAngle(UP, R() * 6.283).clone()
+      // it lies nearly flat, some pieces lean on others
+      this.v.set(R() - 0.5, 0, R() - 0.5).normalize()
+      const lean = R() < 0.25 ? 0.35 + R() * 0.45 : R() * 0.14
+      const q = new THREE.Quaternion().setFromAxisAngle(this.v, lean).multiply(yaw)
+      let hx: number, hy: number, hz: number
+      if (shape === 1) hx = hy = hz = (0.1 + R() * 0.07) * s0 * 1.25
+      else if (shape === 0) {
+        hx = (0.05 + R() * 0.07) * s0
+        hy = 0.025 + R() * 0.035
+        hz = (0.25 + R() * 0.5) * s0
+      } else {
+        hx = (0.1 + R() * R() * 0.22) * s0
+        hy = hx * (0.55 + R() * 0.3)
+        hz = hx * (0.8 + R() * 0.5)
+      }
+      const item = { shape: shape as 0 | 1 | 2, x: x + Math.cos(a) * d, y: y + hy * 0.75 + Math.sin(lean) * hz * 0.45, z: z + Math.sin(a) * d, hx, hy, hz, q, r: r * t, g: g * t, b: b * t, layer }
+      if (this.heap.length < RUBBLE) this.heap.push(item)
+      else {
+        this.heap[this.heapHead] = item
+        this.heapHead = (this.heapHead + 1) % RUBBLE
+      }
+    }
+    this.heapNew = true
+  }
+
   /** A big part of a building goes: a cloud, stones and splinters. */
   blowUp(x: number, y: number, z: number, n: number, size: number, speed: number): void {
     this.dust.add(x, y, z, n, 7, 3 + speed * 3, size)
@@ -277,6 +317,7 @@ export class ChunkView {
       this.phys = p
       this.refs.length = this.recs.length = this.spins.length = 0
       this.lastLive = -1
+      this.heap.length = this.heapHead = 0
       for (let i = 0; i < p.chunks.length; i++) {
         const c = p.chunks[i]!
         if (!c.alive) continue
@@ -347,7 +388,8 @@ export class ChunkView {
     // rewrite the instances only when something changed (burning chunks change every frame)
     if (!dirty) for (let i = 0; i < p.chunks.length && !dirty; i++) dirty = p.chunks[i]!.alive && p.chunks[i]!.burn > 0
     this.wait -= 1
-    if (!dirty && !moving && !chips && this.wait > 0) return
+    if (!dirty && !moving && !chips && !this.heapNew && this.wait > 0) return
+    this.heapNew = false
     this.wait = chips || moving ? 1 : 30
     this.lastLive = p.live
     for (const b of this.all) b.begin()
@@ -376,6 +418,10 @@ export class ChunkView {
       const s = c.s * Math.min(1, c.life * 2.5)
       if (c.shape === 0) this.box.add(c.x, c.y, c.z, s * 0.6, s * 0.3, s * 2.4, 0.005, c.q, c.r, c.g, c.b, UVM.OWN, L.WOOD)
       else (c.shape === 1 ? this.tile : this.stone).add(c.x, c.y, c.z, s, s, s, 0, c.q, c.r, c.g, c.b, UVM.OWN, 0)
+    }
+    for (const c of this.heap) {
+      if (c.shape === 0) this.box.add(c.x, c.y, c.z, c.hx, c.hy, c.hz, 0.012, c.q, c.r, c.g, c.b, UVM.OWN, c.layer, 0.35)
+      else (c.shape === 1 ? this.tile : this.stone).add(c.x, c.y, c.z, c.hx, c.hy, c.hz, 0, c.q, c.r, c.g, c.b, UVM.OWN, 0)
     }
     for (const b of this.all) b.end()
   }

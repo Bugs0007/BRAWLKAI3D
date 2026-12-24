@@ -336,6 +336,7 @@ export class Actor {
   rag: Ragdoll | null = null
   private limp = false
   private readonly ragOut = new Bones()
+  private readonly ragMix = new Bones()
   private readonly ragRot = new Float64Array(NB * 4)
 
   /** World matrix of a joint after the last update(). False when the model is not loaded or the joint does not exist. */
@@ -391,6 +392,11 @@ export class Actor {
   shake(dt: number): void {
     this.tilt.updateWorldMatrix(true, true)
     if (this.body) this.springs?.update(this.body, m4.copy(this.tilt.matrixWorld), dt)
+  }
+
+  /** The ground or a blow pushes the knees: metres per second. */
+  knee(v: number): void {
+    this.sinkV += v
   }
 
   setForce(s: AnimState | null): void {
@@ -512,16 +518,21 @@ export class Actor {
     this.layers(i, state, play, x, hs, step)
     // --- feet
     const limp = this.rag?.on === true
-    const show = limp ? this.ragPose(this.rag!) : this.out
-    if (this.limp && !limp) {
+    let show = limp ? this.ragPose(this.rag!) : this.out
+    if (!limp && this.rag && this.rag.rise > 0) {
+      // he gets up from where he lies
+      this.rag.rise = Math.max(0, this.rag.rise - step / 0.38)
+      show = this.ragMix.copy(this.out).blend(this.ragOut, smooth(this.rag.rise))
+    }
+    if (this.limp && !limp && !(this.rag && this.rag.rise > 0)) {
       // back in the match: no blend from the place where he lay
       this.fade = 1
       this.springs?.reset()
     }
     this.limp = limp
-    if (limp) body.stretch.fill(1)
+    if (show !== this.out) body.stretch.fill(1)
     body.forward(show)
-    if (limp) {
+    if (show !== this.out) {
       // the ragdoll has met the floor already
     } else if (play.ground && i.grounded && state !== 'ko' && state !== 'knocked_down') body.plant(this.out, Math.max(0, this.sink) * body.leg, 0, 0)
     else if (play.ground) this.floor(body)
@@ -772,7 +783,7 @@ export class Actor {
       case 'hitBack':
       case 'broken': {
         // full at once (past full on a heavy hit), the head whips after the chest, then the body swings back while the stun ends
-        if (t < 0.02) this.heavyHit = clamp(0.8 + i.stagger * 1.1, 0.85, 1.4)
+        if (t < 0.02) this.heavyHit = clamp(1 + i.stagger * 1.2, 1.1, 1.75)
         const k = clamp(i.stagger / 0.22, 0, 1)
         const sway = Math.exp(-t * 9) * Math.cos(t * 26) * 0.22
         lerpParams(o, STANCE[this.hero], o, (0.30 + 0.70 * smooth(k)) * this.heavyHit * (1 + sway))

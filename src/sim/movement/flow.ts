@@ -17,6 +17,7 @@ import type { EventKind } from '../events'
 import { impact } from '../physics/impact'
 import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, massOf, splatDamage } from '../physics/launch'
+import { WEIGHT } from '../physics/throw'
 import { energyOf } from '../physics/materials'
 import { impactHurt } from '../combat/combat'
 import type { MoveResult } from '../physics/controller'
@@ -1030,6 +1031,12 @@ function onLaunched(c: Ctx): void {
     f.smash -= 1
     f.gravMul *= 0.45 // flat and far
   }
+  if (f.burst > 0) {
+    // the blow itself: very fast at first, then the air takes it
+    f.burst -= 1
+    f.vel.x *= WEIGHT.burstKeep
+    f.vel.z *= WEIGHT.burstKeep
+  }
   if (f.spin !== 0) f.spin *= 0.985
   if (f.grounded) {
     // skid: floor friction along the slide
@@ -1095,6 +1102,11 @@ function launchContact(c: Ctx, pre: { x: number; y: number; z: number }, res: Mo
     f.vel.z = pre.z * keep
     dmg = splatDamage(h.speed, true)
     kind = 1
+    // the moment in the wall: he hangs there for some frames, then he is through
+    if (h.speed > 11 && w.tick - w.phys.last.tick > 14) {
+      f.hitstop = Math.max(f.hitstop, WEIGHT.wall)
+      w.events.push({ kind: 'through', f: f.id, x: h.px, y: h.py, z: h.pz, a: h.speed })
+    }
   } else if (floor) {
     if (h.speed >= LAUNCH.bounceMin && f.bounces < 2) {
       f.vel.y = h.speed * LAUNCH.restitution
@@ -1118,6 +1130,7 @@ function launchContact(c: Ctx, pre: { x: number; y: number; z: number }, res: Mo
     f.launchT = Math.max(f.launchT, LAUNCH.splatStun)
     f.stagger = Math.max(f.stagger, f.launchT)
     f.spin = 0
+    if (h.speed > 9) f.hitstop = Math.max(f.hitstop, WEIGHT.splat)
     emit(c, 'splat', dmg)
     kind = 4
   }
@@ -1181,7 +1194,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.follow && (f.state !== 'air' || f.act !== 0)) f.follow = 0
   const before = f.state
   // helpless (hit, thrown, on the floor): the push must not turn him, or he shows his back to the attacker
-  const helpless = f.act === ACT.STAGGER || f.act === ACT.DEAD || f.state === 'launched' || f.downT > 0
+  const helpless = f.act === ACT.STAGGER || f.act === ACT.DEAD || f.state === 'launched' || f.downT > 0 || f.kbT > 0 // also with armour or behind a guard
   const look = f.facing
   switch (f.state) {
     case 'ground': onGround(c); break
@@ -1232,8 +1245,8 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.kbT > 0) {
     f.vel.x = f.kbX
     f.vel.z = f.kbZ
-    f.kbX *= 0.94
-    f.kbZ *= 0.94
+    f.kbX *= WEIGHT.pushKeep
+    f.kbZ *= WEIGHT.pushKeep
     f.kbT -= 1
   }
 

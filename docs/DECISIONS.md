@@ -298,3 +298,37 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - Bots: in a duel nobody walks away to another island (that was up to 40 s without a hit), they dash after a thrown enemy, end strings in different ways, do not hover, and go along a wall when they are stuck.
 - Balance, buffs only (health, damage): Ember 100/1.25 to 110/1.38, Tide 130/1.35 to 155/1.62, Boulder 150/2.05 to 176/2.4, Gale unchanged. All 16 Challengers got buffs, because they lost almost every fight against the Elementals. Measured with bot fights: Elementals now win 40 to 65% among each other.
 - Watch mode: flames between the camera and the fight are drawn thin.
+
+## 2026-12-25 (night): elements meet, mana, heavy buildings, tutorial
+
+- Bhagath asked for: real reactions between the four elements, water that behaves like water, no ground marks in the air, better debris, a mana meter against spam, a ragdoll for more than the knock-out, and a tutorial.
+- src/sim/abilities/elements.ts (rules) and src/render/fx/mix.ts (picture), event 'mix'. Wave + stone wall: the wave stands at the wall for 40 ticks and presses (3.6 wall health per point of damage). A normal wall breaks, a grown wall holds and stays cracked, and the water comes back. Fire + water: steam; equal ones are both gone, else the stronger one goes on and is weaker. Wind feeds fire. Fire makes rock glow (burn). Water + rock: mud that slows. Wind + water: spray, a strong wind turns the wave around. Wind + rock: gravel. A tornado takes up fire or water. Water puts out a burning fighter.
+- src/render/fx/surge.ts: shallow water on a grid of 28 x 34 columns (virtual pipes). Render only.
+- Mana (engine.ts MANA): 100, 8.5 per second, 0.7 s wait after a cast. Cost: E 18, F 20, attack arts 26, defence 20, super 45, dragon 45, transformation 0. Cooldowns did not change. Bots keep some mana. Casts in bot fights: 61 per minute before, 33 now. This limits every hero in the same way; Bhagath asked for it.
+- Buildings: a landmark that loses its feet leans to the broken side and falls as one mass (arch-boom.ts topple), dust, shake and sound come when it lands. Hits that do not break a part knock pieces off (event 'crack'). Thin roof and wall parts become real rubble on the floor: tiles, planks, blocks (ChunkView.rubble, at most 1100).
+- Ground marks (fx/decals.ts): only on a real floor, they fade at edges, and go when their floor breaks. No flat rings and no rock spikes in the air.
+- The ragdoll also runs for living fighters in a hard throw, and he gets up from the pose where he lies.
+- Tutorial: src/render/tutorial.ts, ?mode=tutorial, 17 lessons, done by doing. New players get it as the first mode in the menu.
+
+## 2026-12-25 (night, 3): the dragon is a companion, heavy sound, a freer film camera
+
+- Bhagath: the dragon must not be a simple attack. It must circle its owner and help him.
+- src/sim/abilities/dragon.ts, modes DM. ORBIT: a leaning ring, low behind the owner and high in front, so the view stays free. STRIKE: every swing sends it to bite the enemy and back. GUARD: block or a defence skill makes it curl around the owner. The guard then has no open side and loses half as much, and whoever touches the coil is thrown off. BREATH: a skill makes it breathe small shots of its element for 0.7 s. They follow the element rules (steam, mud, spray). At the end it dives and explodes as before.
+- It stays 9 s longer than the old one (DRAGON_STAY). A bite in a combo does 60 % (STRIKE.bite), because it bites with every blow. With full bites one call did 2.5 to 3.7 times the damage of the old one in bot fights (ember 101 against 27). No hero got weaker.
+- Two enemy dragons help their owners for 2.5 s (DUEL.serve). Then they fight and explode as before.
+- Sound: src/audio/heavy.ts makes the hits from maths at the start (thump, slam, boom, stone, wood, roar, gust, splash, flame). One hit = slap, chest, sub bass. A dark room echo is behind all game sounds. The music steps back for big hits. A soft limiter stops crackle. Rising beeps and bells are gone from the fight.
+- Film camera (director.ts): new shots rush, sky, track, close. Shorter shots, more turn, a lens pull on heavy hits, short slow motion on strong hits.
+- src/render/see.ts: in WATCH, solid props between the lens and the fighters become translucent (a pixel pattern in the material mask). The floor never does. Only the ground stops the film camera now.
+
+## 2026-12-25 (night, 4): weight, battle music, a camera that follows
+
+- Bhagath: attacks feel weightless, the body motion of attacks must be better, houses and walls must have an impact that the player feels, new battle music, better camera tracking in WATCH.
+- The main cause was in the picture, not in the numbers: on every big hit the ragdoll started before the hit stop, so the victim stood upright for the whole freeze. Now he folds around the blow in the freeze and the ragdoll starts when he flies (fighters.ts limp()). The burst stands behind the two bodies (vfx.ts hit()), and the blast of a throw comes when the freeze ends, not on top of the contact.
+- src/sim/physics/throw.ts WEIGHT: hit stop is about 1.45 x the data + 1.5 ticks (at most 13), heavy blows hold the victim 2 ticks longer, pushes and throws start fast and slow down over the same distance, a body that goes through a wall or hits one hangs there for 5 or 6 ticks (event 'through'). A shot from far away does not freeze the one who sent it. Measured over 8 bot fights of 2 minutes: damage 19971 before and 20010 after, knock-outs 22 and 24. The fights are as long as before.
+- Attack poses (actor-poses.ts HEFT): hips and chest go further into the coil and past the hit, the weight drops onto the front leg, the blow grinds on in the freeze, the way home goes a little too far and back.
+- The player camera nods, goes in and shakes on hits (rig.strike, quake). Before, the shake at the normal setting was about 0.2 degrees: nobody could see it.
+- Houses: when the main mass lands (Boom.slam) the ground shakes slowly, dust runs out over the floor and follows it down a hill, everybody near bends his knees, and the deepest sound plays.
+- Fixed: a push turned a fighter with armour or a guard away from the enemy, so Boulder's own blow missed. Bots could stand on a wall of the market island for good; now they jump off (wander.ts aiT, aiB). That was why some bot fights never ended.
+- Film camera: camera and eye are damped springs that know the speed of their goal, so they do not run behind a flight. The one it follows stays in the inner part of the picture (keepIn). New shots: catch (it waits where he will land), fall (a house comes down). The followed fighter is in the picture 97 to 99 % of the time.
+- Music: src/audio/score.ts makes the instruments from maths, src/audio/music.ts is an own score in D minor, 144 beats a minute, 32 bars. It gets hotter with the fight.
+- Test limits that changed: the armour test and one air combo test wait longer (the freeze is longer). The two-minute knock-out test uses two fights, because one fight is luck (ten seeds: 0 to 4 knock-outs).

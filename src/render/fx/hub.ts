@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu'
 import type { World } from '../../sim/world'
 import { groundProbe } from '../../sim/physics/controller'
-import { terrainAt } from '../../sim/physics/geom'
+import { nearObbs, terrainAt } from '../../sim/physics/geom'
 import { ctrlParams } from '../../sim/movement/flow'
 import { initialTier, TIERS } from '../quality'
 import { Blobs } from './blobs'
@@ -83,12 +83,12 @@ export class Hub {
     this.group.add(this.blobs.clouds.mesh)
     this.group.add(this.sheets.mesh, this.strips.mesh, this.decals.mesh, this.tubes.mesh)
     // a mark belongs on a floor: when it starts in the air (the middle of a blast) look for the floor below first
-    let fx = NaN, fz = NaN, fy = NaN, floor = 0
+    let fx = NaN, fz = NaN, fy = NaN, floor: number | null = 0
     this.decals.floor = (x, z, y) => {
-      if (x !== fx || z !== fz || y !== fy) floor = this.floorUnder((fx = x), (fy = y), (fz = z), 2.4) ?? y
+      if (x !== fx || z !== fz || y !== fy) floor = this.floorUnder((fx = x), (fy = y), (fz = z), 2.4)
       return floor
     }
-    this.decals.ground = (x, z, y) => this.groundAt(x, z, y)
+    this.decals.ground = (x, z, y) => this.markAt(x, z, y)
     // fixed number of lights from the start: adding one later would rebuild every lit shader
     if (TIERS[tier] === TIERS.high) for (let i = 0; i < 4; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 12, 1.6)
@@ -104,6 +104,22 @@ export class Hub {
     const h = t ? t.h : near
     // on top of a building or a bridge the terrain is far below: stay level there
     return near - h > 0.6 || h - near > 2.5 ? near : h
+  }
+
+  /** Is there a surface to paint at (x, z), about as high as y? Its height, or null: a mark never lies on air. */
+  private markAt(x: number, z: number, y: number): number | null {
+    const g = this.world.geo, t = terrainAt(g.hf, x, z)
+    let best = t && Math.abs(t.h - y) < 1.1 ? t.h : null
+    for (const i of nearObbs(g, x, z)) {
+      const b = g.obbs[i]!
+      const top = b.max.y
+      if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z || Math.abs(top - y) > 0.5 || (best !== null && top <= best)) continue
+      // boxes that stand turned: the point must be inside the real shape
+      const dx = x - b.c.x, dz = z - b.c.z
+      if (Math.abs(dx * b.ax.x + dz * b.ax.z) > b.half.x + 0.02 || Math.abs(dx * b.az.x + dz * b.az.z) > b.half.z + 0.02) continue
+      best = top
+    }
+    return best
   }
 
   /** Real floor under a point (boxes too). Slower: use it once per event. */

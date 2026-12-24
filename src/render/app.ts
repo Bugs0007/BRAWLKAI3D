@@ -11,6 +11,8 @@ import { WatchHud, type MatchHud } from './watch-hud'
 import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
 import { inputSettings } from '../input/device'
+import { aimSee, fadeProps } from './see'
+import { Tutorial } from './tutorial'
 import { LockMark } from './ui/lockmark'
 import { TouchUi } from './ui/touch-ui'
 import { NO_INPUT, quantYaw as quantYawOf, type Intent } from '../sim/input'
@@ -23,6 +25,8 @@ import { storedPowerCam, storedWallCam, wallYaw } from './wallcam'
 import { PowerMoment } from './fx/awaken'
 import { CameraRig } from './camera'
 import { quantYaw } from '../sim/input'
+import { sound } from '../audio/sound'
+import { Boom } from './world/arch-boom'
 import { uFocus } from './fx/gpu'
 import { terrainAt, raycast } from '../sim/physics/geom'
 import { wallUp } from '../sim/movement/flow'
@@ -49,6 +53,8 @@ export type AppOptions = {
   train?: boolean
   /** watch mode: only bots, film camera */
   watch?: boolean
+  /** the tutorial: lessons with a sparring partner */
+  tutorial?: boolean
   /** scripted intents for fighter 0 (else keyboard and mouse) */
   script?: (tick: number, id: number) => Intent
 }
@@ -147,6 +153,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   km.onZoom = d => rig.zoom(d)
   km.yaw = world.fighters[0]?.facing ?? 0
 
+  const tut = opts.tutorial ? new Tutorial(document.body, world, () => km.lock.id >= 0) : null
+
   const lab = opts.lab === 'move' ? new MoveLab(world) : null
   const ghostMat = [new THREE.LineBasicMaterial({ color: 0xffe14d }), new THREE.LineBasicMaterial({ color: 0x4dd2ff })]
   const ghosts = ghostMat.map(m => {
@@ -163,6 +171,19 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     `<div id="hudtext" style="position:fixed;left:8px;top:6px;font:12px system-ui;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none"></div>`
   const hudText = document.getElementById('hudtext')!
   const director = opts.watch ? new Director() : null
+  // the film camera looks through props: only the ground stops it
+  const bare = { hf: world.geo.hf, obbs: [] as typeof world.geo.obbs }
+  const hard = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => {
+    bare.hf = world.geo.hf
+    const t = raycast(bare, o, d, max)
+    return t < 0 ? max : t
+  }
+  if (director && world3d) {
+    const skip = new Set<THREE.Object3D>([world3d.ground.terrain, world3d.group.children[2]!])
+    fadeProps(world3d.group, skip)
+    fadeProps(lview.group, skip)
+    fadeProps(cview.group, skip)
+  }
   film.on = director !== null
   const watchHud = director ? new WatchHud(document.body, world, director) : null
   const playHud: MatchHud = watchHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
@@ -215,9 +236,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         const s = world.fighters[e.src ?? -1]
         if (o && s) {
           cd.set(o.pos.x - s.pos.x, 0, o.pos.z - s.pos.z).normalize()
-          rig.kick(cd.x * (0.05 + 0.16 * a), 0.02, cd.z * (0.05 + 0.16 * a))
+          rig.kick(cd.x * (0.1 + 0.32 * a), 0.02, cd.z * (0.1 + 0.32 * a))
         }
-        rig.shake(0.16 + 0.3 * a)
+        rig.shake(0.26 + 0.42 * a)
+        if (e.a > 6) rig.strike(1.5 + 4.5 * a, 0.35 + 1.1 * a)
         if (e.f === 0) post.hurt.value = Math.min(1, post.hurt.value + 0.35 + 0.5 * a)
         else if (e.a > 9) post.punch.value = 0.45
       } else if (e.kind === 'hit' && e.f === 0) post.hurt.value = Math.min(1, post.hurt.value + 0.3)
@@ -225,22 +247,33 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       else if (e.kind === 'pad' && e.f === 0) rig.punch(9)
       else if (e.kind === 'pound' && near > 0) rig.shake(0.55 * near)
       else if (e.kind === 'demolish') {
-        rig.shake(1.2 * near)
+        rig.shake(0.9 * near)
+        rig.quake(0.45 * near)
         if (near > 0.3) post.punch.value = Math.max(post.punch.value, 0.5)
-      } else if (e.kind === 'solid') rig.shake(0.3 * near)
+      } else if (e.kind === 'solid') {
+        rig.shake(0.62 * near)
+        if (near > 0.45) rig.strike(2.5 * near, 0.7 * near)
+      } else if (e.kind === 'through') {
+        rig.shake(0.85 * near)
+        rig.quake(0.4 * near)
+        if (near > 0.3) rig.strike(5 * near, 1.1 * near)
+      } else if (e.kind === 'crack') rig.shake(0.3 * near)
       else if (e.kind === 'crater' || e.kind === 'collapse') rig.shake(0.7 * near)
       else if (e.kind === 'blast' || e.kind === 'clash') rig.shake(Math.min(0.7, 0.12 + e.a * 0.07) * near)
-      else if (e.kind === 'splat' || e.kind === 'groundbounce') rig.shake(0.45 * near)
+      else if (e.kind === 'splat' || e.kind === 'groundbounce') {
+        rig.shake(0.62 * near)
+        if (near > 0.4) rig.strike(2.5 * near, 0.8 * near)
+      }
       else if (e.kind === 'guardbreak' && mine) rig.shake(0.5)
       else if (e.kind === 'breakout' && near > 0) rig.shake(0.6 * near)
       else if (e.kind === 'smash' && (mine || near > 0.5)) {
-        rig.shake(0.8)
-        rig.punch(10)
+        rig.shake(0.9)
+        rig.strike(8, 1.6)
         post.punch.value = Math.max(post.punch.value, 0.6)
       }
       else if (e.kind === 'throw' && (mine || near > 0.5)) {
-        rig.shake(0.5)
-        rig.punch(6)
+        rig.shake(0.72)
+        rig.strike(6, 1.2)
       }
       else if (e.kind === 'dragon') {
         if (e.a === 0 && e.f === 0) rig.punch(14)
@@ -267,7 +300,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const intents: Intent[] = world.fighters.map(() => NO_INPUT)
   const tickOnce = (player: Intent): void => {
     savePrev()
-    for (let i = 0; i < intents.length; i++) intents[i] = opts.script ? opts.script(world.tick, i) : i === 0 ? player : tp && i === 1 ? tp.dummyIntent() : NO_INPUT
+    for (let i = 0; i < intents.length; i++) intents[i] = opts.script ? opts.script(world.tick, i) : i === 0 ? player : tp && i === 1 ? tp.dummyIntent() : tut && i === 1 ? tut.partner() : NO_INPUT
     step(world, intents)
     views.onEvents(world.events)
     world3d?.onEvents(world.events, world)
@@ -277,6 +310,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     else feel(world.events)
     hb.onEvents(world.events)
     tp?.tick(world.events)
+    tut?.tick(world.events)
     playHud.onEvents(world.events, world)
     km.onEvents(world.events, world)
   }
@@ -413,13 +447,36 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     views.update(world, prev, alpha, vdt, rig.camera.quaternion)
     lview.update(world, vdt, rig.camera.quaternion)
     post.punch.value = Math.max(post.punch.value, views.punch * 0.35)
+    // a falling building reaches the ground: that is when it shakes and sounds
+    const boom = Boom.current
+    if (boom && boom.thud > 0.04) {
+      const q = boom.thudAt
+      if (director) director.bump(boom.thud * 0.8, q.x, q.y, q.z)
+      else rig.shake(boom.thud * 0.5 * Math.max(0, 1 - rig.camera.position.distanceTo(cd.set(q.x, q.y, q.z)) / 45))
+      sound.mass(q.x, q.y, q.z, boom.thud)
+      boom.thud = 0
+    }
+    if (boom && boom.slam.k > 0) {
+      // the house is down: everybody near feels it
+      const q = boom.slam
+      const near = Math.max(0, 1 - rig.camera.position.distanceTo(cd.set(q.x, q.y, q.z)) / 60)
+      if (director) director.quake(q.k, q.x, q.y, q.z)
+      else {
+        rig.quake((0.35 + 0.65 * q.k) * Math.min(1, near * 1.5))
+        rig.shake(0.75 * q.k * near)
+        rig.strike(5 * q.k * near, 2.4 * q.k * near)
+      }
+      views.shockwave(world, q.x, q.y, q.z, q.k)
+      sound.collapse(q.x, q.y, q.z, q.k)
+      q.k = 0
+    }
     cview.update(world, dt)
     hb.update(world, dt)
     tp?.update()
     const me = world.fighters[0]
     if (director) {
       director.shakeK = inputSettings.shake
-      director.update(world, drawnAt, opts.capture ? fxdt : dt, rig.camera, clear, floorAt)
+      director.update(world, drawnAt, opts.capture ? fxdt : dt, rig.camera, clear, floorAt, hard)
       target.copy(director.focus)
     } else if (me) {
       const p = prev[0]!
@@ -517,6 +574,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     look.y = 0
     atmosphere.follow(target, look.normalize())
     world3d?.update({ dt: vdt, time: now / 1000, camera: rig.camera, player: target, world })
+    if (director) aimSee(rig.camera.position, director.feet[0]!, director.feet[1]!, director.mode === 'free' ? 0 : 1, dt)
     post.render(dt)
     if (opts.capture) {
       const r = renderer.info.render as unknown as { drawCalls: number; triangles: number }

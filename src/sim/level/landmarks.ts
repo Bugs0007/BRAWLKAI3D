@@ -74,7 +74,10 @@ export function hitSolids(w: World, x: number, y: number, z: number, r: number, 
     const g = boxGap(b, x, y, z)
     if (g > r) continue
     st.hp[i] = st.hp[i]! - d * (1 - 0.5 * (g / Math.max(0.01, r)))
-    if (st.hp[i]! > 0) continue
+    if (st.hp[i]! > 0) {
+      if (d > 3) w.events.push({ kind: 'crack', f: -1, x, y, z, a: i })
+      continue
+    }
     breakSolid(w, i, x, y, z)
     broke++
     checkMark(w, lm, s.mark, x, y, z)
@@ -143,7 +146,7 @@ export function stepSolids(w: World): void {
     }
     for (const n of lm.marks[q.mark]!.above) {
       const j = lm.marks.findIndex(m => m.name === n)
-      if (j >= 0 && !st.down[j]) fall(w, j, 16, q.x, (y0 + y1) / 2, q.z)
+      if (j >= 0 && !st.down[j]) fall(w, j, 1, q.x, (y0 + y1) / 2, q.z) // the floors above go with it, nothing hangs in the air
     }
   }
 }

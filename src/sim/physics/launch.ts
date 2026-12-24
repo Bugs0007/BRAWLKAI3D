@@ -8,7 +8,7 @@ export const LAUNCH = {
   upMin: 9, // m/s of upward speed that launches even with a small push (launchers)
   lift: 1.5, // m/s of upward speed added to every launch
   liftK: 0.1, // plus this fraction of the speed
-  maxSpeed: 40,
+  maxSpeed: 46,
   stunBase: 0.3, // seconds
   stunK: 0.015, // seconds per m/s
   stunMax: 1.2,
@@ -59,6 +59,7 @@ export function launchVel(t: Fighter, vx: number, vy: number, vz: number, stunTi
     t.actT = 0
     t.charge = 0
   }
+  t.burst = 0
   t.spin = Math.min(14, 3 + s * 0.6) * (vx + vz >= 0 ? 1 : -1)
 }
 

@@ -2,8 +2,9 @@
 // of library patterns. This file runs them. Pure and deterministic.
 // Slots: 0 = E, 1 = F, 2 = R (super), 3 = V (dragon, chord, special), 4 = key 1, 5 = key 2 (attack), 6 = key 3, 7 = key 4 (defence).
 import { heroDef } from '../../data/heroes'
-import { callDragon, stepDragons } from './dragon'
+import { callDragon, DRAGON_STAY, stepDragons } from './dragon'
 import type { Ability, AreaBlast, Beam, Blink, Buff, Counter, DashStrike, Elem, Flurry, Guardian, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
+import { douse, feedWinds, meet, MIX, press } from './elements'
 import { addFire, crater, growObject, hurtWorld, OBJ, spawnObject } from '../level/living'
 import { atan2, cos, sin } from '../dmath'
 import { ACT, createFighter, type Fighter } from '../fighter'
@@ -47,8 +48,10 @@ export type Shot = {
   crater: number
   ground: boolean
   slow: number
+  hold: number // ticks that a wave still presses against a wall
+  wall: number // the box of that wall, -1 = none
 }
-export type Zone = { owner: number; x: number; y: number; z: number; r: number; dmg: number; kb: number; up: number; stun: number; t: number; left: number; every: number; pull: number; burn: number; fall: boolean; shape: number; tint: number; hit: number[]; solo: boolean; elem: number; crater: number }
+export type Zone = { owner: number; x: number; y: number; z: number; r: number; dmg: number; kb: number; up: number; stun: number; t: number; left: number; every: number; pull: number; burn: number; fall: boolean; shape: number; tint: number; hit: number[]; solo: boolean; elem: number; crater: number; /** what the wind took up: 1 fire, 2 water */ took: number }
 
 const ELEM: Record<Elem, number> = { fire: 1, water: 2, earth: 3, air: 4, lightning: 5 }
 export const SHAPES = ['orb', 'crescent', 'spear', 'arrow', 'shuriken', 'leaf', 'bolt', 'giantfist', 'firebird', 'icelance', 'wave', 'rock', 'spikes', 'windblade'] as const
@@ -61,6 +64,19 @@ const AWAKEN: Ability = {
   do: [{ kind: 'transform', levels: 1, heal: 15 }, { kind: 'blast', radius: 6, damage: 8, knockback: 15, up: 7, stun: 0.5, crater: 0.15 }],
   note: 'Full power bar: go up one form. Nothing can stop you while you change.',
 }
+/**
+ * Mana: all skills of a fighter drink from one bar. It fills with time only, and waits a moment after each cast. So a fighter
+ * can open with some skills, then he must fight with his hands and choose his next skill. The cooldowns stay as they were.
+ */
+export const MANA = {
+  max: 100,
+  regen: 8.5, // per second
+  wait: 0.7, // seconds after a cast before it fills again
+  /** by slot: E, F, super, special (dragon), two attack arts, two defence arts, transformation */
+  cost: [18, 20, 45, 45, 26, 26, 20, 20, 0],
+} as const
+export const manaCost = (slot: number): number => MANA.cost[slot] ?? 0
+
 const SKILL_BUFFER = 14 // ticks a skill press waits for its turn
 export const SLOT_KEYS = [BTN.SKILL1, BTN.SKILL2, BTN.ULT, BTN.SPECIAL, BTN.ART1, BTN.ART2, BTN.WARD1, BTN.WARD2, BTN.POWER] as const
 
@@ -155,7 +171,7 @@ export function skillReady(f: Fighter, pressed: number): boolean {
   for (let s = 0; s < SLOTS; s++) {
     if (!(pressed & SLOT_KEYS[s]!)) continue
     const ab = abilityOf(f, s)
-    if (ab && f.ch[s]! > 0 && (ab.minForm ?? 0) <= formLevel(f) && (s !== S_POWER || f.power >= POWER.max)) return true
+    if (ab && f.ch[s]! > 0 && (ab.minForm ?? 0) <= formLevel(f) && f.mana >= manaCost(s) && (s !== S_POWER || f.power >= POWER.max)) return true
   }
   return false
 }
@@ -174,11 +190,19 @@ function startCast(w: World, f: Fighter, slot: number): boolean {
     return false
   }
   if (f.ch[slot]! <= 0) return false
+  if (f.mana < manaCost(slot) && f.clone === 0) {
+    emit(w, 'denied', f, slot)
+    return false
+  }
   if ((ab.minForm ?? 0) > formLevel(f)) {
     emit(w, 'denied', f, slot)
     return false
   }
   const max = ab.charges ?? 1
+  if (manaCost(slot) > 0) {
+    f.mana = Math.max(0, f.mana - manaCost(slot))
+    f.manaT = ticks(MANA.wait)
+  }
   f.ch[slot] = f.ch[slot]! - 1
   if (f.chT[slot]! <= 0) f.chT[slot] = ticks(ab.cd)
   f.cd[slot] = f.ch[slot]! <= 0 ? f.chT[slot]! : max > 1 ? ticks(0.2) : 0
@@ -205,6 +229,9 @@ export function abilityInput(w: World, f: Fighter, i: Intent, pressed: number): 
   const kit = heroDef(f.hero).kit
   if (!kit) return false
   const free = w.free
+  if (free) f.mana = MANA.max
+  else if (f.manaT > 0) f.manaT -= 1
+  else f.mana = Math.min(MANA.max, f.mana + MANA.regen / 60)
   for (let s = 0; s < SLOTS; s++) {
     const ab = abilityOf(f, s)
     if (!ab) continue
@@ -276,7 +303,7 @@ export function initAbilities(f: Fighter): void {
 
 function hurt(w: World, a: Fighter, t: Fighter, dmg: number, kx: number, kz: number, kb: number, up: number, stun: number): void {
   const l = Math.sqrt(kx * kx + kz * kz) || 1
-  deal(w, a, t, dmg / dmgMul(a), kx / l, kz / l, kb / kbMul(a), up, ticks(Math.max(0.1, stun)), ticks(0.05), true)
+  deal(w, a, t, dmg / dmgMul(a), kx / l, kz / l, kb / kbMul(a), up, ticks(Math.max(0.1, stun)), Math.round(Math.min(8, 3 + dmg * 0.2)), true)
 }
 
 function foes(w: World, f: Fighter): Fighter[] {
@@ -289,6 +316,7 @@ export function blastAt(w: World, a: Fighter, x: number, y: number, z: number, r
   // blasts are big against buildings: this is what brings houses down
   hurtWorld(w, x, y, z, r * 1.35 + 0.5, dmg * 1.7, burn > 0 && elem === 0 ? 1 : elem)
   if (burn > 0) addFire(w, x, y - 0.8, z, 3)
+  douse(w, a, x, y, z, r, dmg, burn > 0 && elem === 0 ? 1 : elem)
   if (dig > 0) {
     const g = terrainAt(w.geo.hf, x, z)
     if (g && y - g.h < r + 1) crater(w, x, z, Math.min(r, 6), dig)
@@ -354,6 +382,8 @@ function spawnShot(w: World, f: Fighter, p: Projectile, ab: Ability, dx: number,
     crater: p.crater ?? 0,
     ground: p.ground === true,
     slow: p.slow ?? 0,
+    hold: 0,
+    wall: -1,
   })
 }
 
@@ -401,7 +431,7 @@ function begin(w: World, f: Fighter, ab: Ability, p: Pattern): void {
     case 'dragon': {
       const k = dmgMul(f)
       callDragon(w, f, {
-        elem: ELEM[p.elem], tint: ab.tint.main, life: ticks(p.life), speed: p.speed, r: p.radius, dmg: p.damage * k, tail: p.tail * k, kb: p.knockback, up: p.up,
+        elem: ELEM[p.elem], tint: ab.tint.main, life: ticks(p.life + DRAGON_STAY), speed: p.speed, r: p.radius, dmg: p.damage * k, tail: p.tail * k, kb: p.knockback, up: p.up,
         stun: p.stun, burn: p.burn ?? 0, slow: p.slow ?? 0, explode: p.explode, boom: p.boom * k, crater: p.crater ?? 0,
       })
       break
@@ -536,7 +566,7 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
         return true
       }
       const at = p.at ?? 'self'
-      w.zones.push({
+      w.zones.push({ took: 0, 
         owner: f.id,
         x: at === 'self' ? f.pos.x : f.mkx,
         y: at === 'self' ? f.pos.y + 0.9 : f.mky,
@@ -1129,6 +1159,13 @@ function stepShots(w: World): void {
       const B = w.shots[b]
       if (!B || w.fighters[A.owner]?.team === w.fighters[B.owner]?.team) continue
       if (sq(A.x - B.x) + sq(A.y - B.y) + sq(A.z - B.z) > sq(A.r + B.r + 0.6)) continue
+      const m = meet(w, A, B)
+      if (m) {
+        if (!m.b) w.shots.splice(b--, 1)
+        if (m.a) continue
+        w.shots.splice(a--, 1)
+        break
+      }
       if (A.cal === B.cal) {
         const o = w.fighters[A.owner]!
         blastAt(w, o, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2, 3 + A.r + B.r, (A.dmg + B.dmg) / 4, 8, 2, 0.3, true, 0, 0)
@@ -1152,6 +1189,11 @@ function stepShots(w: World): void {
     const s = w.shots[k]!
     const o = w.fighters[s.owner]!
     let dead = w.tick - s.born >= s.life
+    if (!dead && press(w, s)) {
+      if (s.life > 0) s.born += 1 // it does not get older while it stands
+      k++
+      continue
+    }
     if (s.homing > 0) {
       const t = nearestFoeTo(w, o, s.x, s.z, 30)
       if (t) {
@@ -1183,7 +1225,7 @@ function stepShots(w: World): void {
       else {
         s.y = ter.h + 0.6
         s.dy = 0
-        if ((w.tick - s.born) % 5 === 0) hurtWorld(w, s.x, s.y, s.z, s.r, s.dmg * 0.9, s.burn > 0 && s.elem === 0 ? 1 : s.elem)
+        if ((w.tick - s.born) % 5 === 0) hurtWorld(w, s.x, s.y, s.z, s.r, s.dmg * 0.9, s.burn > 0 && s.elem === 0 ? 1 : s.elem, s.elem === 2)
       }
     } else if (ter && s.y < ter.h) dead = true
     if (!dead) {
@@ -1226,6 +1268,10 @@ function stepShots(w: World): void {
         s.hit.push(t.id)
         if (s.explode <= 0) hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun)
         else hurt(w, o, t, s.dmg * 0.45, s.dx, s.dz, s.kb * 0.5, s.up, s.stun)
+        if (s.elem === 2 && t.burnT > 0) {
+          t.burnT = 0 // water puts him out
+          w.events.push({ kind: 'mix', f: t.id, x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, a: MIX.HISS, src: o.id })
+        }
         if (s.burn > 0) t.burnT = Math.max(t.burnT, ticks(s.burn))
         if (s.slow > 0) t.slowT = Math.max(t.slowT, ticks(s.slow))
         if (s.pierce > 0) s.pierce -= 1
@@ -1244,6 +1290,7 @@ function stepShots(w: World): void {
 }
 
 function stepZones(w: World): void {
+  feedWinds(w)
   let k = 0
   while (k < w.zones.length) {
     const z = w.zones[k]!

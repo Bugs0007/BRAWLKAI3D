@@ -28,13 +28,14 @@ const CSS = `
 #bk-watch .nm{display:flex;align-items:center;gap:10px;height:26px}#bk-watch .r .nm{flex-direction:row-reverse}
 #bk-watch .fm{font-size:12px;font-weight:800;letter-spacing:.16em;color:var(--ac-l);text-shadow:0 1px 3px #000}
 #bk-watch .hp{position:relative;height:19px;margin-top:4px;background:rgba(13,9,18,.82);box-shadow:0 0 0 2px rgba(233,184,92,.75);transform:skewX(-16deg);overflow:hidden}
-#bk-watch .r .hp,#bk-watch .r .pw{transform:skewX(16deg)}
-#bk-watch .hp i,#bk-watch .pw i{position:absolute;inset:0;transform-origin:left;transform:scaleX(1)}
+#bk-watch .r .hp,#bk-watch .r .pw,#bk-watch .r .mn{transform:skewX(16deg)}
+#bk-watch .hp i,#bk-watch .pw i,#bk-watch .mn i{position:absolute;inset:0;transform-origin:left;transform:scaleX(1)}
 #bk-watch .r i{transform-origin:right}
 #bk-watch .hp .lag{background:#fff3d0;transition:transform .55s .18s ease-out}
 #bk-watch .hp .now{background:linear-gradient(180deg,#9dff8a,#38b54a)}#bk-watch .low .hp .now{background:linear-gradient(180deg,#ff9a7a,#d8322a)}
 #bk-watch .hp .form{background:linear-gradient(180deg,var(--ac-l),var(--ac));height:6px;bottom:auto}
 #bk-watch .pw{position:relative;height:6px;width:62%;margin-top:6px;background:rgba(13,9,18,.8);box-shadow:0 0 0 1px rgba(233,184,92,.5);overflow:hidden}#bk-watch .r .pw{margin-left:auto}
+#bk-watch .mn{position:relative;height:5px;width:62%;margin-top:4px;background:rgba(13,9,18,.8);box-shadow:0 0 0 1px rgba(140,190,255,.5);overflow:hidden}#bk-watch .r .mn{margin-left:auto}#bk-watch .mn i{background:linear-gradient(90deg,#2a5cff,#5cc8ff)}
 #bk-watch .pw i{background:linear-gradient(90deg,#ff9d2e,#ffe27a)}
 #bk-watch .mid{position:absolute;left:50%;top:calc(7.2vh + 10px);transform:translateX(-50%);display:flex;gap:16px;align-items:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))}
 #bk-watch.nofilm .mid{top:12px}
@@ -60,7 +61,7 @@ const CAMS: [CamMode, string][] = [['director', 'DIRECTOR'], ['orbit', 'ORBIT'],
 const SPEEDS = [0.25, 0.5, 1, 2]
 const REST = 2600
 
-type Side = { root: HTMLElement; name: HTMLElement; form: HTMLElement; now: HTMLElement; lag: HTMLElement; layer: HTMLElement; pow: HTMLElement; id: number; seen: string }
+type Side = { root: HTMLElement; name: HTMLElement; form: HTMLElement; now: HTMLElement; lag: HTMLElement; layer: HTMLElement; pow: HTMLElement; mana: HTMLElement; id: number; seen: string }
 
 export class WatchHud implements MatchHud {
   /** chosen speed of the fight */
@@ -125,9 +126,9 @@ export class WatchHud implements MatchHud {
   // ---------------------------------------------------------------- build
 
   private side(team: number): Side {
-    const root = el('div', `side ${team === 0 ? 'l' : 'r'}`, '<div class="pt"></div><div class="in"><div class="nm"><span class="n"></span><span class="fm"></span></div><div class="hp"><i class="lag"></i><i class="now"></i><i class="form"></i></div><div class="pw"><i></i></div></div>', this.root)
+    const root = el('div', `side ${team === 0 ? 'l' : 'r'}`, '<div class="pt"></div><div class="in"><div class="nm"><span class="n"></span><span class="fm"></span></div><div class="hp"><i class="lag"></i><i class="now"></i><i class="form"></i></div><div class="pw"><i></i></div><div class="mn"><i></i></div></div>', this.root)
     const q = (s: string): HTMLElement => root.querySelector<HTMLElement>(s)!
-    return { root, name: q('.n'), form: q('.fm'), now: q('.now'), lag: q('.lag'), layer: q('.form'), pow: q('.pw i'), id: -1, seen: '' }
+    return { root, name: q('.n'), form: q('.fm'), now: q('.now'), lag: q('.lag'), layer: q('.form'), pow: q('.pw i'), mana: q('.mn i'), id: -1, seen: '' }
   }
 
   private button(host: HTMLElement, text: string, tip: string, on: () => void): HTMLButtonElement {
@@ -274,7 +275,7 @@ export class WatchHud implements MatchHud {
       }
       const hp = Math.max(0, f.hp / f.maxHp), lv = formLevel(f), layer = layerOf(f.hero)
       const part = lv > 0 ? (f.formHp - (lv - 1) * layer) / layer : 0
-      const key = `${hp.toFixed(3)}|${part.toFixed(2)}|${lv}|${(f.power / POWER.max).toFixed(2)}`
+      const key = `${hp.toFixed(3)}|${part.toFixed(2)}|${lv}|${(f.power / POWER.max).toFixed(2)}|${(f.mana / 100).toFixed(2)}`
       if (key === s.seen) return
       s.seen = key
       const sx = (e: HTMLElement, v: number): string => (e.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`)
@@ -282,6 +283,7 @@ export class WatchHud implements MatchHud {
       sx(s.lag, hp)
       sx(s.layer, part)
       sx(s.pow, f.power / POWER.max)
+      sx(s.mana, f.mana / 100)
       s.root.classList.toggle('low', hp < 0.3)
       s.form.textContent = lv > 0 ? `${formDef(f)?.name ?? 'FORM'} ${lv}` : ''
     })

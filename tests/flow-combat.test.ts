@@ -52,7 +52,7 @@ describe('air launch combo', () => {
     expect(far).toBeLessThan(2.4)
     expect(t.hp).toBeLessThan(hp)
     expect(mash(d, HEAVY, 130, () => t.vel.y < -12)).toBe(true)
-    d.go(60)
+    d.go(90)
     expect(t.hp).toBeGreaterThan(0) // one combo is not a kill
     expect(t.grounded).toBe(true)
     expect(f.grounded).toBe(true)

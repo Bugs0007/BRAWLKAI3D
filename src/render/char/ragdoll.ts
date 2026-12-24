@@ -40,6 +40,8 @@ const DOWN = new THREE.Vector3(0, -1, 0)
 
 export class Ragdoll {
   on = false
+  /** 1 when it has just ended and he gets up from the pose where he lay, 0 = no blend (he came back at another place) */
+  rise = 0
   /** world rotation of the bones that the ragdoll moves */
   readonly rot = new Map<string, THREE.Quaternion>()
   /** world place of the pelvis joint */
@@ -57,8 +59,9 @@ export class Ragdoll {
     return this.p[PEL]!
   }
 
-  stop(): void {
+  stop(rise = false): void {
     this.on = false
+    this.rise = rise ? 1 : 0
   }
 
   /** bone: the joints as they are drawn now. False: the model is not there yet. */
@@ -107,6 +110,7 @@ export class Ragdoll {
     this.frame.che0.invert().multiply(bone('spine_03')!.getWorldQuaternion(this.frame.che))
     for (const n of ['pelvis', 'spine_01', 'spine_02', 'spine_03']) this.rot.set(n, new THREE.Quaternion())
     this.left = 0
+    this.rise = 0
     this.on = true
     this.turnBones()
     return true

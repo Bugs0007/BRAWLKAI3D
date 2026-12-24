@@ -42,8 +42,15 @@ type View = {
   wall: number // wall walk blend 0..1 (0 = upright on the ground)
   rise: number // last Fighter.rise
   step: number // the shown body is this much above (+) or below (-) the sim: it fades, so stairs are smooth
+  /** the blow he takes: strength 0..1, direction, seconds since. press: he gives one, he leans into it */
+  jolt: number
+  jx: number
+  jz: number
+  jt: number
+  press: number
   squash: number // > 0 squash, < 0 stretch, decays to 0
-  dead: boolean // the ragdoll of this knock-out has begun
+  dead: boolean // the ragdoll runs
+  ko: boolean // it is a knocked-out body
   size: number // body scale shown now
   heroScale: number // render scale from the hero's model.heightM (render only; the sim capsule never changes)
 }
@@ -83,14 +90,20 @@ export class FighterViews {
     return t < 0 ? max : t
   }
 
-  /** A knocked-out body: the sim moves it, the ragdoll bends it. */
+  /** A knocked-out body, or a fighter who is thrown hard: the sim moves it, the ragdoll bends it. */
   private limp(world: World, f: Fighter, v: View, dt: number): void {
-    const on = f.act === ACT.DEAD && f.corpse > 0
-    if (!on) {
-      if (v.dead) v.anim.rag?.stop()
-      v.dead = false
+    const out = f.act === ACT.DEAD && f.corpse > 0
+    const fast = f.state === 'launched' && (f.smash > 0 || Math.hypot(f.vel.x, f.vel.z) > 14)
+    // a living fighter: from the hard throw until just before he gets up. An air combo keeps its own poses (he hangs there)
+    const thrown = f.act !== ACT.DEAD && f.hang <= 0 && (fast || (v.dead && (f.state === 'launched' || f.downT > 10)))
+    if (!out && !thrown) {
+      if (v.dead) v.anim.rag?.stop(f.act !== ACT.DEAD && !v.ko)
+      v.dead = v.ko = false
       return
     }
+    v.ko = out
+    // the frozen frames of the blow: the body folds around it. The ragdoll takes over when he flies
+    if (!v.dead && f.hitstop > 0) return
     const rag = (v.anim.rag ??= new Ragdoll())
     const p = v.root.position
     const b = { x: p.x, y: p.y, z: p.z, vx: f.vel.x, vy: f.vel.y, vz: f.vel.z, grounded: f.grounded }
@@ -123,7 +136,7 @@ export class FighterViews {
     spin.add(ch.root)
     root.add(body)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, squash: 0, dead: false, size: 1, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, ko: false, size: 1, heroScale: ch.heroScale ?? 1 }
     // a finished anime model replaces the code-built body and its animator
     const url = ACTORS[f.hero]
     if (url) {
@@ -155,6 +168,26 @@ export class FighterViews {
     for (const e of events) {
       const v = this.views[e.f]
       if (!v) continue
+      if ((e.kind === 'hitfx' || e.kind === 'rush_hit') && (e.src ?? -1) >= 0) {
+        const s = this.views[e.src!]
+        const a = Math.min(1, 0.3 + e.a / 20)
+        if (s && s !== v) {
+          const x = v.root.position.x - s.root.position.x, z = v.root.position.z - s.root.position.z, l = Math.hypot(x, z)
+          if (l > 0.05 && l < 6) {
+            v.jx = s.jx = x / l
+            v.jz = s.jz = z / l
+            v.jolt = a
+            v.press = 0
+            s.press = a
+            s.jolt = 0
+            v.jt = s.jt = 0
+          }
+        }
+      } else if (e.kind === 'splat' || e.kind === 'through' || e.kind === 'groundbounce') {
+        v.jolt = Math.min(1, 0.4 + e.a / 40)
+        v.jx = v.jz = 0
+        v.jt = 0
+      }
       const [sq, st] = [juiceSpec.squash_land, juiceSpec.stretch_jump]
       if (e.kind === 'land' || e.kind === 'pound' || e.kind === 'roll') v.squash = Math.min(1, 0.4 + e.a * 0.08) * (sq[0]! - 1) * 2.5
       if (e.kind === 'jump' || e.kind === 'jump2' || e.kind === 'wallkick' || e.kind === 'slidejump' || e.kind === 'leap') v.squash = -(st[1]! - 1) * 2
@@ -189,6 +222,24 @@ export class FighterViews {
         v.root.position.x -= (f.vel.x / hv) * ah
         v.root.position.z -= (f.vel.z / hv) * ah
       }
+      if (v.jolt > 0 || v.press > 0) {
+        // the frozen frames: the one who is hit is driven back and shivers on the line of the blow, the other one leans in
+        v.jt += dt
+        const stop = f.hitstop > 0
+        const back = 1 - Math.exp(-v.jt * 60)
+        const left = stop ? Math.min(1, f.hitstop / 6) : 0
+        const buzz = Math.sin(v.jt * 128) * 0.055 * v.jolt * left
+        const o = (0.17 * v.jolt + 0.09 * v.press) * back + buzz
+        v.root.position.x += v.jx * o - v.jz * buzz * 0.35
+        v.root.position.z += v.jz * o + v.jx * buzz * 0.35
+        if (v.jx === 0 && v.jz === 0) v.root.position.y += buzz * 0.6
+        if (!stop) {
+          v.jolt *= Math.exp(-dt * 11)
+          v.press *= Math.exp(-dt * 9)
+          if (v.jolt < 0.01) v.jolt = 0
+          if (v.press < 0.01) v.press = 0
+        }
+      }
       let df = f.facing - p.facing
       if (df > Math.PI) df -= Math.PI * 2
       if (df < -Math.PI) df += Math.PI * 2
@@ -220,7 +271,7 @@ export class FighterViews {
         const prof = world.profiles[f.hero]!
         v.anim.groundAt = (x, z) => v.wall > 0 ? v.root.position.y : groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y
       }
-      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : null)
+      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : null)
       if (this.clips) v.anim.update(f, this.clips, dt)
       v.form?.update(f, dt)
       // forms and giant avatars grow over some frames
@@ -232,7 +283,9 @@ export class FighterViews {
       v.squash *= Math.exp(-dt * 12)
       const sy = 1 - v.squash * 0.5
       const sxz = 1 / Math.sqrt(Math.max(0.3, sy))
-      v.body.scale.set(sxz, sy, sxz)
+      // the blow folds him along its own line and lets go
+      const c = v.jolt * Math.exp(-Math.max(0, v.jt - 0.05) * 15)
+      v.body.scale.set(sxz * (1 + 0.07 * c), sy * (1 + 0.05 * c), sxz * (1 - 0.2 * c))
       v.spin.rotation.x = 0
       if (v.flip > 0) {
         v.flip = f.grounded ? 0 : Math.min(1, v.flip + dt / 0.45)
@@ -252,6 +305,16 @@ export class FighterViews {
       return p
     })
     // LivingView.update adds its own effects and then closes the frame (hub.end)
+  }
+
+  /** Tons reach the ground: a wave of dust rolls out, stones jump, and everybody near bends his knees. k: 0..1 */
+  shockwave(world: World, x: number, y: number, z: number, k: number): void {
+    this.fx.shockwave(x, y, z, k)
+    world.fighters.forEach((f, i) => {
+      const d = Math.hypot(f.pos.x - x, f.pos.z - z), v = this.views[i]
+      if (!v || !f.grounded || d > 34 || f.act === ACT.DEAD) return
+      ;(v.anim as Partial<Actor>).knee?.((2.2 + 3.2 * k) * (1 - d / 40))
+    })
   }
 
   /** Drawn body size of a fighter (forms and giants grow). */

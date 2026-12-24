@@ -45,7 +45,7 @@ export type Obj = { kind: number; obb: number; x: number; y: number; z: number; 
 export type Fire = { x: number; y: number; z: number; t: number; spread: number }
 export type Living = { walls: WallState[]; props: PropState[]; objs: Obj[]; fires: Fire[]; craters: number[]; staticObbs: number; solid: Solids; /** only on maps with pads or rails */ rides?: Rides }
 
-export const OBJ = { STONE_WALL: 0, PILLAR: 1, ICE_WALL: 2, FROST_POOL: 3, WARD: 4, STEAM: 5 } as const
+export const OBJ = { STONE_WALL: 0, PILLAR: 1, ICE_WALL: 2, FROST_POOL: 3, WARD: 4, STEAM: 5, MUD: 6 } as const
 const PROP_KIND = { barrel: 0, tnt: 1, crate: 2 } as const
 const PROP_HP = [30, 20, 40]
 const MAX_FIRES = 60
@@ -497,12 +497,12 @@ function stepObjs(w: World): void {
     const age = w.tick - o.born
     let dead = age >= o.life || o.hp <= 0
     if (o.kind === OBJ.PILLAR && o.obb >= 0 && (w.tick - o.born <= PILLAR_RISE || w.tick - o.grown <= 2)) risePillar(w, o)
-    if (o.kind === OBJ.FROST_POOL) {
+    if (o.kind === OBJ.FROST_POOL || o.kind === OBJ.MUD) {
       for (const f of w.fighters) {
         if (f.act === ACT.DEAD) continue
         if (sq(f.pos.x - o.x) + sq(f.pos.z - o.z) < sq(o.r) && Math.abs(f.pos.y - o.y) < 1.5) {
           f.slowT = Math.max(f.slowT, 8)
-          f.burnT = 0
+          if (o.kind === OBJ.FROST_POOL) f.burnT = 0
         }
       }
     }
@@ -635,9 +635,10 @@ function risePillar(w: World, o: Obj): void {
 /**
  * The world takes a hit from an element attack at a point: walls and props take
  * damage, fire and ice and water follow docs/specs/element-rules.md.
+ * wave: a running wave; raised stone is not hurt here, because the wave presses against it (abilities/elements.ts)
  * elem: 0 none, 1 fire, 2 water, 3 earth, 4 air, 5 lightning
  */
-export function hurtWorld(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number): void {
+export function hurtWorld(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number, wave = false): void {
   const lv = w.living
   worldHit(w, x, y, z, r, dmg, elem, 0, 0)
   hitSolids(w, x, y, z, r, dmg, elem)
@@ -676,10 +677,16 @@ export function hurtWorld(w: World, x: number, y: number, z: number, r: number, 
         spawnObject(w, o.owner, OBJ.STEAM, o.x, o.y, o.z, 0, 2, 1, 2, 1, 1)
       } else if (elem === 3 && dmg >= 8) o.hp = 0
       else if (elem !== 4) o.hp -= dmg
-    } else if (o.kind === OBJ.STONE_WALL || o.kind === OBJ.PILLAR) o.hp -= dmg * (elem === 3 ? 1.5 : 1)
+    } else if (!wave && (o.kind === OBJ.STONE_WALL || o.kind === OBJ.PILLAR)) o.hp -= dmg * (elem === 3 ? 1.5 : 1)
   }
   if (elem === 2) {
-    for (let i = lv.fires.length - 1; i >= 0; i--) if (sq(lv.fires[i]!.x - x) + sq(lv.fires[i]!.z - z) < sq(r + 1.5)) lv.fires.splice(i, 1)
+    let hiss = 0
+    for (let i = lv.fires.length - 1; i >= 0; i--) {
+      const q = lv.fires[i]!
+      if (sq(q.x - x) + sq(q.z - z) >= sq(r + 1.5)) continue
+      if (hiss++ < 4) w.events.push({ kind: 'mix', f: -1, x: q.x, y: q.y + 0.4, z: q.z, a: 16 })
+      lv.fires.splice(i, 1)
+    }
     for (const ws of lv.walls) if (ws.burn > 0 && !ws.dead) ws.burn = 0
   }
   if (elem === 4) {

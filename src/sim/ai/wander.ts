@@ -1,12 +1,12 @@
 // Placeholder bot (Phase 1, ?bot=0..1): runs between waypoints, jumps at
 // walls, uses its Shift move now and then. Skill scales how often it acts.
 // Real bots (navmesh + utility AI) come in Phase 8.
-import { atan2, TWO_PI } from '../dmath'
+import { atan2, TWO_PI, cos, sin } from '../dmath'
 import { ACT } from '../fighter'
 import type { Fighter } from '../fighter'
 import { AIM_UNITS, BTN, NO_INPUT, quantYaw, type Intent } from '../input'
 import { next } from '../rng'
-import { SLOTS } from '../abilities/engine'
+import { manaCost, SLOTS } from '../abilities/engine'
 import type { World } from '../world'
 import { launchReady } from '../combat/moves'
 import { abilityOf, SLOT_KEYS } from '../abilities/engine'
@@ -91,8 +91,28 @@ export function botIntent(w: World, f: Fighter): Intent {
     dx = away[0]
     dz = away[1]
   }
+  // he does not get on (on top of a wall, behind a fence): forget the careful way, run and jump, each time a little to another side
+  if (fighting) f.aiT = 0
+  else if (sq(f.pos.x - f.aiX) + sq(f.pos.z - f.aiZ) > 2.2) {
+    f.aiX = f.pos.x
+    f.aiZ = f.pos.z
+    f.aiT = 0
+  } else f.aiT += 1
+  if (f.aiT > 75) {
+    f.aiB = 130
+    f.aiT = 0
+    f.aiN += 1
+  }
+  if (f.aiB > 0) f.aiB -= 1
+  const lost = f.aiB > 0 && !fighting
+  if (lost) {
+    const a = [0, 0.8, -0.8, 1.6, -1.6][f.aiN % 5]!
+    const gx = tx - f.pos.x, gz = tz - f.pos.z
+    dx = gx * cos(a) - gz * sin(a)
+    dz = gx * sin(a) + gz * cos(a)
+  }
   // stuck on a wall: go along it, some time to one side, then to the other
-  if (!away && (f.touchWallX !== 0 || f.touchWallZ !== 0) && dist > 2.3 && f.vel.x * f.vel.x + f.vel.z * f.vel.z < 9) {
+  if (!away && !lost && (f.touchWallX !== 0 || f.touchWallZ !== 0) && dist > 2.3 && f.vel.x * f.vel.x + f.vel.z * f.vel.z < 9) {
     const s = Math.floor((w.tick + f.id * 70) / 150) % 2 === 0 ? 1 : -1
     dx = -f.touchWallZ * s + f.touchWallX * 0.25
     dz = f.touchWallX * s + f.touchWallZ * 0.25
@@ -103,6 +123,7 @@ export function botIntent(w: World, f: Fighter): Intent {
   let buttons = 0
   let pitch = 0
   let mz = 127
+  if (lost && f.aiB % 26 < 3) buttons |= BTN.JUMP
   const r = next(w.rng)
   // caught in a combo: break free, not always and not at once
   if (canBreak(f) && f.cmbT > 75 && r < 0.02 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
@@ -141,13 +162,13 @@ export function botIntent(w: World, f: Fighter): Intent {
     }
     if (f.act === ACT.GUARD && foe!.act === ACT.LIGHT) buttons |= BTN.GUARD
     // abilities: try one slot now and then when it is ready
-    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && r < 0.05 + 0.1 * skill) {
+    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && f.mana > 34 + plan * 12 && r < 0.03 + 0.06 * skill) {
       const s0 = Math.floor(next(w.rng) * SLOTS) % SLOTS
       for (let k = 0; k < SLOTS; k++) {
         const s = (s0 + k) % SLOTS
         if (s >= 6) continue // defence has its own rules below
         const ab = abilityOf(f, s)
-        if (!ab || f.ch[s]! <= 0 || (ab.minForm ?? 0) > formLevel(f) || (f.clone > 0 && s !== 0)) continue
+        if (!ab || f.ch[s]! <= 0 || (ab.minForm ?? 0) > formLevel(f) || (f.clone > 0 && s !== 0) || f.mana < manaCost(s)) continue
         if (s === 3 && dist > 8 && ab.do[0]?.kind !== 'dragon') continue
         buttons |= SLOT_KEYS[s]!
         break
@@ -155,13 +176,29 @@ export function botIntent(w: World, f: Fighter): Intent {
     }
   }
   // an enemy dragon is out: the best answer is the own dragon
-  if (f.act === ACT.NONE && f.clone === 0 && f.ch[3]! > 0 && w.dragons.some(d => w.fighters[d.owner]!.team !== f.team) && r < 0.25 * skill && (abilityOf(f, 3)?.minForm ?? 0) <= formLevel(f) && abilityOf(f, 3)?.do[0]?.kind === 'dragon' && !w.dragons.some(d => d.owner === f.id)) buttons = SLOT_KEYS[3]!
+  if (f.act === ACT.NONE && f.clone === 0 && f.ch[3]! > 0 && f.mana >= manaCost(3) && w.dragons.some(d => w.fighters[d.owner]!.team !== f.team) && r < 0.25 * skill && (abilityOf(f, 3)?.minForm ?? 0) <= formLevel(f) && abilityOf(f, 3)?.do[0]?.kind === 'dragon' && !w.dragons.some(d => d.owner === f.id)) buttons = SLOT_KEYS[3]!
+  // an attack flies at him: raise a wall in its way (stone or ice)
+  if (f.act === ACT.NONE && f.grounded && f.clone === 0 && r < 0.3 * skill) {
+    for (const s of w.shots) {
+      if (w.fighters[s.owner]?.team === f.team || s.hold > 0) continue
+      const ex = f.pos.x - s.x, ez = f.pos.z - s.z
+      const l = Math.sqrt(ex * ex + ez * ez)
+      if (l < 7.5 || l > 17 || (ex * s.dx + ez * s.dz) / l < 0.9) continue
+      const slot = [0, 1].find(q => {
+        const p = abilityOf(f, q)?.do[0]
+        return p?.kind === 'object' && (p.what === 'stone-wall' || p.what === 'ice-wall') && f.ch[q]! > 0 && f.mana >= manaCost(q)
+      })
+      if (slot === undefined) break
+      const at = Math.round((atan2(ex, ez) / TWO_PI) * AIM_UNITS) % AIM_UNITS
+      return { buttons: SLOT_KEYS[slot]!, mx: 0, mz: 0, yaw: at < 0 ? at + AIM_UNITS : at, pitch: 0 }
+    }
+  }
   // hold E or F most of the time, so the skill grows
   if (f.act === ACT.CAST) buttons |= f.prevButtons & (BTN.SKILL1 | BTN.SKILL2) & (next(w.rng) < (dist < 4 ? 0.8 : 0.965) ? -1 : 0)
   // full power: transform, best when the enemy is not close
   if (f.power >= 100 && f.act === ACT.NONE && (dist > 4 || f.hp < f.maxHp * 0.4) && r < 0.08) buttons = BTN.POWER
   // defence skills: against a close attack, against shots, or when hurt
-  if (foe !== null && f.act === ACT.NONE && f.dfT <= 0 && next(w.rng) < 0.03 + 0.12 * skill) {
+  if (foe !== null && f.act === ACT.NONE && f.dfT <= 0 && f.mana >= 20 && next(w.rng) < 0.02 + 0.07 * skill) {
     const close = dist < 3.4 && (foe.act === ACT.LIGHT || foe.act === ACT.ATTACK || foe.act === ACT.CAST)
     const shot = w.shots.some(s => w.fighters[s.owner]?.team !== f.team && (s.x - f.pos.x) * (s.x - f.pos.x) + (s.z - f.pos.z) * (s.z - f.pos.z) < 64)
     const low = f.hp < f.maxHp * 0.5 && dist < 14

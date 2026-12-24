@@ -97,6 +97,14 @@ export type Fighter = {
   charge: number // ticks of heavy charge
   hitMask: number // bit i = fighter i already hit by this swing
   hitstop: number
+  /** bots: where he was the last time he got on, and ticks since then */
+  aiX: number
+  aiZ: number
+  aiT: number
+  /** ticks in which he runs and jumps without care, and how often he had to */
+  aiB: number
+  aiN: number
+  burst: number // ticks in which a throw is still faster than its flight
   invuln: number
   stagger: number // ticks left
   kbX: number
@@ -170,6 +178,8 @@ export type Fighter = {
   slowT: number // ticks slowed (frost pool)
   // Shift stamina
   stam: number // 0..100
+  mana: number // 0..100: every skill costs some, time brings it back (abilities/engine.ts MANA)
+  manaT: number // ticks until it comes back again
   stamW: number // ticks before it fills again
   shHeld: number // ticks Shift was held in the running Shift move
   // air combat
@@ -241,6 +251,8 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     shiftCd: 0,
     shiftBuf: 0,
     stam: 100,
+    mana: 100,
+    manaT: 0,
     stamW: 0,
     shHeld: 0,
     hang: 0,
@@ -288,6 +300,12 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     charge: 0,
     hitMask: 0,
     hitstop: 0,
+    aiX: 0,
+    aiZ: 0,
+    aiT: 0,
+    aiB: 0,
+    aiN: 0,
+    burst: 0,
     invuln: 0,
     stagger: 0,
     launchT: 0,

@@ -9,6 +9,7 @@ import { formLevel, maxForms } from '../sim/abilities/forms'
 import { S_POWER, SHAPES } from '../sim/abilities/engine'
 import { Synth, type Out } from './synth'
 import { sfx, type ElementSound } from './sfx'
+import { makeRoom } from './heavy'
 import { Music } from './music'
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from './settings'
 
@@ -35,6 +36,8 @@ class Sound {
   private ui!: GainNode
   private musicBus!: GainNode
   private hush!: GainNode
+  /** the music steps back for a big hit */
+  private duck!: GainNode
   private music: Music | null = null
   private analyser: AnalyserNode | null = null
   /** fixed spatial buses (pan x distance), so no node is built per sound for placement */
@@ -88,15 +91,24 @@ class Sound {
       return
     }
     this.synth = new Synth(ctx)
+    this.synth.prepare()
     const comp = ctx.createDynamicsCompressor()
-    comp.threshold.value = -16
-    comp.knee.value = 14
-    comp.ratio.value = 6
-    comp.attack.value = 0.003
+    // slow enough that the first punch of a hit comes through
+    comp.threshold.value = -13
+    comp.knee.value = 12
+    comp.ratio.value = 4
+    comp.attack.value = 0.014
     comp.release.value = 0.22
     this.master = ctx.createGain()
     this.master.gain.value = 0
-    comp.connect(this.master)
+    // soft limit: big hits get dense, they never crackle
+    const soft = ctx.createWaveShaper(), curve = new Float32Array(1025)
+    for (let i = 0; i < 1025; i++) curve[i] = Math.tanh(((i - 512) / 512) * 3) / Math.tanh(3)
+    soft.curve = curve as Float32Array<ArrayBuffer>
+    soft.oversample = '2x'
+    const into = ctx.createGain()
+    into.gain.value = 0.4
+    comp.connect(into).connect(soft).connect(this.master)
     this.analyser = ctx.createAnalyser()
     this.master.connect(this.analyser)
     this.master.connect(ctx.destination)
@@ -108,7 +120,18 @@ class Sound {
     this.hush = ctx.createGain()
     this.hush.connect(comp)
     this.ui.connect(comp)
-    for (const g of [this.fx, this.musicBus]) g.connect(this.hush)
+    this.duck = ctx.createGain()
+    this.musicBus.connect(this.duck).connect(this.hush)
+    this.fx.connect(this.hush)
+    // the valley answers: a dark echo behind every game sound
+    const room = ctx.createConvolver(), [rl, rr] = makeRoom(ctx.sampleRate)
+    const rb = ctx.createBuffer(2, rl.length, ctx.sampleRate)
+    rb.copyToChannel(rl as Float32Array<ArrayBuffer>, 0)
+    rb.copyToChannel(rr as Float32Array<ArrayBuffer>, 1)
+    room.buffer = rb
+    const wet = ctx.createGain()
+    wet.gain.value = 0.3
+    this.fx.connect(room).connect(wet).connect(this.hush)
     this.buses = PANS.map(p =>
       DIST.map((d, i) => {
         const gain = ctx.createGain()
@@ -393,7 +416,46 @@ class Sound {
   }
   fanfare(win: boolean): void {
     const s = this.ready()
-    if (s) sfx.fanfare(s, this.ui, win)
+    if (!s) return
+    if (this.music && this.settings.music > 0) this.music.finale(win)
+    else sfx.fanfare(s, this.ui, win)
+  }
+
+  /** Music down for a moment, so the hit has the room for itself. */
+  private room(sec: number, to = 0.3): void {
+    const c = this.synth?.ctx
+    if (!c) return
+    const t = c.currentTime, g = this.duck.gain
+    g.cancelScheduledValues(t)
+    g.setTargetAtTime(to, t, 0.012)
+    g.setTargetAtTime(1, t + sec, 0.35)
+  }
+
+  /** Tons of wood and stone reach the ground. */
+  mass(x: number, y: number, z: number, k: number): void {
+    const s = this.ready(), o = s && this.at(x, y, z)
+    const now = performance.now()
+    if (!s || !o || now - this.lastMass < 110) return
+    this.lastMass = now
+    sfx.thud(s, o, 0.5 + k * 0.5)
+    sfx.crumble(s, o, 0.4 + k * 0.6)
+    if (k > 0.5) {
+      s.hit(o, 'boom', k * 0.8, 0.75)
+      this.room(0.5)
+    }
+  }
+  private lastMass = 0
+
+  /** The main mass of a house meets the floor: the deepest sound of the game. */
+  collapse(x: number, y: number, z: number, k: number): void {
+    const s = this.ready(), o = s && this.at(x, y, z)
+    if (!s || !o) return
+    s.hit(o, 'boom', 1, 0.62 - k * 0.12)
+    s.hit(o, 'slam', 0.9, 0.6)
+    s.hit(o, 'stone', 0.8, 0.62, 0.05)
+    s.hit(o, 'wood', 0.6, 0.6, 0.1)
+    s.hit(o, 'stone', 0.45, 0.8, 0.42)
+    this.room(1, 0.15)
   }
 
   /** Output node for a sound at a world point, or null when too far. */
@@ -455,21 +517,37 @@ class Sound {
         case 'block':
           sfx.block(s, o)
           break
-        case 'breakout':
         case 'smash':
         case 'throw':
+          sfx.smash(s, o, e.kind === 'smash' ? 1 : Math.min(1, e.a / 30))
+          this.room(0.35)
+          break
+        case 'through':
+          sfx.smash(s, o, 0.6)
+          sfx.crumble(s, o, 1)
+          this.room(0.3)
+          break
+        case 'breakout':
         case 'guardbreak':
           sfx.shatter(s, o, 1)
           break
         case 'formbreak':
           sfx.formBreak(s, o)
           break
+        case 'mix':
+          if (e.a <= 3) {
+            sfx.burstOf(s, o, 'water')
+            if (e.a !== 1) sfx.crumble(s, o, 1)
+          } else if (e.a === 11 || e.a === 12 || e.a === 17) sfx.burstOf(s, o, 'fire')
+          else if (e.a === 15) sfx.crumble(s, o, 0.6)
+          else if (hits++ < 3) sfx.steam(s, o)
+          break
         case 'clash':
           sfx.block(s, o)
           sfx.punch(s, o, 0.7)
           break
         case 'charge':
-          s.tone(o, { f: 180, to: 520, dur: 0.45, gain: 0.08, type: 'triangle', attack: 0.3 })
+          s.tone(o, { f: 42, to: 78, dur: 0.5, gain: 0.22, type: 'sawtooth', lp: 500, attack: 0.3 })
           break
         case 'shoot':
           sfx.cast(s, o, this.element(w, e.f), e.a)
@@ -574,6 +652,7 @@ class Sound {
           break
         case 'ko':
           sfx.ko(s, o)
+          this.room(1.4, 0.12)
           break
         case 'respawn':
           sfx.chime(s, o, 392)
@@ -589,13 +668,13 @@ class Sound {
         case 'groundbounce':
           sfx.thud(s, o, 0.8)
           break
+        case 'crack':
         case 'shatter':
         case 'break':
           if (debris++ < 3) sfx.crumble(s, o, 0.3)
           break
         case 'demolish':
-          sfx.explosion(s, o, 1)
-          sfx.crumble(s, o, 1)
+          sfx.crumble(s, o, 1) // the feet break; the mass comes later (mass())
           break
         case 'solid':
         case 'collapse':
@@ -609,7 +688,7 @@ class Sound {
         default:
           break
       }
-      if (mine && this.music && (e.kind === 'hit' || e.kind === 'cast' || e.kind === 'ko' || e.kind === 'blast')) this.music.intensity = Math.min(1, this.music.intensity + (e.kind === 'ko' ? 0.5 : 0.18))
+      if ((mine || this.watch) && this.music && (e.kind === 'hit' || e.kind === 'cast' || e.kind === 'ko' || e.kind === 'blast')) this.music.intensity = Math.min(1, this.music.intensity + (e.kind === 'ko' ? 0.6 : 0.13))
     }
   }
 
@@ -617,6 +696,7 @@ class Sound {
   update(w: World, listener: Listener, frozen = false): void {
     const s = this.ready()
     if (s && this.game) this.listen(listener)
+    if (this.music) this.music.battle = this.game && w.fighters.length > 1 && w.winner < 0
     this.fly(s && this.game && !frozen ? w : null)
     this.forms(s && this.game && !frozen ? w : null)
     if (!s || !this.game) return
