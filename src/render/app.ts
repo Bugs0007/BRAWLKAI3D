@@ -39,7 +39,7 @@ import { explodeEnv } from '../sim/level/living'
 import { HitboxView } from './debug'
 import { TrainPanel } from './train'
 import type { SimEvent } from '../sim/events'
-import { AutoQuality, remember, TIERS, type Tier } from './quality'
+import { AutoQuality, rememberAuto, TIERS, type Tier } from './quality'
 
 export type AppOptions = {
   world: World
@@ -346,7 +346,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const same = t === tier
     tier = t
     probe.quality = t
-    remember(t)
+    rememberAuto(t)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, TIERS[t].pixelRatio) * scale)
     if (same) return
     renderer.shadowMap.enabled = TIERS[t].shadows

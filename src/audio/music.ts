@@ -68,10 +68,16 @@ export class Music {
     one()
   }
 
-  /** Schedule everything up to 0.25 s ahead. Call often (about every 60 ms). */
-  pump(until = 0.25): void {
+  /** Schedule everything up to 0.5 s ahead, so a slow frame makes no hole. Call often (about every 60 ms). */
+  pump(until = 0.5): void {
     const now = this.synth.ctx.currentTime
-    if (this.next < now) this.next = now + 0.05
+    if (this.next === 0) this.next = now + 0.05
+    else if (this.next < now) {
+      // a long stall: leave out what is missed and stay on the beat
+      const n = Math.ceil((now + 0.02 - this.next) / STEP)
+      this.step = (this.step + n) % (32 * 16)
+      this.next += n * STEP
+    }
     while (this.next < now + until) {
       this.play(this.step, this.next)
       this.step = (this.step + 1) % (32 * 16)

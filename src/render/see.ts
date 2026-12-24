@@ -12,6 +12,8 @@ const spots = [0, 1, 2].map(() => uniform(new THREE.Vector4(0, -900, 0, 1)))
 /** below this height nothing fades: the floor stays */
 const floorY = uniform(-900)
 const on = uniform(0)
+/** props nearer to the lens than this are never in the picture, metres */
+const close = uniform(2.8)
 /** how much of a faded prop stays: 0 = gone */
 const LEFT = 0.2
 
@@ -30,8 +32,8 @@ export const seeMask = Fn(() => {
     const r = (s as Nd).w.mul(t).add(0.35)
     hide = max(hide, smoothstep(r.mul(1.25), r.mul(0.8), off).mul(smoothstep(L.sub(0.7), L.sub(1.7), along)))
   }
-  // a leaf or a post right in front of the lens is never in the picture
-  hide = max(hide, smoothstep(2.8, 1.8, rel.length()))
+  // a leaf, a post or a banner right in front of the lens
+  hide = max(hide, smoothstep(close, (close as Nd).mul(0.65), rel.length()))
   hide = hide.mul(on).mul(smoothstep((floorY as Nd).add(0.12), (floorY as Nd).add(0.4), p.y))
   const sc = (screenCoordinate as Nd).xy.floor()
   const grain = fract(fract(dot(sc, vec2(0.06711056, 0.00583715))).mul(52.9829189))
@@ -69,5 +71,6 @@ export function aimSee(cam: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, s
   if (apart < 14) spots[2]!.value.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 1.2, (a.z + b.z) / 2, 1.8 + apart * 0.42)
   else spots[2]!.value.copy(spots[0]!.value)
   floorY.value = Math.min(a.y, b.y)
+  close.value = Math.max(2.8, Math.min(8, Math.min(cam.distanceTo(a), cam.distanceTo(b)) * 0.45))
   on.value += (strength - on.value) * (1 - Math.exp(-dt * 8))
 }

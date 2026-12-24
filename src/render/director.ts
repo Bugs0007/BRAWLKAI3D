@@ -40,6 +40,8 @@ const UP = new THREE.Vector3(0, 1, 0)
 const CHEST = 1.15
 /** least time between two cuts, seconds */
 const MIN_CUT = 1.15
+/** metres between the two from which the picture stays with one of them: two dots far away are no picture */
+const FAR = 18
 const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
 const damp = (tau: number, dt: number): number => 1 - Math.exp(-dt / Math.max(1e-4, tau))
@@ -380,7 +382,7 @@ export class Director {
       const w = s.kind === 'catch' ? 9 : fast ? 12.5 : s.kind === 'track' ? 9.5 : s.kind === 'rush' ? 10.5 : 7
       this.spring(this.pos, this.posV, this.want, this.wantV, w, 0.9, dt)
       this.spring(this.look, this.lookV, this.focus, this.focusV, fast ? 17 : 11.5, 1, dt)
-      if (s.kind !== 'duel' && s.kind !== 'intro' && s.kind !== 'fall') this.keepIn(this.trk[0]!.p, aspect, s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' ? 0.55 : 0.74, dt)
+      if (s.kind !== 'duel' && s.kind !== 'intro') this.keepIn(this.trk[0]!.p, aspect, s.kind === 'fall' ? 0.8 : s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' ? 0.55 : 0.74, dt)
       // over the shoulder both must stay in front of the camera: if he falls behind, take a new shot
       if (s.kind === 'shoulder' && this.mode === 'director') {
         const bx = this.pa.x - this.pos.x, bz = this.pa.z - this.pos.z
@@ -665,7 +667,7 @@ export class Director {
     const az = s.az + s.turn * s.t
     const F = this.focus, W = this.want
     // two fighters very far from each other: stay with the one that the shot is about
-    const share = sep > 26 ? 0.5 * Math.max(0, 1 - (sep - 26) / 14) : 0.5
+    const share = sep > FAR ? 0.5 * Math.max(0, 1 - (sep - FAR) / 8) : 0.5
     switch (s.kind) {
       case 'shoulder': {
         const back = 3.5 * ka + Math.min(1.6, sep * 0.05)
@@ -673,7 +675,7 @@ export class Director {
         const near = 1 - ease((sep - 1.5) / 4)
         const sx = uz * s.side, sz = -ux * s.side
         W.set(a.x - ux * back + sx * (1 + near * 2.4), a.y + 0.55 * ka + near * 0.3, a.z - uz * back + sz * (1 + near * 2.4))
-        F.copy(a).lerp(b, sep > 26 ? 0.3 : mix(0.4, 0.58, ease((sep - 3) / 8)))
+        F.copy(a).lerp(b, sep > FAR ? 0.3 : mix(0.4, 0.58, ease((sep - 3) / 8)))
         F.y += 0.05
         return
       }
@@ -705,9 +707,12 @@ export class Director {
       }
       case 'fall': {
         // the house and the fighters under it in one picture
-        F.copy(a).lerp(b, 0.5).lerp(this.house, 0.55)
-        F.y += 1.6
-        W.set(F.x + Math.sin(az) * 17, Math.min(a.y, b.y) + 0.5 + 1.2 * ease(s.t / s.dur), F.z + Math.cos(az) * 17)
+        F.copy(a).lerp(this.house, 0.45)
+        F.y += 1.2
+        // from his side, so he stands in front of it
+        const hx = a.x - this.house.x, hz = a.z - this.house.z, l = Math.hypot(hx, hz) || 1
+        const c = Math.cos(0.45 * s.side), q = Math.sin(0.45 * s.side)
+        W.set(a.x + ((hx * c - hz * q) / l) * 8.5, a.y + 0.6 + 1.1 * ease(s.t / s.dur), a.z + ((hx * q + hz * c) / l) * 8.5)
         return
       }
       case 'reveal': case 'winner': case 'ko': {
@@ -725,7 +730,7 @@ export class Director {
       }
       case 'track': {
         // a car that drives beside the runner: the world rushes by
-        F.copy(a).lerp(b, sep > 26 ? 0.1 : 0.28)
+        F.copy(a).lerp(b, sep > FAR ? 0.08 : 0.28)
         this.fit(F, az, 0.04, s.fov, aspect, Math.min(sep, 41), 4.2 * ka)
         W.y = a.y - 0.35 + 0.25 * Math.sin(s.t * 1.4)
         return
@@ -791,7 +796,7 @@ export class Director {
     this.up.crossVectors(d, this.right)
     let need = least
     for (const p of [this.pa, this.pb]) {
-      if (p === this.pb && sep > 40) continue
+      if (p === this.pb && sep > FAR + 6) continue
       const x = p.x - f.x, y = p.y - f.y, z = p.z - f.z
       const along = x * d.x + y * d.y + z * d.z
       const h = Math.abs(x * this.right.x + z * this.right.z) + 0.9

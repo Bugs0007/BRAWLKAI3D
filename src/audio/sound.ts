@@ -688,7 +688,7 @@ class Sound {
         default:
           break
       }
-      if ((mine || this.watch) && this.music && (e.kind === 'hit' || e.kind === 'cast' || e.kind === 'ko' || e.kind === 'blast')) this.music.intensity = Math.min(1, this.music.intensity + (e.kind === 'ko' ? 0.6 : 0.13))
+      if ((mine || this.watch) && this.music && (e.kind === 'hit' || e.kind === 'cast' || e.kind === 'ko' || e.kind === 'blast')) this.music.intensity = Math.min(1, this.music.intensity + (e.kind === 'ko' ? 0.6 : e.kind === 'hit' ? 0.03 + Math.min(0.09, e.a * 0.003) : 0.05))
     }
   }
 
