@@ -190,6 +190,8 @@ export type Fighter = {
   cmbN: number // hits in this combo
   cmbGap: number // ticks since the last hit
   cmbFree: number // ticks of freedom since the last stun
+  corpse: number // knocked out: 1 the flight starts in the next tick, 2 his body flies or lies in the arena
+  fling: [number, number, number] // speed of that flight, m/s
   smash: number // ticks left of a SMASH flight: he breaks through walls
   brkCd: number // ticks until BREAK FREE works again
   castL: number // form level at the start of the cast, so a lost form does not change the running skill
@@ -259,6 +261,8 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     cmbGap: 999,
     cmbFree: 0,
     brkCd: 0,
+    corpse: 0,
+    fling: [0, 0, 0],
     smash: 0,
     rideY: spawn.y,
     jumpY: spawn.y,

@@ -75,7 +75,7 @@ export const yuno: HeroDef = {
   anime: 'Black Clover',
   shift: { kind: 'flight', name: 'SYLPH FLIGHT', cooldown: 1.8 },
   status: 'approximated',
-  stats: { hp: 96, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.06, flies: true },
+  stats: { hp: 147, attack_speed: 1.2, damage: 1.69, reach: 1, knockback: 1, poise: 0, speed: 1.06, flies: true },
   moves: YUNO_MOVES,
   kit: {
     e: E,

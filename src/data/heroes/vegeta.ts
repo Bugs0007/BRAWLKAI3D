@@ -80,7 +80,7 @@ export const vegeta: HeroDef = {
   anime: 'Dragon Ball',
   shift: { kind: 'flight', name: 'PRINCE FLIGHT', cooldown: 1.8 },
   status: 'approximated',
-  stats: { hp: 99, attack_speed: 1.2, damage: 1.5, reach: 1, knockback: 1, poise: 0, speed: 1.02, flies: true },
+  stats: { hp: 175, attack_speed: 1.2, damage: 2.65, reach: 1, knockback: 1, poise: 0, speed: 1.02, flies: true },
   moves: VEGETA_MOVES,
   kit: {
     e: E,

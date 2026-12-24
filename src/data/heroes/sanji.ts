@@ -84,7 +84,7 @@ export const sanji: HeroDef = {
   anime: 'One Piece',
   shift: { kind: 'flight', name: 'SKY WALK', cooldown: 1.2 },
   status: 'approximated',
-  stats: { hp: 96, attack_speed: 1.2, damage: 1.25, reach: 1, knockback: 1, poise: 0, speed: 1.08 },
+  stats: { hp: 182, attack_speed: 1.2, damage: 2.37, reach: 1, knockback: 1, poise: 0, speed: 1.08 },
   moves: SANJI_MOVES,
   kit: {
     e: E,

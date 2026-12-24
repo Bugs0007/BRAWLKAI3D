@@ -74,7 +74,7 @@ export const luffy: HeroDef = {
   shift: { kind: 'dash', name: 'GUM RUSH', cooldown: 2 },
   status: 'approximated',
   note: 'Rubber guard reflect: forms[].reflect (base form 2D: first 0.3 s of the guard, keeps 50%). Stretch combo reach is a combo matter. Air launch (Jet Uppercut) not in the library.',
-  stats: { hp: 140, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
+  stats: { hp: 141, attack_speed: 1.2, damage: 1.11, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
   moves: LUFFY_MOVES,
   kit: {
     e: E,

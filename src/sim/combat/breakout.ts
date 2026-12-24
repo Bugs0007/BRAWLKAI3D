@@ -86,6 +86,6 @@ function breakFree(w: World, f: Fighter, a: number): void {
     const l = Math.sqrt(dx * dx + dz * dz) || 1
     t.hang = 0
     t.follow = 0
-    launchFighter(t, dx / l, dz / l, 11, 4)
+    launchFighter(t, dx / l, dz / l, 18, 4)
   }
 }

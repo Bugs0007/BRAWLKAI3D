@@ -240,6 +240,7 @@ export class WatchHud implements MatchHud {
         const n = f && formDef(f)?.name
         if (n && f.clone === 0) this.say(n, accentOf(f.hero).light)
       } else if (e.kind === 'smash') this.say('SMASH')
+      else if (e.kind === 'dragon' && e.a === 3) this.say('DRAGON CLASH')
       else if (e.kind === 'breakout') this.say('BREAK FREE')
       else if (e.kind === 'victory') this.finish(w, w.fighters[e.f]?.team ?? 0)
     }
@@ -303,7 +304,7 @@ export class WatchHud implements MatchHud {
     if (this.over) return
     this.over = true
     const win = w.fighters.find(f => f.team === team && f.clone === 0) ?? w.fighters[0]!
-    window.setTimeout(() => (this.frozen = true), 3000)
+    window.setTimeout(() => (this.frozen = true), 6000)
     window.setTimeout(() => {
       sound.fanfare(true)
       this.end.innerHTML = title(`${HERO_DEFS[win.hero]!.name} WINS`, 62)

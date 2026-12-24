@@ -15,7 +15,8 @@ import type { Character } from './heroes'
 import { updateSprings } from './heroes'
 import { applyLayers, fwd, roll, swing, yaw, type Layer } from './layers'
 import { ACTN, DEFAULT_SPEEDS, Machine, type AnimIn, type AnimState } from './machine'
-import { BONE_NAMES, type Rig } from './rig'
+import type { Ragdoll } from './ragdoll'
+import { BONE_NAMES, type BoneName, type Rig } from './rig'
 import { Floppy } from './floppy'
 import { DEFS, HIT_U, type Def, type P } from './poses'
 
@@ -393,10 +394,29 @@ export class Animator {
     // mocap sprint: the clip's own hip bounce and flight stay; feet are locked to the ground only in contact
     if (mocapSprint || this.lock.l.w > 0.01 || this.lock.r.w > 0.01) this.contactLock(mocapSprint && grounded, hs, dt)
     else if (this.groundW > 0.02 && this.gaitW < 0.99) this.placeFeet(this.groundW * (1 - this.gaitW))
+    if (this.rag?.on) this.ragPose(this.rag)
     this.ch.root.updateMatrixWorld(true)
     updateSprings(this.ch, dt)
     this.lastState = state
     void swing
+  }
+
+  /** knocked out: the ragdoll sets the pose (see ragdoll.ts) */
+  rag: Ragdoll | null = null
+  readonly bone = (name: string): THREE.Object3D | undefined => this.ch.rig.bones[name as BoneName]
+
+  private ragPose(rag: Ragdoll): void {
+    const { bones, order, parentIndex, root } = this.ch.rig
+    root.updateWorldMatrix(true, false)
+    const world: THREE.Quaternion[] = []
+    const base = root.getWorldQuaternion(new THREE.Quaternion())
+    order.forEach((n, i) => {
+      const parent = parentIndex[i]! < 0 ? base : world[parentIndex[i]!]!
+      const w = rag.rot.get(n)
+      if (w) bones[n].quaternion.copy(parent).invert().multiply(w)
+      world[i] = parent.clone().multiply(bones[n].quaternion)
+    })
+    bones.pelvis.position.copy(root.worldToLocal(this.v1.copy(rag.pelvis)))
   }
 
   private v1 = new THREE.Vector3()

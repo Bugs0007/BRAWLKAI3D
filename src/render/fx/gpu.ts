@@ -13,6 +13,17 @@ const { uniform } = TSL
 
 /** Effect time in seconds. It follows the view clock, so slow motion and captures work. */
 export const uTime = uniform(0)
+/** Watch mode: metres from the camera to the fight. Flames nearer than that are drawn as a thin screen, so they do not hide it. 0 = off. */
+export const uFocus = uniform(0)
+/** True where a pixel of a near flame is left out. */
+export const thin = (world: Nd): Nd => {
+  const { dot, float, fract, screenCoordinate, smoothstep } = tsl
+  const d = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189))
+  const f = float(uFocus)
+  // 1 near the camera, 0 from the fight on; the 0.001 keeps it off when uFocus is 0
+  const near = float(1).sub(smoothstep(f.mul(0.86), f.add(0.001), toCamLen(world)))
+  return d.lessThan(near.mul(0.76).mul(f.greaterThan(0.01).select(1, 0)))
+}
 /** Unit vector to the sun, for the lit clouds. */
 export const uSun = uniform(new THREE.Vector3(-0.6, 0.6, 0.52).normalize())
 

@@ -23,6 +23,7 @@ import { Auras } from './auras'
 import { TILE } from './noise'
 import { AIR, STORM, BY_ELEM, DIRT, DUST, elementPal, energyPal, FIRE, GOLD, GUARD, HIT, ICE, STEAM, WATER, type Pal, type RGB } from './palette'
 import { IceRoad } from './roads'
+import { Guards } from './guards'
 import { SHELL, FUNNEL, TUBE } from './volumes'
 import { rockColor, type Vfx } from '../vfx'
 
@@ -74,6 +75,7 @@ export class FighterFx {
   private awk: Awaken
   private dragons: Dragons
   private def: Defences
+  private guards: Guards
   private special: SpecialShots
   private orbT: number[] = []
   private sup: Supers
@@ -87,6 +89,7 @@ export class FighterFx {
     this.dragons = new Dragons(h, v, this.atk)
     h.group.add(this.dragons.group)
     this.def = new Defences(h, v)
+    this.guards = new Guards(h, v)
     this.sup = new Supers(h, v, this.atk)
     this.auras = new Auras(h, v)
     this.special = new SpecialShots(h, v, this.atk, this.def)
@@ -195,13 +198,12 @@ export class FighterFx {
           break
         case 'block':
           if (f) {
-            const fx = -Math.sin(f.facing), fz = -Math.cos(f.facing)
-            v.block(e.x + fx * 0.75, e.y + 1.15, e.z + fz * 0.75, GUARD, fx, fz)
+            this.guards.hit(f, e.x, e.y, e.z, pal)
             this.state(e.f, f).flash = 1
           }
           break
         case 'guardbreak':
-          v.energyBlast(e.x, e.y + 1.1, e.z, 1.3, GUARD)
+          v.energyBlast(e.x, e.y + 1.1, e.z, 1.3, pal)
           break
         case 'breakout': {
           const c = f ? this.palOf(f) : GUARD
@@ -210,11 +212,12 @@ export class FighterFx {
           v.dust(e.x, e.y + 0.3, e.z, 1.4)
           break
         }
+        case 'throw':
         case 'smash': {
           // the last hit of an air combo: a hard burst and two rings that stand across the throw
           const c = f ? this.palOf(world.fighters[e.src ?? -1] ?? f) : HIT
-          v.energyBlast(e.x, e.y + 1, e.z, 2.6, c)
-          v.hit(e.x, e.y + 1, e.z, 1.6, c)
+          v.energyBlast(e.x, e.y + 1, e.z, e.kind === 'throw' ? 1.5 : 2.6, c)
+          v.hit(e.x, e.y + 1, e.z, e.kind === 'throw' ? 1 : 1.6, c)
           if (f) for (let k = 0; k < 3; k++) {
             const l = Math.hypot(f.vel.x, f.vel.y, f.vel.z) || 1
             h.cards.ring.add(e.x + (f.vel.x / l) * k * 1.1, e.y + 1 + (f.vel.y / l) * k * 1.1, e.z + (f.vel.z / l) * k * 1.1, { life: 0.3 + k * 0.08, w0: 0.5, w1: 6 - k * 1.4, a: [1, 1, 1], b: [1, 0.72, 0.2], mode: MODE.FLAT, ax: f.vel.x / l, ay: f.vel.y / l + 0.001, az: f.vel.z / l, add: 0.7 })
@@ -569,10 +572,10 @@ export class FighterFx {
     }
     if (dt > 0) this.motion(world, f, s, pal, x, y, z, fx, fz, dt, moved, jump)
 
-    // guard: a curved shield of hex plates
+    // guard: every hero in his own way (guards.ts)
     s.flash = Math.max(0, s.flash - dt * 4)
     s.guard += ((f.act === ACT.GUARD ? 1 : 0) - s.guard) * (1 - Math.exp(-dt * 18))
-    if (s.guard > 0.03) h.shells.now(SHELL.HEX, x - fx * 0.3, y + 1, z - fz * 0.3, (1.25 + s.flash * 0.08) * p.scale, GUARD, s.guard * 0.9, 0, s.seed, fx, 0.08, fz, s.flash)
+    if (s.guard > 0.03) this.guards.now(f, x, y, z, s.guard, s.flash, s.seed, pal, p.scale, dt)
 
     // charge: energy flows to the hand and grows
     if (f.act === ACT.CHARGE && f.charge > 7) this.charge(f, s, pal, clamp01(f.charge / (C.heavy.charge_max * 60)), x + fx * 0.45 + -fz * 0.62, y + 1.3, z + fz * 0.45 + fx * 0.62, dt)

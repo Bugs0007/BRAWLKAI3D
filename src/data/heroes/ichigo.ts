@@ -101,7 +101,7 @@ export const ichigo: HeroDef = {
   anime: 'Bleach',
   shift: { kind: 'blink', name: 'SHUNPO', cooldown: 1.8 },
   status: 'approximated',
-  stats: { hp: 106, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.02 },
+  stats: { hp: 183, attack_speed: 1.2, damage: 1.9, reach: 1, knockback: 1, poise: 0, speed: 1.02 },
   moves: ICHIGO_MOVES,
   kit: {
     e: SHUNPO,

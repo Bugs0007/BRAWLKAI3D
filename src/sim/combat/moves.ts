@@ -17,8 +17,8 @@ import { hurtWorld } from '../level/living'
 import { deal, alive } from './combat'
 import { lockOn } from '../abilities/engine'
 import { punchRocks, thump } from '../abilities/rocks'
-import { hangUp, launchVel } from '../physics/launch'
-import { raycast, terrainAt } from '../physics/geom'
+import { hangUp } from '../physics/launch'
+import { THROW, throwFar } from '../physics/throw'
 
 export const MOVES = {
   buffer: 8, // ticks a press waits for a cancel window
@@ -423,9 +423,13 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     kb = 0.5
     up = 0
   } else t.hang = 0
-  const wasLaunched = t.state === 'launched'
   const before = t.hp + t.formHp
   deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), tk(h.stop ?? 0.06), !!h.heavy)
+  if (t.act === ACT.DEAD) {
+    if (h.down) t.fling[1] = -22 // into the floor, and up again
+    emitFx(w, t, f, cx, cy, cz, dmg)
+    return
+  }
   if (t.hp + t.formHp >= before && t.act !== ACT.STAGGER && t.state !== 'launched') return // guarded or armoured: no reaction change
   if (m.kind === 'light') {
     f.strN = f.strV === t.id ? f.strN + 1 : 1
@@ -465,7 +469,19 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
   }
   // the last hit of an air combo: SMASH, far away and through walls
   if (m.kind === 'airLight' && !f.grounded && !lock && t.juggle > MOVES.airString && t.act !== ACT.DEAD) smash(w, f, t, fx, fz)
-  void wasLaunched
+  // the end of a string, a dash attack, a heavy or a guard counter: he flies across the arena
+  else if (!lock && !h.down && h.dir !== 'up' && t.state === 'launched') {
+    const ends = m.kind === 'light' && !!h.heavy
+    const p = m.kind === 'heavy' || m.kind === 'counter' ? THROW.heavy : ends || m.kind === 'dashAtk' ? THROW.ender : null
+    if (p && f.actT >= 0 && h === m.hits[m.hits.length - 1]) {
+      throwFar(w, t, fx, fz, { ...p, speed: p.speed * Math.max(1, Math.min(1.25, hc.knockback)) })
+      if (p === THROW.heavy) {
+        t.hitstop = Math.max(t.hitstop, 8)
+        f.hitstop = Math.max(f.hitstop, 8)
+      }
+      w.events.push({ kind: 'throw', f: t.id, x: t.pos.x, y: t.pos.y, z: t.pos.z, a: p.speed, src: f.id })
+    }
+  }
   // hit reaction by direction and height
   const dy = cy - t.pos.y
   t.reactH = dy < 0.7 ? 0 : dy > 1.3 ? 2 : 1
@@ -473,42 +489,11 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
   void m
 }
 
-export const SMASH = { speed: 31, up: 3.5, time: 66, reach: 26, angles: [0, 0.18, -0.18, 0.36, -0.36, 0.54, -0.54] } as const
+export const SMASH = THROW.smash
 
-/** Throw t along the blow. When a wall or a house stands a little to the side, the throw goes there: it is the better show. */
+/** The end of an air combo. When a wall or a house stands a little to the side, the throw goes there: it is the better show. */
 export function smash(w: World, f: Fighter, t: Fighter, fx: number, fz: number): void {
-  let dx = fx, dz = fz, found = false
-  const o = { x: t.pos.x, y: t.pos.y + 0.9, z: t.pos.z }
-  for (const a of SMASH.angles) {
-    const x = fx * cos(a) - fz * sin(a), z = fx * sin(a) + fz * cos(a)
-    const d = raycast(w.geo, o, { x, y: -0.02, z }, SMASH.reach)
-    if (d < 0 || d < 1.5) continue
-    dx = x
-    dz = z
-    found = true
-    break
-  }
-  // open ground: prefer a side where he lands on the island; over the edge the throw is shorter
-  let speed: number = SMASH.speed
-  const land = (x: number, z: number, d: number): boolean => {
-    const g = terrainAt(w.geo.hf, t.pos.x + x * d, t.pos.z + z * d)
-    return !!g && g.h > t.pos.y - 14
-  }
-  if (!found) {
-    let ok = false
-    for (const a of SMASH.angles) {
-      const x = fx * cos(a) - fz * sin(a), z = fx * sin(a) + fz * cos(a)
-      if (!land(x, z, 12) || !land(x, z, 26)) continue
-      dx = x
-      dz = z
-      ok = true
-      break
-    }
-    if (!ok) speed *= 0.6
-  }
-  t.hang = 0
-  t.kbT = 0
-  launchVel(t, dx * speed, SMASH.up, dz * speed, SMASH.time)
+  throwFar(w, t, fx, fz, SMASH)
   t.smash = SMASH.time
   t.hitstop = Math.max(t.hitstop, 9)
   f.hitstop = Math.max(f.hitstop, 9)

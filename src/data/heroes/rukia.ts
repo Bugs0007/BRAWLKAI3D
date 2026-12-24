@@ -86,7 +86,7 @@ export const rukia: HeroDef = {
   anime: 'Bleach',
   shift: { kind: 'blink', name: 'SHUNPO STEP', cooldown: 1 },
   status: 'approximated',
-  stats: { hp: 125, attack_speed: 1.2, damage: 1.2, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
+  stats: { hp: 209, attack_speed: 1.2, damage: 2.01, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
   moves: RUKIA_MOVES,
   kit: {
     e: SHIRAFUNE,

@@ -84,7 +84,7 @@ export const sasuke: HeroDef = {
   anime: 'Naruto',
   shift: { kind: 'blink', name: 'SHUNSHIN STEP', cooldown: 1.8 },
   status: 'approximated',
-  stats: { hp: 108, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.04 },
+  stats: { hp: 138, attack_speed: 1.2, damage: 1.41, reach: 1, knockback: 1, poise: 0, speed: 1.04 },
   moves: SASUKE_MOVES,
   kit: {
     e: E,

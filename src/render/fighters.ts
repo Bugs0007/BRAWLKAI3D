@@ -10,9 +10,11 @@ import type { World } from '../sim/world'
 import { ACT } from '../sim/fighter'
 import { juiceSpec } from '../sim/movement/tuning'
 import { ctrlParams } from '../sim/movement/flow'
+import { raycast } from '../sim/physics/geom'
 import { groundProbe } from '../sim/physics/controller'
 import { Animator } from './char/animator'
 import { Actor, ACTORS } from './char/actor'
+import { Ragdoll } from './char/ragdoll'
 import { FormLook } from './char/form-look'
 import { Vfx } from './vfx'
 import { loadClips, type Clips } from './char/anim'
@@ -27,7 +29,7 @@ const ease3 = (x: number): number => x * x * (3 - 2 * x)
 
 type View = {
   hero: string
-  anim: Pick<Animator, 'state' | 'machine' | 'groundAt' | 'setForce' | 'update'>
+  anim: Pick<Animator, 'state' | 'machine' | 'groundAt' | 'setForce' | 'update' | 'bone' | 'rag'>
   form: FormLook | null // parts of the power-up forms
   element: string // the view is rebuilt when the fighter's element changes (lab hero switch)
   color: number
@@ -41,6 +43,7 @@ type View = {
   rise: number // last Fighter.rise
   step: number // the shown body is this much above (+) or below (-) the sim: it fades, so stairs are smooth
   squash: number // > 0 squash, < 0 stretch, decays to 0
+  dead: boolean // the ragdoll of this knock-out has begun
   size: number // body scale shown now
   heroScale: number // render scale from the hero's model.heightM (render only; the sim capsule never changes)
 }
@@ -73,6 +76,35 @@ export class FighterViews {
     })
   }
 
+  // only solids near the body, so a ray is cheap
+  private readonly near = { hf: null as unknown as World['geo']['hf'], obbs: [] as World['geo']['obbs'] }
+  private readonly ray = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => {
+    const t = raycast(this.near, o, d, max)
+    return t < 0 ? max : t
+  }
+
+  /** A knocked-out body: the sim moves it, the ragdoll bends it. */
+  private limp(world: World, f: Fighter, v: View, dt: number): void {
+    const on = f.act === ACT.DEAD && f.corpse > 0
+    if (!on) {
+      if (v.dead) v.anim.rag?.stop()
+      v.dead = false
+      return
+    }
+    const rag = (v.anim.rag ??= new Ragdoll())
+    const p = v.root.position
+    const b = { x: p.x, y: p.y, z: p.z, vx: f.vel.x, vy: f.vel.y, vz: f.vel.z, grounded: f.grounded }
+    if (!v.dead) v.dead = rag.start(v.anim.bone, b, v.size * v.heroScale)
+    this.near.hf = world.geo.hf
+    this.near.obbs.length = 0
+    for (const o of world.geo.obbs) {
+      const x = o.c.x - p.x, y = o.c.y - p.y, z = o.c.z - p.z, r = 3 + o.half.x + o.half.y + o.half.z
+      if (x * x + y * y + z * z < r * r) this.near.obbs.push(o)
+    }
+    v.squash = 0
+    rag.update(b, f.hitstop > 0 ? 0 : dt, this.ray)
+  }
+
   /** Body colour of fighter i's view, as hex (tests). */
   colorOf(i: number): string {
     return '#' + (this.views[i]?.color ?? 0).toString(16).padStart(6, '0')
@@ -91,7 +123,7 @@ export class FighterViews {
     spin.add(ch.root)
     root.add(body)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, squash: 0, size: 1, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, squash: 0, dead: false, size: 1, heroScale: ch.heroScale ?? 1 }
     // a finished anime model replaces the code-built body and its animator
     const url = ACTORS[f.hero]
     if (url) {
@@ -182,7 +214,8 @@ export class FighterViews {
         v.root.quaternion.copy(this.q).slerp(v.wq, ease3(v.wall))
       }
       // squash (+) / stretch (-), volume kept
-      v.root.visible = f.act !== ACT.DEAD || (v.anim.state === 'ko' && v.anim.machine.t < 2.2)
+      v.root.visible = f.act !== ACT.DEAD || f.corpse > 0 || (f.clone > 0 && v.anim.state === 'ko' && v.anim.machine.t < 2.2)
+      this.limp(world, f, v, dt)
       if (!v.anim.groundAt) {
         const prof = world.profiles[f.hero]!
         v.anim.groundAt = (x, z) => v.wall > 0 ? v.root.position.y : groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y

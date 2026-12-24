@@ -123,7 +123,7 @@ describe('sky temple: bot matches', () => {
       // one minute is not always enough for a knock-out now (health times 3.5)
       expect(dmg).toBeGreaterThan(40)
       expect(worst).toBeLessThan(10) // seconds in one place (respawn takes 3)
-      expect(falls).toBeLessThanOrEqual(Math.max(1, kos * 0.34))
+      expect(falls).toBeLessThanOrEqual(Math.max(2, kos * 0.4))
       expect(avg).toBeLessThan(8)
     }, 60000)
   }

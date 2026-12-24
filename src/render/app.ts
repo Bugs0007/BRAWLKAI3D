@@ -23,6 +23,7 @@ import { storedPowerCam, storedWallCam, wallYaw } from './wallcam'
 import { PowerMoment } from './fx/awaken'
 import { CameraRig } from './camera'
 import { quantYaw } from '../sim/input'
+import { uFocus } from './fx/gpu'
 import { terrainAt, raycast } from '../sim/physics/geom'
 import { wallUp } from '../sim/movement/flow'
 import { FighterViews, type Prev } from './fighters'
@@ -237,10 +238,14 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         rig.punch(10)
         post.punch.value = Math.max(post.punch.value, 0.6)
       }
+      else if (e.kind === 'throw' && (mine || near > 0.5)) {
+        rig.shake(0.5)
+        rig.punch(6)
+      }
       else if (e.kind === 'dragon') {
         if (e.a === 0 && e.f === 0) rig.punch(14)
-        rig.shake((e.a === 2 ? 1 : e.a === 1 ? 0.35 : 0.45) * near)
-        if (e.a === 2 && near > 0.4) post.punch.value = Math.max(post.punch.value, 0.5)
+        rig.shake((e.a === 2 || e.a === 4 ? 1.2 : e.a === 1 ? 0.35 : 0.45) * near)
+        if ((e.a === 2 || e.a === 4) && near > 0.4) post.punch.value = Math.max(post.punch.value, 0.5)
       } else if (e.kind === 'warded' && e.a === 4 && mine) {
         rig.shake(0.4)
         post.punch.value = 0.6
@@ -404,6 +409,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     post.dimTint.value.setRGB(moment.tint[0], moment.tint[1], moment.tint[2])
     if (moment.shake > 0) rig.shake(moment.shake)
     if (moment.burst > 0) rig.punch(moment.burst * 4 + 6)
+    if (director) uFocus.value = Math.max(0, rig.camera.position.distanceTo(director.focus) - 0.8)
     views.update(world, prev, alpha, vdt, rig.camera.quaternion)
     lview.update(world, vdt, rig.camera.quaternion)
     post.punch.value = Math.max(post.punch.value, views.punch * 0.35)

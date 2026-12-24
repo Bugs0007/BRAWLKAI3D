@@ -77,7 +77,7 @@ export const goku: HeroDef = {
   shift: { kind: 'flight', name: 'SUPER FLIGHT', cooldown: 1.8 },
   status: 'approximated',
   note: 'Always flies. Air launch (knee + blink + smash) not in the library. Ultra Instinct counter window (blink charge back, damage x1.3) not in the library: only the dodge chance.',
-  stats: { hp: 95, attack_speed: 1.2, damage: 1.35, reach: 1, knockback: 1, poise: 0, speed: 1, formHp: 37.5, flies: true },
+  stats: { hp: 159, attack_speed: 1.2, damage: 2.26, reach: 1, knockback: 1, poise: 0, speed: 1, formHp: 37.5, flies: true },
   moves: GOKU_MOVES,
   kit: {
     e: E,

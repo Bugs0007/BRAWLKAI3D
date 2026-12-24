@@ -68,10 +68,17 @@ export function botIntent(w: World, f: Fighter): Intent {
   }
   // maps with islands: the way to the action leads over wind pads
   const goal = navGoal(w, f, foe)
+  // no strolling: whoever has an enemy goes to him
+  if (foe && !orbGo) {
+    tx = foe.pos.x
+    tz = foe.pos.z
+  }
   if (goal && (goal.far || !orbGo)) {
     tx = goal.x
     tz = goal.z
   }
+  // how he ends a combo changes every 1.5 s: launcher, or the whole string and its throw; SMASH or slam
+  const plan = Math.floor((w.tick + f.id * 41) / 91) % 5
   const fighting = foe !== null && dist < 28 && !(orbGo && dist > 6) && !goal
   if (fighting) {
     tx = foe!.pos.x
@@ -84,6 +91,12 @@ export function botIntent(w: World, f: Fighter): Intent {
     dx = away[0]
     dz = away[1]
   }
+  // stuck on a wall: go along it, some time to one side, then to the other
+  if (!away && (f.touchWallX !== 0 || f.touchWallZ !== 0) && dist > 2.3 && f.vel.x * f.vel.x + f.vel.z * f.vel.z < 9) {
+    const s = Math.floor((w.tick + f.id * 70) / 150) % 2 === 0 ? 1 : -1
+    dx = -f.touchWallZ * s + f.touchWallX * 0.25
+    dz = f.touchWallX * s + f.touchWallZ * 0.25
+  }
   const yawRad = atan2(-dx, -dz)
   let yaw = Math.round((yawRad / TWO_PI) * AIM_UNITS) % AIM_UNITS
   if (yaw < 0) yaw += AIM_UNITS
@@ -92,7 +105,7 @@ export function botIntent(w: World, f: Fighter): Intent {
   let mz = 127
   const r = next(w.rng)
   // caught in a combo: break free, not always and not at once
-  if (canBreak(f) && f.cmbT > 60 && r < 0.03 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
+  if (canBreak(f) && f.cmbT > 75 && r < 0.02 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
   if (fighting) {
     const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)
     pitch = Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS)
@@ -105,20 +118,24 @@ export function botIntent(w: World, f: Fighter): Intent {
         // M4 moves: string, then a heavy or a launcher; air light on a juggled foe; slam from above; counter after a block
         if (f.act === ACT.GUARD && f.counterT > 0) buttons |= BTN.LIGHT
         // the air launch combo: two hits, launcher, three or four hits in the air, slam
-        else if (f.grounded && launchReady(f) && f.act === ACT.ATTACK && r < 0.35 * skill) buttons |= BTN.HEAVY
-        else if (!f.grounded && foeAir && foe!.juggle >= 4) buttons |= (f.prevButtons & BTN.HEAVY) !== 0 ? 0 : BTN.HEAVY
+        else if (f.grounded && launchReady(f) && f.act === ACT.ATTACK && plan < 3 && r < 0.35 * skill) buttons |= BTN.HEAVY
+        else if (!f.grounded && foeAir && foe!.juggle >= 4 && plan % 2 === 1) buttons |= (f.prevButtons & BTN.HEAVY) !== 0 ? 0 : BTN.HEAVY
         else if (!f.grounded && f.pos.y - foe!.pos.y > 1.2 && ph % 24 < 4) buttons |= BTN.HEAVY // slam
-        else if (foeAir || !f.grounded) {
+        else if (!f.grounded && foe!.act !== ACT.STAGGER && foe!.state !== 'launched') {
+          // both in the air and nobody has the other: one try, then down with a slam. No hovering and hitting nothing
+          if (ph % 32 < 3) buttons |= BTN.LIGHT
+          else if (ph % 32 > 20 && ph % 32 < 24) buttons |= BTN.HEAVY
+        } else if (foeAir || !f.grounded) {
           if ((w.tick + f.id) % 8 < 3) buttons |= BTN.LIGHT
           if (foeAir && f.grounded && ph % 12 < 2) buttons |= BTN.JUMP
-        } else if (ph >= 50 && ph < 54) buttons |= BTN.HEAVY // heavy tap
+        } else if (plan >= 3 && ph >= 50 && ph < 54) buttons |= BTN.HEAVY // heavy tap
         else if (ph >= 70 && ph < 74) {
           buttons |= BTN.HEAVY // launcher: aim up
           pitch = Math.round((0.5 / TWO_PI) * AIM_UNITS)
         } else if ((w.tick + f.id * 2) % 6 < 3 && r < 0.3 + 0.7 * skill) buttons |= BTN.LIGHT
       } else if ((w.tick + f.id * 2) % 6 < 3 && r < 0.3 + 0.7 * skill) buttons |= BTN.LIGHT
       if ((foe!.act === ACT.LIGHT || foe!.act === ACT.ATTACK) && r < 0.05 * skill + 0.01) buttons |= BTN.GUARD
-    } else if (dist > 5 && dist < 30 && skill > 0.35 && (w.tick + f.id * 23) % 200 < 45) {
+    } else if (dist > 8 && dist < 30 && plan === 4 && foe!.state !== 'launched' && skill > 0.35 && (w.tick + f.id * 23) % 200 < 45) {
       buttons |= BTN.HEAVY
       mz = 0
     }
@@ -137,6 +154,8 @@ export function botIntent(w: World, f: Fighter): Intent {
       }
     }
   }
+  // an enemy dragon is out: the best answer is the own dragon
+  if (f.act === ACT.NONE && f.clone === 0 && f.ch[3]! > 0 && w.dragons.some(d => w.fighters[d.owner]!.team !== f.team) && r < 0.25 * skill && (abilityOf(f, 3)?.minForm ?? 0) <= formLevel(f) && abilityOf(f, 3)?.do[0]?.kind === 'dragon' && !w.dragons.some(d => d.owner === f.id)) buttons = SLOT_KEYS[3]!
   // hold E or F most of the time, so the skill grows
   if (f.act === ACT.CAST) buttons |= f.prevButtons & (BTN.SKILL1 | BTN.SKILL2) & (next(w.rng) < (dist < 4 ? 0.8 : 0.965) ? -1 : 0)
   // full power: transform, best when the enemy is not close
@@ -151,6 +170,8 @@ export function botIntent(w: World, f: Fighter): Intent {
   }
   if (f.touchWallX !== 0 || f.touchWallZ !== 0 || r < 0.01 * skill) buttons |= BTN.JUMP
   if (!fighting && r > 1 - 0.004 * skill) buttons |= BTN.SHIFT
+  // after a throw, or when the enemy is far: the Shift move closes the distance
+  if (foe && dist > (foe.state === 'launched' ? 5 : 7) && f.act === ACT.NONE && !orbGo && r > 1 - (foe.state === 'launched' ? 0.25 : 0.1) * skill) buttons |= BTN.SHIFT
   // hold jump a few ticks so presses register as edges only sometimes
   if ((f.prevButtons & BTN.JUMP) !== 0 && f.vel.y > 0) buttons |= BTN.JUMP
   if (goal?.far) buttons &= ~BTN.SHIFT // on foot to the pad

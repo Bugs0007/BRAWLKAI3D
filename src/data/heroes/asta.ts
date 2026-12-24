@@ -69,7 +69,7 @@ export const asta: HeroDef = {
   anime: 'Black Clover',
   shift: { kind: 'dash', name: 'BLACK BULL CHARGE', cooldown: 2 },
   status: 'approximated',
-  stats: { hp: 106, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.01 },
+  stats: { hp: 205, attack_speed: 1.2, damage: 2.15, reach: 1, knockback: 1, poise: 0, speed: 1.01 },
   moves: ASTA_MOVES,
   kit: {
     e: E,

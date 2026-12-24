@@ -11,10 +11,11 @@ import { terrainAt, raycast } from '../physics/geom'
 import type { World } from '../world'
 import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
-import { hangUp, LAUNCH, launchFighter } from '../physics/launch'
+import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { SHIFT_STATES } from '../movement/flow'
 import { comboDmg, comboStun, comboTick } from './breakout'
+import { THROW, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/throw'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
 
@@ -344,7 +345,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
       emit(w, 'guardbreak', t)
     } else emit(w, 'block', t, dmg)
     applyDamage(w, a, t, dmg)
-    pushBack(t, kx, kz, kb, up, false)
+    pushBack(w, t, kx, kz, kb, up, false)
     return
   }
   const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE || t.act === ACT.ATTACK) && !heavy
@@ -365,6 +366,11 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     t.lightBuf = false
     breakAttack(t)
   }
+  if (!armoured && a !== t && (kx !== 0 || kz !== 0)) {
+    // a fighter who is hit looks at the one who hits him, never away (stepFighter holds this while he is helpless)
+    const ex = a.pos.x - t.pos.x, ez = a.pos.z - t.pos.z
+    if (ex * ex + ez * ez > 0.04) t.facing = atan2(-ex, -ez)
+  }
   {
     const tx = -sin(t.facing)
     const tz = -cos(t.facing)
@@ -378,7 +384,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
   t.hitstop = Math.max(t.hitstop, hitstop)
   applyDamage(w, a, t, dmg)
   emit(w, 'hit', t, dmg)
-  pushBack(t, kx, kz, kb, up)
+  pushBack(w, t, kx, kz, kb, up)
 }
 
 /** Damage from an impact (splat, body hit, debris). Credits the last attacker for kills. */
@@ -390,9 +396,18 @@ export function impactHurt(w: World, t: Fighter, dmg: number): void {
   if (t.hp <= 0) ko(w, t, false)
 }
 
-function pushBack(t: Fighter, kx: number, kz: number, kb: number, up: number, allowLaunch = true): void {
+function pushBack(w: World, t: Fighter, kx: number, kz: number, kb: number, up: number, allowLaunch = true): void {
+  if (t.act === ACT.DEAD) {
+    if (t.corpse > 0 && kx * kx + kz * kz > 0.5) koThrow(w, t, kx, kz)
+    return
+  }
   if (allowLaunch && (kb >= LAUNCH.min || up >= LAUNCH.upMin) && t.act !== ACT.DEAD) {
-    launchFighter(t, kx, kz, kb, up)
+    const s = blowSpeed(kb)
+    if (s > kb + 2) {
+      const d = aimThrow(w, t, kx, kz, THROW.ender.angles)
+      launchFighter(t, d.x, d.z, Math.max(kb, s * d.k), up)
+      if (s >= BLOW.through) t.smash = Math.max(t.smash, 24)
+    } else launchFighter(t, kx, kz, kb, up)
     return
   }
   t.kbX = kx * kb
@@ -461,7 +476,49 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
       }
     }
   }
+  // the body flies on (physics, no input) until he comes back. The hit that follows gives the direction
+  t.corpse = ringout ? 0 : 1
+  if (!ringout) {
+    const k = w.fighters[t.lastHitBy]
+    let dx = k ? t.pos.x - k.pos.x : -sin(t.facing), dz = k ? t.pos.z - k.pos.z : -cos(t.facing)
+    const l = Math.sqrt(dx * dx + dz * dz)
+    if (l > 0.05) {
+      dx /= l
+      dz /= l
+    } else {
+      dx = 1
+      dz = 0
+    }
+    if (t.state !== 'launched' || Math.sqrt(t.vel.x * t.vel.x + t.vel.z * t.vel.z) < 14) koThrow(w, t, dx, dz)
+    t.hang = 0
+    keepFlight(t)
+  }
   emit(w, 'ko', t, ringout ? 1 : 0)
+}
+
+/** The knock-out blow throws the body far; the one that ends the match throws it through houses. */
+function koThrow(w: World, t: Fighter, kx: number, kz: number): void {
+  const last = w.winner >= 0
+  throwFar(w, t, kx, kz, last ? THROW.final : THROW.ko)
+  const n = last ? 14 : 8
+  t.hitstop = Math.max(t.hitstop, n)
+  const k = w.fighters[t.lastHitBy]
+  if (k && k !== t) k.hitstop = Math.max(k.hitstop, n)
+  keepFlight(t)
+}
+
+/** His own move may still run in the tick of the knock-out: the flight waits here and starts in the next tick (startBody). */
+function keepFlight(t: Fighter): void {
+  t.corpse = 1
+  t.fling = [t.vel.x, t.vel.y, t.vel.z]
+}
+
+/** First tick of a knocked-out body. */
+export function startBody(t: Fighter): void {
+  const s = t.smash
+  launchVel(t, t.fling[0], t.fling[1], t.fling[2], 60)
+  t.smash = s
+  t.corpse = 2
 }
 
 /** After movement: ring-out check, respawn timer. Returns true while the fighter is out of play. */
@@ -474,8 +531,12 @@ export function combatPost(w: World, f: Fighter, fallsBefore: number): void {
 
 /** Dead fighters wait here instead of moving. */
 export function deadTick(w: World, f: Fighter): void {
+  if (w.winner >= 0 && f.corpse > 0) return // the match is over: he stays down
   f.respawnT -= 1
   if (f.respawnT > 0) return
+  f.corpse = 0
+  f.smash = f.launchT = f.stagger = f.hitstop = f.downT = 0
+  f.grounded = false
   f.pos.x = f.spawn.x
   f.pos.y = f.spawn.y
   f.pos.z = f.spawn.z

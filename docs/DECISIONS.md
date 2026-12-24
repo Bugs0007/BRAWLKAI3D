@@ -286,3 +286,15 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - src/render/director.ts: ten shots (intro, side, orbit, shoulder, low, chase, reveal, crane, ko, winner). It tries many places, takes the one that sees both fighters best, stays on one side of the fight line, rises over fire, and cuts on transformation, super, dragon, smash and knock-out with slow motion. Render only; the sim just runs slower or faster.
 - src/render/watch-hud.ts: health bars, film bars, speed 0.25 to 2, camera modes (director, orbit, left, right, free), result screen, random match, auto play.
 - tests/director.test.ts films real bot fights: lead fighter in the picture more than 93% of the time, never under the floor, no jumps between cuts.
+
+## 2026-12-25: big throws, ragdoll, dragon fights, own blocks, balance
+
+- Bhagath asked for: a ragdoll on the final hit, fighters who fly around in the simulation, dragons that fight each other, no more "back to the attacker" when hit, Ember stronger and a better balance, and an own block effect for each hero.
+- Throws (src/sim/physics/throw.ts): the end of a light string and a dash attack throw at 19 m/s, a heavy and a guard counter at 25 m/s, SMASH at 31. Skills with knockback over 5 throw farther (blowSpeed). Break Free throws at 18 instead of 11. A throw turns a little to a wall and away from an edge.
+- Knock-out: the body flies on in the sim (Fighter.corpse, fling) and goes through walls. The hit that ends the match: 33 m/s, and he stays down. src/render/char/ragdoll.ts bends the body (16 points, rods, joint limits, floor and walls). Render only.
+- Cause of the "back to the attacker" bug: on the ground a fighter turned to the direction of his speed, also when a hit pushed him. Now a hit turns him to the attacker, and he cannot turn while he is helpless.
+- Dragons: two enemy dragons hunt each other, wind upward for about 1 s, crash and explode (blast 1.35 times wider, damage 1.45 times). Bots answer a dragon with their dragon.
+- Blocks: src/render/fx/guards.ts, one style per hero. The block rules did not change.
+- Bots: in a duel nobody walks away to another island (that was up to 40 s without a hit), they dash after a thrown enemy, end strings in different ways, do not hover, and go along a wall when they are stuck.
+- Balance, buffs only (health, damage): Ember 100/1.25 to 110/1.38, Tide 130/1.35 to 155/1.62, Boulder 150/2.05 to 176/2.4, Gale unchanged. All 16 Challengers got buffs, because they lost almost every fight against the Elementals. Measured with bot fights: Elementals now win 40 to 65% among each other.
+- Watch mode: flames between the camera and the fight are drawn thin.

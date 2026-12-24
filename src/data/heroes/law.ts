@@ -84,7 +84,7 @@ export const law: HeroDef = {
   anime: 'One Piece',
   shift: { kind: 'blink', name: 'SHAMBLES STEP', cooldown: 1.8 },
   status: 'approximated',
-  stats: { hp: 130, attack_speed: 1.2, damage: 1.3, reach: 1, knockback: 1, poise: 0, speed: 1.0 },
+  stats: { hp: 210, attack_speed: 1.2, damage: 2.1, reach: 1, knockback: 1, poise: 0, speed: 1.0 },
   moves: LAW_MOVES,
   kit: {
     e: SHAMBLES,

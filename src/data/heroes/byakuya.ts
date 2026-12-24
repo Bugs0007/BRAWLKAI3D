@@ -95,7 +95,7 @@ export const byakuya: HeroDef = {
   anime: 'Bleach',
   shift: { kind: 'blink', name: 'SHUNPO', cooldown: 1.8 },
   status: 'approximated',
-  stats: { hp: 122, attack_speed: 1.2, damage: 1.26, reach: 1, knockback: 1, poise: 0, speed: 1.04 },
+  stats: { hp: 170, attack_speed: 1.2, damage: 1.76, reach: 1, knockback: 1, poise: 0, speed: 1.04 },
   moves: BYAKUYA_MOVES,
   kit: {
     e: SHUNPO,

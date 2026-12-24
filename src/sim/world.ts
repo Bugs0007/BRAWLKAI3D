@@ -7,7 +7,7 @@ import { botIntent } from './ai/wander'
 import { explodeEnv } from './level/living'
 import { restoreSolids, stepSolids } from './level/landmarks'
 import { stepRocks, type Rock } from './abilities/rocks'
-import { killFighter, combatPost, combatPre, deadTick, makeOrbs, stepWorldCombat, type Orb, type Proj } from './combat/combat'
+import { killFighter, startBody, combatPost, combatPre, deadTick, makeOrbs, stepWorldCombat, type Orb, type Proj } from './combat/combat'
 import type { Dragon } from './abilities/dragon'
 import { bufferSkill, stepAbilitiesWorld, initAbilities, type Shot, type Zone } from './abilities/engine'
 import { combat as CT, ticks } from './combat/tuning'
@@ -131,6 +131,11 @@ export function step(w: World, intents: readonly Intent[]): void {
     const raw = f.bot > 0 ? botIntent(w, f) : (intents[i] ?? NO_INPUT)
     if (f.act === ACT.DEAD) {
       deadTick(w, f)
+      if (f.act === ACT.DEAD && f.corpse > 0) {
+        if (f.corpse === 1) startBody(f)
+        if (f.hitstop > 0) f.hitstop -= 1
+        else stepFighter(w, f, NO_INPUT)
+      }
       f.prevButtons = raw.buttons
       continue
     }

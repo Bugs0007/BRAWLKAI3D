@@ -107,7 +107,7 @@ export const ash: HeroDef = {
     'NOT ported: the 7 other species (squirtle, bulbasaur, pikachu, froakie, treecko, riolu, gible), ball cycling and Poke Ball release, ' +
     'mounting a partner, partner HP and the damage shield it gives Ash, recall, the 18 s faint lock, evolution by orb (here a form level stands for the stage), ' +
     'orb dash, and the stage 0 Charmander. Ash is a trainer with weak punches; his moves are the Charmander line partner moves as library patterns.',
-  stats: { hp: 120, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 0, speed: 1.06 },
+  stats: { hp: 255, attack_speed: 1.2, damage: 2.34, reach: 1, knockback: 1, poise: 0, speed: 1.06 },
   moves: ASH_MOVES,
   kit: {
     e: E,

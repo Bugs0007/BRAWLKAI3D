@@ -457,6 +457,7 @@ class Sound {
           break
         case 'breakout':
         case 'smash':
+        case 'throw':
         case 'guardbreak':
           sfx.shatter(s, o, 1)
           break
@@ -485,7 +486,7 @@ class Sound {
         case 'dragon': {
           const el = ELEMENTS[w.dragons.find(d => d.owner === e.f)?.elem ?? 0]!
           const kind = el === 'spark' ? this.element(w, e.f) : el
-          if (e.a === 0) sfx.roar(s, o, kind)
+          if (e.a === 0 || e.a === 3) sfx.roar(s, o, kind)
           else if (e.a === 1) sfx.bite(s, o)
           else sfx.burstOf(s, o, kind)
           break

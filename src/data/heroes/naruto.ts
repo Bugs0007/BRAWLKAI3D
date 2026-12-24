@@ -79,7 +79,7 @@ export const naruto: HeroDef = {
   shift: { kind: 'blink', name: 'SHADOW STEP', cooldown: 1.8 },
   status: 'approximated',
   note: 'Wall walk is a movement matter, not in this data. Air launch with a clone is not in the library.',
-  stats: { hp: 145, attack_speed: 1.2, damage: 1.4, reach: 1, knockback: 1, poise: 0, speed: 1.03 },
+  stats: { hp: 155, attack_speed: 1.2, damage: 1.75, reach: 1, knockback: 1, poise: 0, speed: 1.03 },
   moves: NARUTO_MOVES,
   kit: {
     e: E,

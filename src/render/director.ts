@@ -8,7 +8,7 @@ import type { SimEvent } from '../sim/events'
 import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
 
-export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner'
+export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel'
 export type CamMode = 'director' | 'orbit' | 'a' | 'b' | 'free'
 type P3 = { x: number; y: number; z: number }
 /** free length along a ray (dir is a unit vector), at most max */
@@ -107,8 +107,15 @@ export class Director {
           this.slow(0.22, 0.4)
           this.shake(0.7)
           break
+        case 'throw':
+          if (e.a > 20 || this.rnd() < 0.5) {
+            this.call({ kind: 'chase', a: e.f, b: src, prio: 5, dur: 1.5 })
+            this.slow(0.35, 0.22)
+          }
+          this.shake(0.5)
+          break
         case 'ko':
-          this.call({ kind: 'ko', a: e.f, b: src, prio: 10, dur: 2.8 })
+          this.call({ kind: 'ko', a: e.f, b: src, prio: 10, dur: 3.2 })
           this.slow(0.2, 1.3)
           this.shake(0.8)
           break
@@ -117,6 +124,12 @@ export class Director {
           this.call({ kind: 'winner', a: e.f, b: e.f, prio: 9, dur: 1e9 }, true)
           break
         case 'dragon':
+          if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 8, dur: 3 })
+          if (e.a === 4) {
+            this.spot.set(e.x, e.y, e.z)
+            this.slow(0.25, 0.7)
+            this.shake(1)
+          }
           if (e.a === 0) this.call({ kind: 'crane', a: e.f, prio: 6, dur: 3.2 })
           this.shake(0.4 * k)
           break
@@ -231,6 +244,12 @@ export class Director {
       cut = true
     }
     const s = this.shot
+    if (w.dragons.length > 1) {
+      // the middle of the dragons that fight
+      this.spot.set(0, 0, 0)
+      for (const d of w.dragons) this.spot.add(this.tmp.set(d.x, d.y, d.z))
+      this.spot.divideScalar(w.dragons.length)
+    }
     const fa = w.fighters[s.a]!, fb = w.fighters[s.b] ?? fa
     this.place(s, fa, fb, at, aspect)
     if (!cut && (this.was[0]!.distanceTo(this.pa) > 5 || this.was[1]!.distanceTo(this.pb) > 5)) this.lost = true
@@ -249,7 +268,7 @@ export class Director {
       this.goal = goal
       this.smoke = this.fireBetween(w, this.want)
       const seen = this.sees(this.want, this.pa, clear) + (s.a === s.b ? 1 : this.sees(this.want, this.pb, clear))
-      this.bad = goal < 0.5 || seen < (s.kind === 'chase' || s.kind === 'reveal' || s.kind === 'ko' ? 1 : 2)
+      this.bad = goal < 0.5 || seen < (s.kind === 'chase' || s.kind === 'reveal' || s.kind === 'ko' ? 1 : s.kind === 'duel' ? 0 : 2)
     }
     this.blocked = cut ? 0 : this.bad ? this.blocked + dt : Math.max(0, this.blocked - dt * 2)
     this.pull += (this.goal - this.pull) * damp(this.goal < this.pull ? 0.07 : 0.5, dt)
@@ -269,11 +288,12 @@ export class Director {
       this.lost = false
       this.aside = 0
     } else {
-      const fast = s.kind === 'chase' || s.kind === 'ko'
+      const quick = (f: Fighter): boolean => f.state === 'launched' && Math.hypot(f.vel.x, f.vel.z) > 11
+      const fast = s.kind === 'chase' || s.kind === 'ko' || quick(fa) || quick(fb)
       // a crew cannot run at any speed: a limit for the move, so crossing fighters do not whip the picture
       this.tmp.copy(this.want).sub(this.pos)
       const far = this.tmp.length()
-      const step = Math.min(far * damp(fast ? 0.09 : 0.26, dt), (s.kind === 'chase' ? 58 : 26) * dt)
+      const step = Math.min(far * damp(fast ? 0.09 : 0.26, dt), (fast ? 58 : 26) * dt)
       if (far > 1e-5) this.pos.addScaledVector(this.tmp, step / far)
       // look faster when the action is about to leave the picture
       const off = this.look.distanceTo(this.focus) / Math.max(2, this.pos.distanceTo(this.focus))
@@ -296,6 +316,8 @@ export class Director {
   }
 
   private goal = 1
+  /** where two dragons fight */
+  private readonly spot = V()
   private bad = false
   /** a fighter jumped to another place (respawn, blink), or the camera cannot keep up: cut */
   private lost = false
@@ -392,6 +414,7 @@ export class Director {
         case 'reveal': s.elev = -0.05; s.fov = 46; s.turn = side * 0.55; break
         case 'crane': s.elev = 0.05; s.fov = 52; s.turn = side * 0.16; break
         case 'ko': s.elev = 0.14; s.fov = 40; s.turn = side * 0.35; break
+        case 'duel': s.elev = 0.02; s.fov = 52; s.turn = side * 0.3; break
         case 'winner': s.elev = 0.02; s.fov = 40; s.turn = 0.22; break
         case 'intro': break
       }
@@ -420,6 +443,7 @@ export class Director {
       this.ray.copy(this.want).sub(this.focus).divideScalar(Math.max(reach, 1e-3))
       const free = Math.min(1, clear(this.focus, this.ray, reach) / Math.max(reach, 1e-3))
       let v = 3 * this.sees(this.want, this.pa, clear) + 2.5 * this.sees(this.want, this.pb, clear) + 2 * free + this.rnd() * 1.4
+      if (s.kind === 'duel') v = 8 * free + this.rnd() // the dragons matter, not the fighters
       if (s.kind === this.last) v -= 1.6 // variety
       if (this.fireBetween(w, this.want)) v -= 1.8
       if (s.side === this.lineSide) v += 0.7 // do not jump over the fight line
@@ -476,10 +500,15 @@ export class Director {
       }
       case 'reveal': case 'winner': case 'ko': {
         const k = ease(s.t / s.dur)
-        const d = (s.kind === 'reveal' ? mix(3.4, 5.4, k) : s.kind === 'ko' ? mix(5.6, 4.2, k) : 4.6) * ka
+        const d = (s.kind === 'reveal' ? mix(3.4, 5.4, k) : s.kind === 'ko' ? mix(6.6, 4.6, k) : 4.6) * ka
         const el = s.elev + (s.kind === 'reveal' ? 0.3 * k : s.kind === 'ko' ? 0.35 * k : 0.12)
         F.copy(a)
         W.set(a.x + Math.sin(az) * Math.cos(el) * d, a.y + Math.sin(el) * d, a.z + Math.cos(az) * Math.cos(el) * d)
+        return
+      }
+      case 'duel': {
+        F.copy(this.spot)
+        W.set(F.x + Math.sin(az) * 15, Math.max(F.y - 3, Math.min(a.y, b.y) + 0.6), F.z + Math.cos(az) * 15)
         return
       }
       case 'low': {

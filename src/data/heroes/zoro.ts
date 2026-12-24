@@ -74,7 +74,7 @@ export const zoro: HeroDef = {
   anime: 'One Piece',
   shift: { kind: 'dash', name: 'ONI CHARGE', cooldown: 1.8 },
   status: 'approximated',
-  stats: { hp: 104, attack_speed: 1.2, damage: 1.5, reach: 1, knockback: 1, poise: 0, speed: 0.98 },
+  stats: { hp: 184, attack_speed: 1.2, damage: 2.65, reach: 1, knockback: 1, poise: 0, speed: 0.98 },
   moves: ZORO_MOVES,
   kit: {
     e: E,

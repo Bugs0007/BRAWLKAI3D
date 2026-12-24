@@ -1,7 +1,7 @@
 // Toon blobs: solid, noisy balls that break up. Many together make flames, smoke, dust and splashes.
 // They are opaque (cut out, not see-through), so they overlap cleanly and keep hard shapes.
 import * as THREE from 'three/webgpu'
-import { at4, dirUv, Inst, local, nz, nzv, toCam, toCamLen, uSun, uTime, type Nd, tsl } from './gpu'
+import { at4, dirUv, Inst, local, nz, nzv, thin, toCam, toCamLen, uSun, uTime, type Nd, tsl } from './gpu'
 import type { Pal } from './palette'
 
 const { dot, Fn, float, If, Discard, mix, normalize, positionWorld, saturate, smoothstep, step, varying, vec2, vec3, vec4, max } = tsl
@@ -59,7 +59,7 @@ function material(cloud: boolean): THREE.MeshBasicNodeMaterial {
     const e = n.r.mul(0.62).add(n2.mul(0.38))
     // break-up: holes with a dark burnt rim
     const cut = Q.z.mul(1.05)
-    If(e.lessThan(cut), () => {
+    If(e.lessThan(cut).or(Q.w.lessThan(0.5).and(thin(positionWorld))), () => {
       Discard()
     })
     const rim = step(cut.add(0.05), e).oneMinus().mul(step(0.02, Q.z)).mul(Q.w.oneMinus())

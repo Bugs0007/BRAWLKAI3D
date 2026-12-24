@@ -7,13 +7,14 @@ import { ACT, type Fighter } from '../../sim/fighter'
 import { currentMove } from '../../sim/combat/moves'
 import { Machine, type AnimIn, type AnimState } from './machine'
 import { toAnimIn } from './animator'
-import { AT, BI, Body, BONES, Bones, NB, NP, qAngles, qMul, qNlerp, type Params } from './actor-rig'
+import { AT, BI, Body, BONES, Bones, NB, NP, PARENT as RAG_PARENT, qAngles, qInvMul, qMul, qNlerp, type Params } from './actor-rig'
 import { answered, attackFor, attackPose, AWAKEN, awakenPose, castPose, chargePose, HOLD_FROM, holdPose, guardPose, idlePose, movePose, releasePose, smooth, STANCE, victoryPose, type AttackOut, type HeroId, type MoveName } from './actor-poses'
 import { brake, dutyOf, gaitPose, strideOf } from './actor-gait'
 import { combat as C, heroCombat } from '../../sim/combat/tuning'
 import { MOVE_KINDS } from '../../data/heroes/moves'
 import { Springs } from './actor-springs'
 import { dressHero, neutralForm, wearForm, type FormLook } from './actor-look'
+import type { Ragdoll } from './ragdoll'
 import { lerpParams } from './actor-rig'
 
 /** Heroes that have a finished model. Every other hero keeps the code-built body. */
@@ -212,6 +213,7 @@ const seen = new Map<number, { x: number; y: number; z: number; team: number; at
 
 const m4 = new THREE.Matrix4()
 const v3 = new THREE.Vector3()
+const ragQ = new THREE.Quaternion()
 const bq = new Float64Array(4)
 const cq = new Float64Array(4)
 
@@ -329,6 +331,12 @@ export class Actor {
    * axes: x = the hero's right, y = up, -z = forward. The rest pose is a T-pose.
    */
   bone: (name: string) => THREE.Object3D | undefined = () => undefined
+
+  /** knocked out: the ragdoll sets the pose (see ragdoll.ts) */
+  rag: Ragdoll | null = null
+  private limp = false
+  private readonly ragOut = new Bones()
+  private readonly ragRot = new Float64Array(NB * 4)
 
   /** World matrix of a joint after the last update(). False when the model is not loaded or the joint does not exist. */
   boneMatrix(name: string, out: THREE.Matrix4): boolean {
@@ -503,12 +511,23 @@ export class Actor {
     this.out.copy(this.from).blend(this.now, this.fade >= 1 ? 1 : smooth(this.fade))
     this.layers(i, state, play, x, hs, step)
     // --- feet
-    body.forward(this.out)
-    if (play.ground && i.grounded && state !== 'ko' && state !== 'knocked_down') body.plant(this.out, Math.max(0, this.sink) * body.leg, 0, 0)
+    const limp = this.rag?.on === true
+    const show = limp ? this.ragPose(this.rag!) : this.out
+    if (this.limp && !limp) {
+      // back in the match: no blend from the place where he lay
+      this.fade = 1
+      this.springs?.reset()
+    }
+    this.limp = limp
+    if (limp) body.stretch.fill(1)
+    body.forward(show)
+    if (limp) {
+      // the ragdoll has met the floor already
+    } else if (play.ground && i.grounded && state !== 'ko' && state !== 'knocked_down') body.plant(this.out, Math.max(0, this.sink) * body.leg, 0, 0)
     else if (play.ground) this.floor(body)
     // --- to three.js
-    for (let b = 0; b < NB; b++) this.bones[b]!.quaternion.fromArray(this.out.q as unknown as number[], b * 4)
-    this.bones[0]!.position.fromArray(this.out.hips as unknown as number[])
+    for (let b = 0; b < NB; b++) this.bones[b]!.quaternion.fromArray(show.q as unknown as number[], b * 4)
+    this.bones[0]!.position.fromArray(show.hips as unknown as number[])
     for (const b of LIMBS) {
       const e = body.scaleOf(b)
       this.bones[b]!.position.set(body.off[b * 3]! * e, body.off[b * 3 + 1]! * e, body.off[b * 3 + 2]! * e)
@@ -527,6 +546,27 @@ export class Actor {
     this.tilt.position.x = stop ? Math.sin(performance.now() * 0.11) * (state === 'stagger' || state === 'knock_fly' ? 0.022 : 0.007) : 0
     this.tilt.updateWorldMatrix(true, false)
     this.springs!.update(body, m4.copy(this.tilt.matrixWorld), dt)
+  }
+
+  /** World rotations of the ragdoll as a pose of this skeleton. Fingers, hands and feet keep their own small angles. */
+  private ragPose(rag: Ragdoll): Bones {
+    const o = this.ragOut.copy(this.out), r = this.ragRot
+    this.tilt.updateWorldMatrix(true, false)
+    jointQ.setFromRotationMatrix(m4.extractRotation(this.tilt.matrixWorld)).invert()
+    for (let b = 0; b < NB; b++) {
+      const w = rag.rot.get(BONES[b] === 'Head' ? 'head' : BONES[b]!)
+      const p = RAG_PARENT[b]!
+      if (w) {
+        ragQ.copy(jointQ).multiply(w).toArray(r as unknown as number[], b * 4)
+        if (p < 0) for (let k = 0; k < 4; k++) o.q[b * 4 + k] = r[b * 4 + k]!
+        else qInvMul(o.q, b * 4, r, p * 4, r, b * 4)
+      } else qMul(r, b * 4, r, p * 4, o.q, b * 4)
+    }
+    v3.copy(rag.pelvis).applyMatrix4(m4.copy(this.tilt.matrixWorld).invert())
+    o.hips[0] = v3.x
+    o.hips[1] = v3.y
+    o.hips[2] = v3.z
+    return o
   }
 
   /** Lying and rolling: the lowest joint rests on the ground. */

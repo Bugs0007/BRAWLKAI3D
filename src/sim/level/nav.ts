@@ -51,7 +51,16 @@ export function navGoal(w: World, f: Fighter, foe: Fighter | null): { x: number;
   const n = w.level.nav
   if (!n) return null
   const here = navIsle(n, f.pos.x, f.pos.z)
+  // a duel of two bots (watch mode) stays where the fighters are: nobody walks away from a fight
+  const duel = w.fighters.every(q => q.bot > 0) && w.fighters.filter(q => q.clone === 0).length === 2
   let to = hotIsle(w, n)
+  if (duel && !foe) to = here // the other one is knocked out: he comes back here
+  else if (duel && foe) {
+    const there = navIsle(n, foe.pos.x, foe.pos.z)
+    if (there === here) return null
+    // the first one waits near the pads, the second one comes to him
+    to = f.id < foe.id ? here : there
+  }
   if (foe) {
     const there = navIsle(n, foe.pos.x, foe.pos.z)
     const dx = foe.pos.x - f.pos.x

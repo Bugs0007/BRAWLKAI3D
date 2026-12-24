@@ -11,7 +11,7 @@ export const BONES = [
 export type Bone = (typeof BONES)[number]
 export const NB = BONES.length
 export const BI = Object.fromEntries(BONES.map((b, i) => [b, i])) as Record<string, number>
-const PARENT = BONES.map(b => {
+export const PARENT = BONES.map(b => {
   const s = b.slice(-2)
   if (b === 'pelvis') return -1
   if (b === 'spine_01' || b.startsWith('thigh')) return 0

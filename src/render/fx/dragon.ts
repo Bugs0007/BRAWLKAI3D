@@ -385,7 +385,10 @@ export class Dragons {
   event(a: number, x: number, y: number, z: number, owner: number, elem: number): void {
     const h = this.h, v = this.v
     const pal = BY_ELEM[elem] ?? HIT
-    if (a === 0) {
+    if (a === 3) {
+      h.cards.ring.add(x, y, z, { life: 0.4, w0: 1, w1: 8, a: pal.core, b: pal.edge, add: 0.5 })
+      h.flash(x, y, z, pal.light, 90, 14, 0.4)
+    } else if (a === 0) {
       const g = h.groundAt(x, z, y - 1)
       h.decals.add(x, g, z, { tile: TILE.RUNE, r: 4.2, life: 3.4, color: [0, 0, 0], alpha: 0, glow: pal.mid, glowLife: 3.2, rot: 0 })
       h.decals.add(x, g, z, { tile: TILE.RUNE, r: 2.3, life: 2.6, color: [0, 0, 0], alpha: 0, glow: pal.core, glowLife: 2.4, rot: 0.6 })
@@ -402,6 +405,12 @@ export class Dragons {
       h.cards.ring.add(x, y, z, { life: 0.3, w0: 0.6, w1: 4.6, a: pal.core, b: pal.edge, add: 0.4 })
     } else {
       const g = h.groundAt(x, z, y - 0.9)
+      if (a === 4) {
+        // two dragons crash: a bigger ball, rings that stand across each other
+        v.shell(x, y, z, 7.5, pal, 0.7)
+        for (let k = 0; k < 3; k++) h.cards.ring.add(x, y, z, { life: 0.6 + k * 0.12, w0: 2, w1: 16 + k * 5, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: S(), ay: 0.4 + R(), az: S(), add: 0.6 })
+        v.energyBlast(x, y, z, 5.5, pal)
+      }
       v.shell(x, y, z, 4.4, pal, 0.5)
       v.shell(x, y, z, 2.7, pal, 0.36)
       v.groundRing(x, g, z, 7, pal, 0.6)

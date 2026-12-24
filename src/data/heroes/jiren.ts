@@ -71,7 +71,7 @@ export const jiren: HeroDef = {
   anime: 'Dragon Ball Super',
   shift: { kind: 'flight', name: 'PRIDE FLIGHT', cooldown: 2 },
   status: 'approximated',
-  stats: { hp: 110, attack_speed: 1.2, damage: 2.2, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
+  stats: { hp: 226, attack_speed: 1.2, damage: 4.53, reach: 1, knockback: 1, poise: 0, speed: 1.05 },
   moves: JIREN_MOVES,
   kit: {
     e: E,

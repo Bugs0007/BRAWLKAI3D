@@ -6,6 +6,7 @@
 import { approach, atan2, clamp, cos, DEG, lerp, sin, turnToward } from '../dmath'
 import { heroDef } from '../../data/heroes'
 import { thump } from '../abilities/rocks'
+import { ACT } from '../fighter'
 import type { Fighter } from '../fighter'
 import { canFly, speedMul } from '../abilities/forms'
 import { aimPitchRad, aimYawRad, BTN, type Intent } from '../input'
@@ -1045,6 +1046,10 @@ function onLaunched(c: Ctx): void {
     f.vel.z *= 1 - LAUNCH.drag
     f.vel.y *= 1 - LAUNCH.drag * 0.5
   }
+  if (f.act === ACT.DEAD) {
+    f.launchT = 2 // no get-up: he lies where he stops
+    return
+  }
   const stopped = f.grounded && hspeed(f) < 1.5 && f.launchT < 40
   if (f.launchT <= 0 || stopped) {
     f.launchT = 0
@@ -1175,6 +1180,9 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.fly && (f.grounded || f.state !== 'air')) f.fly = 0
   if (f.follow && (f.state !== 'air' || f.act !== 0)) f.follow = 0
   const before = f.state
+  // helpless (hit, thrown, on the floor): the push must not turn him, or he shows his back to the attacker
+  const helpless = f.act === ACT.STAGGER || f.act === ACT.DEAD || f.state === 'launched' || f.downT > 0
+  const look = f.facing
   switch (f.state) {
     case 'ground': onGround(c); break
     case 'slide': onSlide(c); break
@@ -1198,6 +1206,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
     case 'skyflight': onSkyFlight(c); break
     case 'launched': onLaunched(c); break
   }
+  if (helpless) f.facing = look
   if (f.state !== before) c.p = ctrlParams(t, f.state === 'earthride' ? t.shift.earth_ride.step_up : undefined)
 
   // held in the air: an attack, a cast or an air combo stops the fall
@@ -1309,7 +1318,8 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
     f.hangN = 0
   }
 
-  if (f.pos.y < t.controller.kill_y) {
+  if (f.pos.y < t.controller.kill_y && f.act === ACT.DEAD) f.corpse = 0 // the body is gone
+  else if (f.pos.y < t.controller.kill_y) {
     emit(c, 'fall')
     f.pos.x = f.spawn.x
     f.pos.y = f.spawn.y

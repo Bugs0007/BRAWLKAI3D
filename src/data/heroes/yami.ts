@@ -70,7 +70,7 @@ export const yami: HeroDef = {
   anime: 'Black Clover',
   shift: { kind: 'dash', name: 'DARK CHARGE', cooldown: 2 },
   status: 'approximated',
-  stats: { hp: 110, attack_speed: 1.2, damage: 1.1, reach: 1, knockback: 1, poise: 6, speed: 0.98 },
+  stats: { hp: 187, attack_speed: 1.2, damage: 1.87, reach: 1, knockback: 1, poise: 6, speed: 0.98 },
   moves: YAMI_MOVES,
   kit: {
     e: E,

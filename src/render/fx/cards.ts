@@ -1,7 +1,7 @@
 // Flat effect shapes on small planes: glow, impact star, shock ring, streak, flame tongue, leaf, spark dot.
 // One instanced draw per shape. Every shape has hard, drawn edges (no photo look).
 import * as THREE from 'three/webgpu'
-import { at4, camRight, camUp, Inst, local, nz, premul, toCam, toCamLen, uTime, type Nd, tsl } from './gpu'
+import { at4, camRight, camUp, Inst, local, nz, premul, thin, toCam, toCamLen, uTime, type Nd, tsl } from './gpu'
 import type { Pal, RGB } from './palette'
 
 const { Discard, Fn, If, abs, atan, cos, cross, float, length, max, mix, normalize, positionWorld, pow, saturate, select, sin, smoothstep, step, uv, vec2, vec3, vec4 } = tsl
@@ -144,7 +144,7 @@ function flameMat(): THREE.MeshBasicNodeMaterial {
     const n2 = nz(vec2(x.mul(0.42).add(seed.mul(2)), y.mul(asp).mul(0.36).sub(t.mul(1.25)))).g
     const w = pow(saturate(float(1).sub(y)), 0.75).mul(smoothstep(-0.08, 0.2, y)).mul(0.92)
     const f = w.sub(abs(x)).add(n.sub(0.5).mul(1.5).mul(y.mul(0.9).add(0.12))).add(n2.sub(0.5).mul(0.34).mul(y)).sub(S.w.mul(0.75)).sub(smoothstep(0.82, 1, y).mul(0.5)).sub(smoothstep(0.75, 1.0, abs(u.x.sub(0.5).mul(2))).mul(0.6))
-    If(f.lessThan(0.02), () => {
+    If(f.lessThan(0.02).or(thin(positionWorld)), () => {
       Discard()
     })
     const h = f.sub(y.mul(0.26))
