@@ -1,10 +1,13 @@
 // The game loop: fixed 60 Hz sim steps from an accumulator, render between the
 // last two ticks. The render side reads the world and its events and never
 // writes the sim (the move lab edits tuning between ticks, as a dev tool).
+import { film } from './fx/fighterfx'
 import * as THREE from 'three/webgpu'
 import { MoveLab } from '../dev/move-lab'
 import { ghostArcs, shiftPreview } from '../dev/ghost'
 import { SHIFT_STATES } from '../sim/movement/flow'
+import { Director } from './director'
+import { WatchHud, type MatchHud } from './watch-hud'
 import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
 import { inputSettings } from '../input/device'
@@ -20,7 +23,7 @@ import { storedPowerCam, storedWallCam, wallYaw } from './wallcam'
 import { PowerMoment } from './fx/awaken'
 import { CameraRig } from './camera'
 import { quantYaw } from '../sim/input'
-import { raycast } from '../sim/physics/geom'
+import { terrainAt, raycast } from '../sim/physics/geom'
 import { wallUp } from '../sim/movement/flow'
 import { FighterViews, type Prev } from './fighters'
 import { LivingView } from './living'
@@ -43,6 +46,8 @@ export type AppOptions = {
   capture: boolean
   /** training mode: panel, dummy, toggles */
   train?: boolean
+  /** watch mode: only bots, film camera */
+  watch?: boolean
   /** scripted intents for fighter 0 (else keyboard and mouse) */
   script?: (tick: number, id: number) => Intent
 }
@@ -136,7 +141,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const post = new Post(renderer, scene, rig.camera, tier)
   const moment = new PowerMoment()
   const look = new THREE.Vector3()
-  const km = new InputHub(renderer.domElement)
+  // watch mode: the mouse stays free, so the input listens to a canvas that is not on the page
+  const km = new InputHub(opts.watch ? document.createElement('canvas') : renderer.domElement)
   km.onZoom = d => rig.zoom(d)
   km.yaw = world.fighters[0]?.facing ?? 0
 
@@ -155,9 +161,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   hud.innerHTML =
     `<div id="hudtext" style="position:fixed;left:8px;top:6px;font:12px system-ui;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none"></div>`
   const hudText = document.getElementById('hudtext')!
-  const playHud = new PlayHud(hud, lab || tp ? 300 : 0)
+  const director = opts.watch ? new Director() : null
+  film.on = director !== null
+  const watchHud = director ? new WatchHud(document.body, world, director) : null
+  const playHud: MatchHud = watchHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
   playHud.setCamera(rig.camera)
-  const touchUi = new TouchUi(document.body, km)
+  const touchUi = director ? null : new TouchUi(document.body, km)
   // faint preview of the Shift path while Shift is ready
   const previewGeo = new THREE.BufferGeometry()
   previewGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 64), 3))
@@ -173,6 +182,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   renderer.domElement.addEventListener('click', () => playHud.showFocusToast(false))
   const labName = opts.lab === 'none' ? '' : ` · lab=${opts.lab}${opts.lab === 'fx' ? ' (effects come in Phase 4)' : ''}`
   const setHud = (): void => {
+    if (opts.watch) return
     hudText.textContent = `Brawlkai 3D · ${probe.backend} · ${tier}${labName}${km.locked || opts.capture ? '' : ' · click to play'}`
   }
 
@@ -258,7 +268,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     world3d?.onEvents(world.events, world)
     lview.onEvents(world.events)
     cview.onEvents(world.events)
-    feel(world.events)
+    if (director) director.onEvents(world.events, world)
+    else feel(world.events)
     hb.onEvents(world.events)
     tp?.tick(world.events)
     playHud.onEvents(world.events, world)
@@ -328,6 +339,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     scene.remove(warm)
   }
 
+  /** drawn feet position of a fighter, between two ticks */
+  const drawnAt = (i: number, out: THREE.Vector3): THREE.Vector3 => {
+    const f = world.fighters[i]!, p = prev[i] ?? f.pos
+    return out.set(p.x + (f.pos.x - p.x) * alpha, p.y + (f.pos.y - p.y) * alpha, p.z + (f.pos.z - p.z) * alpha)
+  }
+  const floorAt = (x: number, z: number): number => terrainAt(world.geo.hf, x, z)?.h ?? -60
   let acc = 0
   let viewTick = 0
   let last = performance.now()
@@ -354,7 +371,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     km.poll(dt, playHud.paused, world)
     if (!opts.capture && !playHud.paused) {
       if (holdT > 0) holdT -= dt
-      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : slowT > 0 ? 0.3 : 1)
+      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * watchHud!.flow : slowT > 0 ? 0.3 : 1)
       if (slowT > 0) slowT -= dt
       const player = km.sample()
       const rollCam = storedWallCam() === 'roll'
@@ -381,8 +398,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const fxdt = opts.capture ? (world.tick - viewTick) * DT : dt
     viewTick = world.tick
     // a transformation near the player: dark moment, shake, and the picture (not the sim) runs slower for some frames
-    moment.update(world, alpha, fxdt)
-    const vdt = fxdt * moment.slow
+    if (!director) moment.update(world, alpha, fxdt)
+    const vdt = fxdt * moment.slow * (director ? director.time * watchHud!.flow : 1)
     post.dim.value = moment.dim
     post.dimTint.value.setRGB(moment.tint[0], moment.tint[1], moment.tint[2])
     if (moment.shake > 0) rig.shake(moment.shake)
@@ -394,7 +411,11 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     hb.update(world, dt)
     tp?.update()
     const me = world.fighters[0]
-    if (me) {
+    if (director) {
+      director.shakeK = inputSettings.shake
+      director.update(world, drawnAt, opts.capture ? fxdt : dt, rig.camera, clear, floorAt)
+      target.copy(director.focus)
+    } else if (me) {
       const p = prev[0]!
       target.set(p.x + (me.pos.x - p.x) * alpha, p.y + (me.pos.y - p.y) * alpha, p.z + (me.pos.z - p.z) * alpha)
       const prof = world.profiles[me.hero]!.base
@@ -441,7 +462,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (me) {
       playHud.update(me, world.profiles[me.hero]!, now)
       playHud.updateCombat(world, me)
-      touchUi.update(me)
+      touchUi?.update(me)
       previewTimer -= dt
       if (previewTimer <= 0) {
         previewTimer = 0.05
@@ -478,7 +499,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
     }
 
-    lockMark.update(world, km.lock, prev, alpha, rig.camera, playHud.paused)
+    if (!director) lockMark.update(world, km.lock, prev, alpha, rig.camera, playHud.paused)
     playHud.menuCamera(rig.camera, now)
     // dev: a fixed camera for screenshots, window.__cam = [x, y, z, lookX, lookY, lookZ]
     const fixed = opts.capture ? (window as unknown as { __cam?: number[] }).__cam : undefined

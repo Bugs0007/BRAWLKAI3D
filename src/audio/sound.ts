@@ -27,6 +27,8 @@ class Sound {
   settings: AudioSettings = loadAudioSettings()
   /** game sounds on (off behind the title menu) */
   game = true
+  /** watch mode: nobody plays, fighter 0 is a bot like the others */
+  watch = false
   private synth: Synth | null = null
   private master!: GainNode
   private fx!: GainNode
@@ -433,7 +435,7 @@ class Sound {
     let debris = 0
     let hits = 0
     for (const e of events) {
-      const mine = e.f === 0 || e.src === 0
+      const mine = !this.watch && (e.f === 0 || e.src === 0)
       const o = this.at(e.x, e.y, e.z)
       if (!o) continue
       switch (e.kind) {
@@ -601,7 +603,7 @@ class Sound {
           break
         case 'denied':
         case 'shift_denied':
-          if (e.f === 0) sfx.denied(s, this.ui)
+          if (e.f === 0 && !this.watch) sfx.denied(s, this.ui)
           break
         default:
           break

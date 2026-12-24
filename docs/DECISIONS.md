@@ -278,3 +278,11 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - Buffs: damage Ember 1.1 to 1.25, Gale 1.5 to 1.75, Boulder 1.4 to 2.05, Boulder reach 1.1 and poise 34, his stones about 50% stronger. Nobody got weaker.
 - The floor digs at most 2.6 m below its first height (was about 5 to 6 m), so long fights do not end in a pit.
 - Bhagath: Ember's Shift (dash and held flight) goes where WASD points, so it is a dodge too. Without WASD it follows the aim. Looking up or down counts only when he moves forward. Golden hash f3fa4191 -> 9a0e3f37.
+
+## 2026-12-24 (night): watch mode with a film camera
+
+- Bhagath asked for a simulation mode: choose two fighters and watch them fight, with a creative cinematic camera.
+- `?mode=watch&hero=a&foe=b&ko=3` (menu: WATCH). Two bots at skill 90, a new seed each time (`&seed=n` repeats one).
+- src/render/director.ts: ten shots (intro, side, orbit, shoulder, low, chase, reveal, crane, ko, winner). It tries many places, takes the one that sees both fighters best, stays on one side of the fight line, rises over fire, and cuts on transformation, super, dragon, smash and knock-out with slow motion. Render only; the sim just runs slower or faster.
+- src/render/watch-hud.ts: health bars, film bars, speed 0.25 to 2, camera modes (director, orbit, left, right, free), result screen, random match, auto play.
+- tests/director.test.ts films real bot fights: lead fighter in the picture more than 93% of the time, never under the floor, no jumps between cuts.

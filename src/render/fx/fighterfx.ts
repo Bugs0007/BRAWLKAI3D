@@ -58,6 +58,9 @@ type St = {
 type Stone = { on: boolean; x: number; y: number; z: number; yaw: number; t: number; life: number; s: number; k: number; lean: number }
 type Seen = { x: number; y: number; z: number; pal: Pal; r: number; boom: boolean; hist: Float32Array; n: number; dx: number; dy: number; dz: number; shape: string; key?: ReturnType<Supers['shotKey']>; mx: number; my: number; mz: number }
 
+/** watch mode: no bars over the heads, the picture shows only the fight */
+export const film = { on: false }
+
 export class FighterFx {
   private st: St[] = []
   private queue: SimEvent[] = []
@@ -545,7 +548,7 @@ export class FighterFx {
     if (hp > s.lag) s.lag = hp
     if (s.lagWait > 0) s.lagWait -= dt
     else s.lag += (hp - s.lag) * (1 - Math.exp(-dt * 7))
-    if (alive && (i !== 0 || world.fighters.length === 1)) {
+    if (alive && !film.on && (i !== 0 || world.fighters.length === 1)) {
       const layer = layerOf(f.hero)
       const col: RGB = f.team === world.fighters[0]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
       h.bars.now(x, y + 2.12 * p.scale, z, f.clone > 0 ? 0.5 : 0.78, hp, s.lag, clamp01(f.formHp / layer / 4), col)

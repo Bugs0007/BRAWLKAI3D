@@ -4,7 +4,8 @@
 //   ?bot=0..1                       add one wander bot with this skill (default page: 0.7; labs: none)
 //   ?mode=train|1v1|2v2|3v3|ffa     match mode (train = training room with panel)
 //   ?map=test-arena|greybox         map (default test-arena; labs use greybox)
-//   ?foe=<id>                       training dummy hero
+//   ?foe=<id>                       training dummy hero, or the second fighter in watch mode
+//   ?mode=watch&hero=a&foe=b&ko=3   watch two bots fight, with a film camera (src/render/director.ts)
 //   ?mode=1v1|2v2|3v3|ffa           match mode (default 1v1; ffa uses ?n=3..8 fighters, default 4)
 //   ?quality=high|medium|low        force a tier (else auto-detect, remembered)
 //   ?webgl                          force the WebGL2 backend
@@ -57,6 +58,18 @@ function setup(): WorldSetup {
   const pool = HERO_IDS.slice(0, 4)
   const pick = (k: number): HeroId => pool[(Math.max(0, pool.indexOf(hero)) + k) % pool.length]!
   const mode = params.get('mode')
+  if (mode === 'watch') {
+    const foe = params.get('foe')
+    const second: HeroId = HERO_IDS.includes(foe as HeroId) ? (foe as HeroId) : pick(1)
+    const level = botParam !== null ? bot : 90
+    return {
+      killLimit: Math.min(10, Math.max(1, Number(params.get('ko') ?? 3) | 0)),
+      // every fight is a new one; ?seed=n repeats one
+      seed: params.has('seed') ? Number(params.get('seed')) | 0 : (Math.random() * 2 ** 31) | 0,
+      map: params.get('map') ?? 'sky-temple',
+      fighters: [{ hero, bot: level, team: 0, spawn: 0 }, { hero: second, bot: level, team: 1, spawn: 4 }],
+    }
+  }
   if (mode === '2v2' || mode === '3v3') {
     const per = mode === '2v2' ? 2 : 3
     for (let k = 1; k < per; k++) fighters.push({ hero: pick(k), bot, team: 0, spawn: k })
@@ -104,6 +117,7 @@ async function main(): Promise<void> {
       forceWebGL: params.has('webgl'),
       capture: params.has('capture'),
       train: params.get('mode') === 'train',
+      watch: params.get('mode') === 'watch',
       script: params.get('script') === 'golden' ? goldenIntent : undefined,
     },
     probe,

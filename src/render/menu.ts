@@ -3,6 +3,7 @@
 // starts a match by loading the page with the chosen options.
 import { HERO_DEFS, HERO_IDS } from '../data/heroes'
 import type { Ability } from '../data/heroes/types'
+import { heroHp } from '../sim/combat/tuning'
 import { sound } from '../audio/sound'
 import { shiftName } from './hud'
 import { accentOf, el, injectTheme } from './ui/theme'
@@ -27,6 +28,7 @@ const MODES: [string, string, string, string][] = [
   ['3v3', '3 VS 3', 'Full squads', 'mode=3v3'],
   ['ffa4', 'FREE FOR ALL', '4 fighters', 'mode=ffa&n=4'],
   ['ffa8', 'BIG BRAWL', '8 fighters, all vs all', 'mode=ffa&n=8'],
+  ['watch', 'WATCH', 'Bots fight, film camera', 'mode=watch'],
 ]
 const MAPS: [string, string][] = [
   ['sky-temple', 'SKY TEMPLE'],
@@ -66,8 +68,10 @@ const CSS = `
 #startmenu .mini.on{background-image:var(--tile-on);color:#2a1a12}
 #startmenu .mini.on small{color:#5a4030}
 #startmenu .modes{position:absolute;left:20px;top:536px;width:848px}
-#startmenu .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}
-#startmenu .tiles .bk-btn{height:66px;padding:8px 4px;font-size:16px;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#startmenu .tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-top:10px}
+#startmenu .vs{display:flex;align-items:center;gap:8px;margin-left:auto}#startmenu .vs[hidden]{display:none}
+#startmenu .vs .bk-btn{display:flex;align-items:center;gap:7px;padding:3px 14px 3px 6px;font-size:13px}#startmenu .vs svg{display:block}
+#startmenu .tiles .bk-btn{height:66px;padding:8px 3px;font-size:14px;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #startmenu .tiles small{font-size:10px;font-weight:600;opacity:.75;letter-spacing:0}
 #startmenu .maps{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--gold-l)}
 #startmenu .maps .bk-btn{font-size:12px;letter-spacing:.1em;margin-left:2px}
@@ -120,6 +124,10 @@ export function showMenu(host: HTMLElement): void {
 
   let hero = load('hero', 'ember')
   if (!HERO_DEFS[hero]) hero = 'ember'
+  let foe = load('foe', 'tide')
+  if (!HERO_DEFS[foe]) foe = 'tide'
+  /** watch mode: which corner the next hero card fills */
+  let corner: 0 | 1 = 0
   let mode = load('mode', '1v1')
   if (!MODES.some(m => m[0] === mode)) mode = '1v1'
   let map = load('map', 'sky-temple')
@@ -164,10 +172,10 @@ export function showMenu(host: HTMLElement): void {
   let hint: HTMLDivElement | null = null
   function paintGo(): void {
     if (!fight || !hint) return
-    const label = mode === 'train' ? 'TRAIN' : 'FIGHT'
+    const label = mode === 'train' ? 'TRAIN' : mode === 'watch' ? 'WATCH' : 'FIGHT'
     fight.innerHTML = title(label, 40, { fill: 'url(#bk-pale)' })
     fight.setAttribute('aria-label', label)
-    hint.textContent = `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
+    hint.textContent = mode === 'watch' ? `${HERO_DEFS[hero]!.name} vs ${HERO_DEFS[foe]!.name}` : `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
   }
 
   // --- heroes ---
@@ -217,7 +225,7 @@ export function showMenu(host: HTMLElement): void {
     const movement = move(shiftIcon(id), 'SHIFT', shiftName(id), shiftNote)
     detail.innerHTML =
       title(d.name, d.name.length > 9 ? 22 : 30) +
-      `<div class="an">${d.anime === 'original' ? (ROLE[id]?.role ?? 'ORIGINAL') : d.anime} · ${d.stats.hp} HP</div>` +
+      `<div class="an">${d.anime === 'original' ? (ROLE[id]?.role ?? 'ORIGINAL') : d.anime} · ${heroHp(id)} HP</div>` +
       group('Attack', attack) +
       group('Defence', defence) +
       group('Movement', movement) +
@@ -237,13 +245,25 @@ export function showMenu(host: HTMLElement): void {
     }
     say(first)
   }
-  const pick = (id: string): void => {
-    hero = id
-    save('hero', id)
+  const paintHeroes = (): void => {
     for (const [k, b] of heroBtns) {
-      b.classList.toggle('on', k === id)
-      b.setAttribute('aria-pressed', String(k === id))
+      const on = k === hero || (mode === 'watch' && k === foe)
+      b.classList.toggle('on', on)
+      b.setAttribute('aria-pressed', String(on))
     }
+    paintVs()
+  }
+  const pick = (id: string): void => {
+    if (mode === 'watch' && corner === 1) {
+      foe = id
+      save('foe', id)
+    } else {
+      hero = id
+      save('hero', id)
+    }
+    // watch mode: the next card goes to the other corner
+    if (mode === 'watch') corner = corner === 0 ? 1 : 0
+    paintHeroes()
     showMoves(id)
     paintGo()
   }
@@ -289,11 +309,29 @@ export function showMenu(host: HTMLElement): void {
       paintModes()
     }),
   )
+  let vs: HTMLElement | null = null
+  function paintVs(): void {
+    if (!vs) return
+    vs.hidden = mode !== 'watch'
+    if (vs.hidden) return
+    vs.innerHTML = ''
+    for (const c of [0, 1] as const) {
+      const id = c === 0 ? hero : foe
+      const b = button('bk-btn', `${portrait(id, 30)}<span>${HERO_DEFS[id]!.name}</span>`, vs, () => {
+        corner = c
+        paintVs()
+      })
+      b.title = 'Click here, then click a fighter card'
+      b.classList.toggle('on', corner === c)
+      if (c === 0) el('span', '', 'VS', vs)
+    }
+  }
   const paintModes = (): void => {
     modeBtns.forEach((b, i) => {
       b.classList.toggle('on', MODES[i]![0] === mode)
       b.setAttribute('aria-pressed', String(MODES[i]![0] === mode))
     })
+    paintHeroes()
     paintGo()
   }
   const maps = el('div', 'maps', 'MAP', modes)
@@ -304,16 +342,18 @@ export function showMenu(host: HTMLElement): void {
       paintMaps()
     }),
   )
+  vs = el('div', 'vs', '', maps)
   const paintMaps = (): void => mapBtns.forEach((b, i) => b.classList.toggle('on', MAPS[i]![0] === map))
 
   const go = el('div', 'go', '', stage)
   fight = button('bk-btn bk-cta', '', go, () => {
     const q = MODES.find(m => m[0] === mode)![3]
-    location.search = `?hero=${hero}&${q}${map === 'sky-temple' ? '' : `&map=${map}`}`
+    location.search = `?hero=${hero}&${q}${mode === 'watch' ? `&foe=${foe}` : ''}${map === 'sky-temple' ? '' : `&map=${map}`}`
   })
   hint = el('div', 'hint', '', stage)
   paintModes()
   paintMaps()
   setTab(!ELEMENTALS.includes(hero))
-  pick(hero)
+  paintHeroes()
+  showMoves(hero)
 }

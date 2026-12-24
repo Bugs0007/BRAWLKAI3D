@@ -1,0 +1,367 @@
+// Watch mode: two bots fight, you watch. Big health bars like in a fighting game, film bars, and a control
+// strip that hides when the mouse rests. It has the same methods that app.ts calls on the player HUD.
+import type * as THREE from 'three/webgpu'
+import { HERO_DEFS } from '../data/heroes'
+import { sound } from '../audio/sound'
+import { formDef, formLevel, layerOf, POWER } from '../sim/abilities/forms'
+import type { SimEvent } from '../sim/events'
+import { ACT, type Fighter } from '../sim/fighter'
+import type { World } from '../sim/world'
+import type { CamMode, Director } from './director'
+import type { PlayHud } from './hud'
+import { title } from './ui/glyphs'
+import { portrait } from './ui/portraits'
+import { accentOf, el, injectTheme } from './ui/theme'
+
+export type MatchHud = Pick<PlayHud, 'paused' | 'setCamera' | 'showFocusToast' | 'onEvents' | 'update' | 'updateCombat' | 'menuCamera'>
+
+const CSS = `
+#bk-watch{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#bk-watch .bar{position:absolute;left:0;right:0;height:7.2vh;background:#000;transition:transform .5s ease}
+#bk-watch .bar.t{top:0}#bk-watch .bar.b{bottom:0}
+#bk-watch.nofilm .bar.t{transform:translateY(-101%)}#bk-watch.nofilm .bar.b{transform:translateY(101%)}
+#bk-watch .side{position:absolute;top:calc(7.2vh + 14px);width:min(39vw,560px);display:flex;gap:12px;align-items:flex-start;transition:opacity .3s}
+#bk-watch.nofilm .side{top:14px}
+#bk-watch .side.l{left:22px}#bk-watch .side.r{right:22px;flex-direction:row-reverse;text-align:right}
+#bk-watch .pt{flex:none;width:74px;height:74px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6))}
+#bk-watch .in{flex:1;min-width:0}
+#bk-watch .nm{display:flex;align-items:center;gap:10px;height:26px}#bk-watch .r .nm{flex-direction:row-reverse}
+#bk-watch .fm{font-size:12px;font-weight:800;letter-spacing:.16em;color:var(--ac-l);text-shadow:0 1px 3px #000}
+#bk-watch .hp{position:relative;height:19px;margin-top:4px;background:rgba(13,9,18,.82);box-shadow:0 0 0 2px rgba(233,184,92,.75);transform:skewX(-16deg);overflow:hidden}
+#bk-watch .r .hp,#bk-watch .r .pw{transform:skewX(16deg)}
+#bk-watch .hp i,#bk-watch .pw i{position:absolute;inset:0;transform-origin:left;transform:scaleX(1)}
+#bk-watch .r i{transform-origin:right}
+#bk-watch .hp .lag{background:#fff3d0;transition:transform .55s .18s ease-out}
+#bk-watch .hp .now{background:linear-gradient(180deg,#9dff8a,#38b54a)}#bk-watch .low .hp .now{background:linear-gradient(180deg,#ff9a7a,#d8322a)}
+#bk-watch .hp .form{background:linear-gradient(180deg,var(--ac-l),var(--ac));height:6px;bottom:auto}
+#bk-watch .pw{position:relative;height:6px;width:62%;margin-top:6px;background:rgba(13,9,18,.8);box-shadow:0 0 0 1px rgba(233,184,92,.5);overflow:hidden}#bk-watch .r .pw{margin-left:auto}
+#bk-watch .pw i{background:linear-gradient(90deg,#ff9d2e,#ffe27a)}
+#bk-watch .mid{position:absolute;left:50%;top:calc(7.2vh + 10px);transform:translateX(-50%);display:flex;gap:16px;align-items:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))}
+#bk-watch.nofilm .mid{top:12px}
+#bk-watch .call{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);opacity:0}
+#bk-watch .call.on{animation:bkw-call 1.7s ease-out both}
+@keyframes bkw-call{0%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%) scale(1)}}
+#bk-watch .strip{position:absolute;left:50%;bottom:calc(7.2vh + 14px);transform:translateX(-50%);display:flex;gap:6px;align-items:center;pointer-events:auto;transition:opacity .35s;padding:8px 12px;background:rgba(16,10,24,.78);box-shadow:0 0 0 1px rgba(233,184,92,.4);white-space:nowrap}
+#bk-watch .strip .bk-btn{font-size:12px;letter-spacing:.06em;padding:7px 11px;min-width:0}
+#bk-watch .strip s{width:1px;height:22px;background:rgba(233,184,92,.4);margin:0 5px}
+#bk-watch.rest .strip{opacity:0;pointer-events:none}#bk-watch.rest{cursor:none}
+#bk-watch.clean .side,#bk-watch.clean .mid,#bk-watch.clean .call{opacity:0!important;animation:none}
+#bk-watch .free{position:absolute;left:50%;bottom:calc(7.2vh + 76px);transform:translateX(-50%);font-size:13px;font-weight:700;text-shadow:0 1px 3px #000}
+#bk-watch .free[hidden]{display:none}
+#bk-watch .end{position:absolute;left:0;right:0;bottom:17vh;display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:auto;animation:bk-in .5s ease-out both}
+#bk-watch .end[hidden]{display:none}
+#bk-watch .end .st{display:flex;gap:34px;font-size:15px;font-weight:700;padding:10px 26px;background:rgba(16,10,24,.8);box-shadow:0 0 0 1px rgba(233,184,92,.45)}
+#bk-watch .end .st b{color:var(--ac-l)}
+#bk-watch .end .row{display:flex;gap:10px}#bk-watch .end .bk-btn{padding:11px 22px;font-size:15px}
+@media (max-width:900px){#bk-watch .strip{transform:translateX(-50%) scale(.78);transform-origin:bottom}#bk-watch .pt{width:46px;height:46px}#bk-watch .bar{height:4vh}#bk-watch .side,#bk-watch .mid{top:calc(4vh + 8px)}}
+`
+
+const CAMS: [CamMode, string][] = [['director', 'DIRECTOR'], ['orbit', 'ORBIT'], ['a', 'LEFT'], ['b', 'RIGHT'], ['free', 'FREE']]
+const SPEEDS = [0.25, 0.5, 1, 2]
+const REST = 2600
+
+type Side = { root: HTMLElement; name: HTMLElement; form: HTMLElement; now: HTMLElement; lag: HTMLElement; layer: HTMLElement; pow: HTMLElement; id: number; seen: string }
+
+export class WatchHud implements MatchHud {
+  /** chosen speed of the fight */
+  speed = 1
+  /** the match is over: the fight stands still like a photo, only the camera goes on */
+  private frozen = false
+  private stop = false
+  private readonly root: HTMLElement
+  private readonly sides: Side[] = []
+  private readonly mid: HTMLElement
+  private readonly call: HTMLElement
+  private readonly end: HTMLElement
+  private readonly free: HTMLElement
+  private camera: THREE.Camera | null = null
+  private score = ''
+  private over = false
+  private rest = performance.now() + REST
+  private readonly damage: number[] = []
+  private readonly best: number[] = []
+  private readonly run: { n: number; t: number }[] = []
+  private readonly camBtns: HTMLButtonElement[] = []
+  private readonly spdBtns: HTMLButtonElement[] = []
+  private pauseBtn!: HTMLButtonElement
+  private next = 0
+
+  constructor(host: HTMLElement, private readonly w: World, private readonly dir: Director) {
+    injectTheme()
+    el('style', '', CSS, document.head)
+    this.root = el('div', 'bk', '<div class="bar t"></div><div class="bar b"></div>', host)
+    this.root.id = 'bk-watch'
+    for (const team of [0, 1]) this.sides.push(this.side(team))
+    this.mid = el('div', 'mid', '', this.root)
+    this.call = el('div', 'call', '', this.root)
+    this.free = el('div', 'free', 'WASD fly · Q E down and up · SHIFT fast · drag to look', this.root)
+    this.free.hidden = true
+    this.end = el('div', 'end', '', this.root)
+    this.end.hidden = true
+    this.strip()
+    this.input()
+    sound.watch = true
+    dir.slowMo = localStorageGet('watch.slow') !== '0'
+    if (localStorageGet('watch.film') === '0') this.root.classList.add('nofilm')
+  }
+
+  get paused(): boolean {
+    return this.stop
+  }
+
+  /** how fast the fight runs now (the slow motion of the director comes on top) */
+  get flow(): number {
+    return this.stop || this.frozen ? 0 : this.speed
+  }
+
+  setCamera(c: THREE.Camera): void {
+    this.camera = c
+  }
+
+  // not used without a player
+  showFocusToast(): void {}
+  update(): void {}
+
+  // ---------------------------------------------------------------- build
+
+  private side(team: number): Side {
+    const root = el('div', `side ${team === 0 ? 'l' : 'r'}`, '<div class="pt"></div><div class="in"><div class="nm"><span class="n"></span><span class="fm"></span></div><div class="hp"><i class="lag"></i><i class="now"></i><i class="form"></i></div><div class="pw"><i></i></div></div>', this.root)
+    const q = (s: string): HTMLElement => root.querySelector<HTMLElement>(s)!
+    return { root, name: q('.n'), form: q('.fm'), now: q('.now'), lag: q('.lag'), layer: q('.form'), pow: q('.pw i'), id: -1, seen: '' }
+  }
+
+  private button(host: HTMLElement, text: string, tip: string, on: () => void): HTMLButtonElement {
+    const b = el('button', 'bk-btn', text, host)
+    b.type = 'button'
+    b.title = tip
+    b.onclick = () => {
+      sound.unlock()
+      sound.uiClick()
+      on()
+      b.blur() // Space stays the pause key
+    }
+    return b
+  }
+
+  private strip(): void {
+    const s = el('div', 'strip', '', this.root)
+    this.pauseBtn = this.button(s, 'PAUSE', 'Space', () => this.togglePause())
+    for (const v of SPEEDS) this.spdBtns.push(this.button(s, `${v}×`, 'Speed of the fight', () => this.setSpeed(v)))
+    el('s', '', '', s)
+    for (const [m, name] of CAMS) this.camBtns.push(this.button(s, name, 'Camera (key C)', () => this.setCam(m)))
+    el('s', '', '', s)
+    const slow = this.button(s, 'SLOW-MO', 'Slow motion on big moments', () => {
+      this.dir.slowMo = !this.dir.slowMo
+      localStorageSet('watch.slow', this.dir.slowMo ? '1' : '0')
+      slow.classList.toggle('on', this.dir.slowMo)
+    })
+    slow.classList.toggle('on', localStorageGet('watch.slow') !== '0')
+    const film = this.button(s, 'FILM BARS', 'Black bars', () => {
+      const off = this.root.classList.toggle('nofilm')
+      localStorageSet('watch.film', off ? '0' : '1')
+      film.classList.toggle('on', !off)
+    })
+    film.classList.toggle('on', localStorageGet('watch.film') !== '0')
+    this.button(s, 'HIDE', 'Hide everything (key H)', () => this.root.classList.toggle('clean'))
+    this.button(s, 'MENU', 'Back to the menu', () => (location.href = location.pathname))
+    this.setSpeed(1)
+    this.setCam('director')
+  }
+
+  private setSpeed(v: number): void {
+    this.speed = v
+    this.spdBtns.forEach((b, i) => b.classList.toggle('on', SPEEDS[i] === v))
+  }
+
+  private setCam(m: CamMode): void {
+    if (m !== this.dir.mode) this.dir.setMode(m)
+    this.camBtns.forEach((b, i) => b.classList.toggle('on', CAMS[i]![0] === m))
+    this.free.hidden = m !== 'free'
+  }
+
+  private togglePause(): void {
+    this.stop = !this.stop
+    this.pauseBtn.innerHTML = this.stop ? 'PLAY' : 'PAUSE'
+    this.pauseBtn.classList.toggle('on', this.stop)
+  }
+
+  private input(): void {
+    const wake = (): void => {
+      this.rest = performance.now() + REST
+      this.root.classList.remove('rest')
+      document.body.style.cursor = ''
+    }
+    addEventListener('pointermove', e => {
+      wake()
+      if (e.buttons & 1 && this.dir.mode === 'free') this.dir.drag(e.movementX, e.movementY)
+    })
+    addEventListener('pointerdown', () => {
+      sound.unlock()
+      wake()
+    })
+    addEventListener('keyup', e => this.dir.key(e.code, false))
+    addEventListener('blur', () => {
+      for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft']) this.dir.key(k, false)
+    })
+    addEventListener('keydown', e => {
+      sound.unlock()
+      if (this.dir.mode === 'free') this.dir.key(e.code, true)
+      if (e.repeat) return
+      if (e.code === 'Space') {
+        e.preventDefault()
+        this.togglePause()
+      } else if (e.code === 'KeyC') this.setCam(CAMS[(CAMS.findIndex(c => c[0] === this.dir.mode) + 1) % CAMS.length]![0])
+      else if (e.code === 'KeyH') this.root.classList.toggle('clean')
+      else if (e.code === 'Escape') this.root.classList.remove('clean')
+      else if (/^Digit[1-4]$/.test(e.code)) this.setSpeed(SPEEDS[Number(e.code[5]) - 1]!)
+      else return
+      wake()
+    })
+  }
+
+  // ---------------------------------------------------------------- the match
+
+  onEvents(events: readonly SimEvent[], w: World): void {
+    if (this.camera) {
+      sound.game = true
+      sound.onEvents(events, w, this.camera)
+    }
+    for (const e of events) {
+      const src = e.src ?? -1
+      if (e.kind === 'hitfx' && src >= 0) {
+        this.damage[src] = (this.damage[src] ?? 0) + e.a
+        const r = (this.run[src] ??= { n: 0, t: 0 })
+        r.n = w.tick - r.t < 50 ? r.n + 1 : 1
+        r.t = w.tick
+        this.best[src] = Math.max(this.best[src] ?? 0, r.n)
+      } else if (e.kind === 'ko') this.say('K.O.')
+      else if (e.kind === 'transform') {
+        const f = w.fighters[e.f]
+        const n = f && formDef(f)?.name
+        if (n && f.clone === 0) this.say(n, accentOf(f.hero).light)
+      } else if (e.kind === 'smash') this.say('SMASH')
+      else if (e.kind === 'breakout') this.say('BREAK FREE')
+      else if (e.kind === 'victory') this.finish(w, w.fighters[e.f]?.team ?? 0)
+    }
+  }
+
+  private say(text: string, fill?: string): void {
+    this.call.innerHTML = title(text, text.length > 10 ? 44 : 60, fill ? { fill } : {})
+    this.call.classList.remove('on')
+    void this.call.offsetWidth
+    this.call.classList.add('on')
+  }
+
+  /** The fighter that a side shows: in teams, the one who fights now. */
+  private front(team: number): Fighter | undefined {
+    const all = this.w.fighters.filter(f => f.clone === 0 && (f.team === this.w.fighters[0]!.team) === (team === 0))
+    return all.find(f => f.id === this.dir.shot.a || f.id === this.dir.shot.b) ?? all.find(f => f.act !== ACT.DEAD) ?? all[0]
+  }
+
+  updateCombat(w: World): void {
+    if (this.camera) sound.update(w, this.camera, this.stop)
+    this.sides.forEach((s, team) => {
+      const f = this.front(team)
+      if (!f) return
+      if (f.id !== s.id) {
+        s.id = f.id
+        const a = accentOf(f.hero)
+        s.root.style.setProperty('--ac', a.main)
+        s.root.style.setProperty('--ac-l', a.light)
+        s.root.querySelector('.pt')!.innerHTML = portrait(f.hero, 74)
+        s.name.innerHTML = title(HERO_DEFS[f.hero]!.name, 22, { fill: 'url(#bk-pale)' })
+      }
+      const hp = Math.max(0, f.hp / f.maxHp), lv = formLevel(f), layer = layerOf(f.hero)
+      const part = lv > 0 ? (f.formHp - (lv - 1) * layer) / layer : 0
+      const key = `${hp.toFixed(3)}|${part.toFixed(2)}|${lv}|${(f.power / POWER.max).toFixed(2)}`
+      if (key === s.seen) return
+      s.seen = key
+      const sx = (e: HTMLElement, v: number): string => (e.style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`)
+      sx(s.now, hp)
+      sx(s.lag, hp)
+      sx(s.layer, part)
+      sx(s.pow, f.power / POWER.max)
+      s.root.classList.toggle('low', hp < 0.3)
+      s.form.textContent = lv > 0 ? `${formDef(f)?.name ?? 'FORM'} ${lv}` : ''
+    })
+    const k = [0, 0]
+    for (const f of w.fighters) if (f.clone === 0) k[f.team === w.fighters[0]!.team ? 0 : 1]! += f.kills
+    const score = `${k[0]} - ${k[1]}`
+    if (score !== this.score) {
+      this.score = score
+      this.mid.innerHTML = title(score, 40)
+    }
+    if (performance.now() > this.rest && !this.stop && !this.over && this.dir.mode !== 'free' && !this.root.classList.contains('rest')) {
+      this.root.classList.add('rest')
+      document.body.style.cursor = 'none'
+    }
+  }
+
+  menuCamera(): void {}
+
+  private finish(w: World, team: number): void {
+    if (this.over) return
+    this.over = true
+    const win = w.fighters.find(f => f.team === team && f.clone === 0) ?? w.fighters[0]!
+    window.setTimeout(() => (this.frozen = true), 3000)
+    window.setTimeout(() => {
+      sound.fanfare(true)
+      this.end.innerHTML = title(`${HERO_DEFS[win.hero]!.name} WINS`, 62)
+      const line = (name: string, list: number[], unit = ''): string => `<span>${name} ${[0, 1].map(t => {
+        const ids = w.fighters.filter(f => f.clone === 0 && (f.team === w.fighters[0]!.team) === (t === 0)).map(f => f.id)
+        const v = name === 'DAMAGE' ? ids.reduce((a, i) => a + (list[i] ?? 0), 0) : Math.max(0, ...ids.map(i => list[i] ?? 0))
+        return `<b style="--ac-l:${accentOf(w.fighters[ids[0]!]!.hero).light}">${Math.round(v)}${unit}</b>`
+      }).join(' : ')}</span>`
+      el('div', 'st', line('DAMAGE', this.damage) + line('BEST COMBO', this.best) + `<span>TIME <b style="--ac-l:#ffe27a">${Math.floor(w.tick / 3600)}:${String(Math.floor(w.tick / 60) % 60).padStart(2, '0')}</b></span>`, this.end)
+      const row = el('div', 'row', '', this.end)
+      this.button(row, 'REMATCH', 'Same fighters, a new fight', () => this.go({}))
+      this.button(row, 'RANDOM MATCH', 'Two other fighters', () => this.go(randomPair()))
+      this.button(row, 'MENU', 'Choose the fighters', () => (location.href = location.pathname))
+      const auto = this.button(row, 'AUTO PLAY', 'Go on with random matches by itself', () => {
+        const on = localStorageGet('watch.auto') !== '1'
+        localStorageSet('watch.auto', on ? '1' : '0')
+        auto.classList.toggle('on', on)
+        this.arm(on)
+      })
+      const on = localStorageGet('watch.auto') === '1'
+      auto.classList.toggle('on', on)
+      this.arm(on)
+      this.end.hidden = false
+      this.root.classList.remove('rest')
+      document.body.style.cursor = ''
+    }, 1800)
+  }
+
+  private arm(on: boolean): void {
+    clearTimeout(this.next)
+    if (on) this.next = window.setTimeout(() => this.go(randomPair()), 9000)
+  }
+
+  private go(change: Record<string, string>): void {
+    const p = new URLSearchParams(location.search)
+    p.delete('seed')
+    for (const [k, v] of Object.entries(change)) p.set(k, v)
+    location.search = p.toString()
+  }
+}
+
+const FOUR = ['ember', 'tide', 'boulder', 'gale']
+function randomPair(): Record<string, string> {
+  const a = Math.floor(Math.random() * 4)
+  return { hero: FOUR[a]!, foe: FOUR[(a + 1 + Math.floor(Math.random() * 3)) % 4]! }
+}
+
+function localStorageGet(k: string): string | null {
+  try {
+    return localStorage.getItem('bk3d.' + k)
+  } catch {
+    return null
+  }
+}
+function localStorageSet(k: string, v: string): void {
+  try {
+    localStorage.setItem('bk3d.' + k, v)
+  } catch {
+    /* private mode */
+  }
+}

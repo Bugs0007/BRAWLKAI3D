@@ -86,3 +86,4 @@
 - 2026-12-24: merge of map, heroes, forms, supers, pad and touch. 751 tests pass. Pushed at Bhagath's request.
 - 2026-12-24: steady camera, lock on (Q), auto lock option, destruction on all islands. 756 tests pass.
 - 2026-12-24: health x3.5, combo limit and BREAK FREE, SMASH through walls. 771 tests pass. Ember Shift follows WASD.
+- 2026-12-24: watch mode with film camera. 775 tests pass.
