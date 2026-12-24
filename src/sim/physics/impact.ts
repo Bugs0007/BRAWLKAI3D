@@ -26,7 +26,7 @@ export function impact(w: World, x: number, y: number, z: number, nx: number, ny
   // the point sits on the surface; look a little behind it (into the material)
   const r = damageChunks(w, x - nx * 0.05, y - ny * 0.05, z - nz * 0.05, radius, energy, dx, dz, Math.min(8, Math.sqrt(energy / 400)))
   // thrown bodies break the columns and walls of the landmarks too
-  const solid = hitSolids(w, x - nx * 0.1, y - ny * 0.1, z - nz * 0.1, 0.5, energy / 550, 0)
+  const solid = hitSolids(w, x - nx * 0.1, y - ny * 0.1, z - nz * 0.1, 0.5 * radiusMul, energy / 550, 0)
   w.events.push({ kind: 'impact', f: source, x, y, z, a: energy })
   w.phys.shake = Math.max(w.phys.shake, Math.min(1, energy / 25000))
   return { energy, absorbed: r.absorbed + solid * energy * 0.2, broke: r.broke + solid, held: r.broke + solid === 0 }

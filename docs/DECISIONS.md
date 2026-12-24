@@ -269,3 +269,12 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - Bhagath: the camera gets "swatted around and reset" in attacks. Causes and fixes: false huge mouse events when a frame is slow (raw mouse movement, spike filter), shake and shoves that added up (now they do not stack, softer, slider "Camera shake"), jumps of the camera distance (raised pillars and walls are ignored, real walls pull it in smoothly).
 - Lock on an enemy: Q, middle mouse, or a click of the right stick (src/input/lock.ts). A quick flick changes the target. "Auto lock on attack" is an option in the settings, off by default. Only the input side turns the aim, the sim does not know it.
 - Buildings on the outer islands now fall apart on screen: small parts share a piece (arch-boom.ts), 59,000 pieces instead of 103,000, the table holds 73,728.
+
+## 2026-12-24 (evening): longer fights, no endless combos, SMASH
+
+- Bhagath: fights are too short. All health is times 3.5 (`hp_scale` in combat-tuning.json: hero HP, form layers, instant healing). The power bar fills half as fast per damage, because more damage is dealt. 1v1 goes to 5 knock-outs (was 10), other modes stay at 10.
+- Endless combos (src/sim/combat/breakout.ts): from the 7th hit on each hit loses 5% damage (never under 50%); after 1.5 s stuns get shorter; block (Caps Lock) in a combo = BREAK FREE for 45 power, once in 10 s; after 150 ticks in stun he breaks free by himself. Bots before: longest hold 10.7 s, stun over 4 s was common; now 99% are under 3.5 s.
+- SMASH: the last hit of the air combo (launcher, then four light hits) throws the enemy 31 m/s, through houses, walls and columns. The throw turns up to 30 degrees to a wall, or to a side with ground. Over the edge it is shorter.
+- Buffs: damage Ember 1.1 to 1.25, Gale 1.5 to 1.75, Boulder 1.4 to 2.05, Boulder reach 1.1 and poise 34, his stones about 50% stronger. Nobody got weaker.
+- The floor digs at most 2.6 m below its first height (was about 5 to 6 m), so long fights do not end in a pit.
+- Bhagath: Ember's Shift (dash and held flight) goes where WASD points, so it is a dodge too. Without WASD it follows the aim. Looking up or down counts only when he moves forward. Golden hash f3fa4191 -> 9a0e3f37.

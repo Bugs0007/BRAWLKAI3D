@@ -596,6 +596,20 @@ function aimDir(c: Ctx, minPitch: number, maxPitch: number): { x: number; y: num
   return { x: c.fwdX * cp, y: sin(pitch), z: c.fwdZ * cp }
 }
 
+/**
+ * Ember's Shift: goes where WASD points, so it is also a dodge to the side or back.
+ * Without WASD it follows the aim. Looking up or down counts only as far as he moves forward.
+ */
+function fireDir(c: Ctx, minPitch: number, maxPitch: number): { x: number; y: number; z: number } {
+  const a = aimDir(c, minPitch, maxPitch)
+  if (c.mag <= 0.2) return a
+  const fwd = c.wx * c.fwdX + c.wz * c.fwdZ
+  const y = a.y * Math.max(0, fwd)
+  const l = Math.sqrt(c.wx * c.wx + c.wz * c.wz) || 1
+  const h = Math.sqrt(Math.max(0, 1 - y * y)) / l
+  return { x: c.wx * h, y, z: c.wz * h }
+}
+
 /** Ride heading: camera forward, WASD steers relative to the camera. */
 function rideTarget(c: Ctx): { x: number; z: number } {
   return c.mag > 0.2 ? { x: c.wx, z: c.wz } : { x: c.fwdX, z: c.fwdZ }
@@ -668,7 +682,7 @@ function startShift(c: Ctx): void {
   }
   switch (f.element) {
     case 'fire': {
-      const d = aimDir(c, s.fire_dash.pitch_min, s.fire_dash.pitch_max)
+      const d = fireDir(c, s.fire_dash.pitch_min, s.fire_dash.pitch_max)
       const ticks = Math.max(1, tk(s.fire_dash.time))
       f.modeX = d.x
       f.modeY = d.y
@@ -798,9 +812,9 @@ function endShift(c: Ctx): void {
 function onFireDash(c: Ctx): void {
   const f = c.f
   const fd = c.t.shift.fire_dash
-  // held: the dash goes on as a flight along the aim until the stamina is gone
+  // held: the dash goes on as a flight, steered with WASD and the aim, until the stamina is gone
   if (f.st >= tk(fd.time) && (c.held & BTN.SHIFT) !== 0 && f.stam > 0 && (c.pressed & (BTN.JUMP | BTN.CROUCH)) === 0) {
-    const d = aimDir(c, -1.2, 1.2)
+    const d = fireDir(c, -1.2, 1.2)
     f.vel.x += (d.x * FIRE_FLY - f.vel.x) * 0.16
     f.vel.y += (d.y * FIRE_FLY - f.vel.y) * 0.16
     f.vel.z += (d.z * FIRE_FLY - f.vel.z) * 0.16
@@ -1011,6 +1025,10 @@ function onFollow(c: Ctx): void {
 function onLaunched(c: Ctx): void {
   const f = c.f
   f.launchT -= 1
+  if (f.smash > 0) {
+    f.smash -= 1
+    f.gravMul *= 0.45 // flat and far
+  }
   if (f.spin !== 0) f.spin *= 0.985
   if (f.grounded) {
     // skid: floor friction along the slide
@@ -1056,15 +1074,17 @@ function launchContact(c: Ctx, pre: { x: number; y: number; z: number }, res: Mo
   if (!h || h.speed < LAUNCH.contactMin) return
   const w = c.w
   const m = massOf(f)
-  const E = energyOf(m, h.speed)
+  const sm = f.smash > 0
+  // a SMASH hits walls four times as hard and goes on through them
+  const E = energyOf(m, h.speed) * (sm ? 4 : 1)
   const floor = h.ny > 0.7
-  const r = impact(w, h.px, h.py, h.pz, h.nx, h.ny, h.nz, E, f.id)
+  const r = impact(w, h.px, h.py, h.pz, h.nx, h.ny, h.nz, E, f.id, sm ? 1.8 : 1)
   const speedBefore = Math.sqrt(pre.x * pre.x + pre.y * pre.y + pre.z * pre.z)
   let dmg = 0
   let kind = 0
   if (r.broke > 0 && !floor) {
     // through the hole: keep the speed left after the energy the wall took
-    const keep = Math.sqrt(Math.max(0, 1 - r.absorbed / E))
+    const keep = Math.max(sm ? 0.82 : 0, Math.sqrt(Math.max(0, 1 - r.absorbed / E)))
     f.vel.x = pre.x * keep
     f.vel.y = pre.y * keep
     f.vel.z = pre.z * keep
@@ -1089,6 +1109,7 @@ function launchContact(c: Ctx, pre: { x: number; y: number; z: number }, res: Mo
     kind = 3
   } else {
     dmg = splatDamage(h.speed, false)
+    f.smash = 0
     f.launchT = Math.max(f.launchT, LAUNCH.splatStun)
     f.stagger = Math.max(f.stagger, f.launchT)
     f.spin = 0

@@ -1,6 +1,6 @@
 // Fighter state. Plain data only (hashed every snapshot).
 import type { Element, HeroId } from './movement/tuning'
-import { heroCombat } from './combat/tuning'
+import { heroHp, heroCombat } from './combat/tuning'
 import { HEROES } from './movement/tuning'
 import { heroDef } from '../data/heroes'
 import type { V3 } from './vec'
@@ -186,6 +186,12 @@ export type Fighter = {
   growK: number // how much the held skill grew, 1 = normal
   growT: number // tick when it started
   power: number // 0..100, full: press T to transform
+  cmbT: number // ticks held in stun without a real pause (combat/breakout.ts)
+  cmbN: number // hits in this combo
+  cmbGap: number // ticks since the last hit
+  cmbFree: number // ticks of freedom since the last stun
+  smash: number // ticks left of a SMASH flight: he breaks through walls
+  brkCd: number // ticks until BREAK FREE works again
   castL: number // form level at the start of the cast, so a lost form does not change the running skill
 }
 
@@ -248,6 +254,12 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     growT: 0,
     power: 0,
     castL: 0,
+    cmbT: 0,
+    cmbN: 0,
+    cmbGap: 999,
+    cmbFree: 0,
+    brkCd: 0,
+    smash: 0,
     rideY: spawn.y,
     jumpY: spawn.y,
     airTopY: spawn.y,
@@ -262,7 +274,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     spawn: { x: spawn.x, y: spawn.y, z: spawn.z },
     falls: 0,
     team,
-    hp: heroCombat(hero).hp,
+    hp: heroHp(hero),
     formHp: 0,
     act: 0,
     actT: 0,
@@ -289,7 +301,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     respawnT: 0,
     kills: 0,
     deaths: 0,
-    maxHp: heroCombat(hero).hp,
+    maxHp: heroHp(hero),
     cd: [0, 0, 0, 0, 0, 0, 0, 0],
     ch: [0, 0, 0, 0, 0, 0, 0, 0],
     chT: [0, 0, 0, 0, 0, 0, 0, 0],

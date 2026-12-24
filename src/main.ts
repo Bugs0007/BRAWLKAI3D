@@ -68,7 +68,8 @@ function setup(): WorldSetup {
     const foe = params.get('foe')
     fighters.push({ hero: HERO_IDS.includes(foe as HeroId) ? (foe as HeroId) : pick(1), bot: 0, team: 1, spawn: 4 })
   } else if (skill > 0) fighters.push({ hero: pick(1), bot, team: 1, spawn: 4 })
-  return { killLimit: labRaw || mode === 'train' ? 0 : 10, seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'sky-temple'), fighters }
+  return { killLimit: labRaw || mode === 'train' ? 0 : fighters.length === 2 ? 5 : 10, // 1v1: health is 3.5 times, so five knock-outs are a full match
+     seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'sky-temple'), fighters }
 }
 
 async function main(): Promise<void> {

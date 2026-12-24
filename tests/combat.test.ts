@@ -43,6 +43,9 @@ const tap = (w: World, b: number, hold = 3): void => {
   run(w, 1)
 }
 
+/** health of one form layer in a match */
+const L = C.form_layer_hp * C.hp_scale
+
 describe('combat: light string', () => {
   it('one light hit deals damage and staggers', () => {
     const w = duel()
@@ -166,12 +169,12 @@ describe('combat: guard, armour, forms', () => {
   })
   it('form health drains before hp, and form falls with it', () => {
     const w = duel()
-    w.fighters[1]!.formHp = 60
+    w.fighters[1]!.formHp = 2 * L
     expect(formOf(w.fighters[1]!)).toBe(2)
     tap(w, BTN.LIGHT)
     run(w, 30)
     expect(w.fighters[1]!.hp).toBe(w.fighters[1]!.maxHp)
-    expect(w.fighters[1]!.formHp).toBeLessThan(60)
+    expect(w.fighters[1]!.formHp).toBeLessThan(2 * L)
   })
   it('each form adds damage', () => {
     const base = (() => {
@@ -181,7 +184,7 @@ describe('combat: guard, armour, forms', () => {
       return w.fighters[1]!.maxHp - w.fighters[1]!.hp
     })()
     const w = duel()
-    w.fighters[0]!.formHp = 120
+    w.fighters[0]!.formHp = 4 * L
     tap(w, BTN.LIGHT)
     run(w, 30)
     const boosted = w.fighters[1]!.maxHp - w.fighters[1]!.hp
@@ -245,7 +248,7 @@ describe('combat: KO, respawn, ring-out, orbs', () => {
     f.pos.z = o.z
     f.pos.y = o.y - 1
     run1(w, 2)
-    expect(f.formHp).toBe(C.form_layer_hp)
+    expect(f.formHp).toBe(L)
     expect(o.on).toBe(false)
   })
 })

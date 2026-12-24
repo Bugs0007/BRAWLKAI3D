@@ -10,7 +10,8 @@ import { SLOTS } from '../abilities/engine'
 import type { World } from '../world'
 import { launchReady } from '../combat/moves'
 import { abilityOf, SLOT_KEYS } from '../abilities/engine'
-import { formLevel } from '../abilities/forms'
+import { formLevel, layerOf } from '../abilities/forms'
+import { canBreak } from '../combat/breakout'
 import { heroDef } from '../../data/heroes'
 import { navGoal, navGuard } from '../level/nav'
 import { riding } from '../level/flowlines'
@@ -52,7 +53,7 @@ export function botIntent(w: World, f: Fighter): Intent {
   const dist = Math.sqrt(best)
   // a power orb close by is worth a detour
   let orbGo = false
-  if (f.formHp < 90) {
+  if (f.formHp < 3 * layerOf(f.hero)) {
     let od = 30 * 30
     for (const o of w.orbs) {
       if (!o.on) continue
@@ -90,6 +91,8 @@ export function botIntent(w: World, f: Fighter): Intent {
   let pitch = 0
   let mz = 127
   const r = next(w.rng)
+  // caught in a combo: break free, not always and not at once
+  if (canBreak(f) && f.cmbT > 60 && r < 0.03 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
   if (fighting) {
     const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)
     pitch = Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS)

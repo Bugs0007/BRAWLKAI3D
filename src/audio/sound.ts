@@ -453,6 +453,8 @@ class Sound {
         case 'block':
           sfx.block(s, o)
           break
+        case 'breakout':
+        case 'smash':
         case 'guardbreak':
           sfx.shatter(s, o, 1)
           break

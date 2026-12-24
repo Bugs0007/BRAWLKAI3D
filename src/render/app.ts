@@ -221,6 +221,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       else if (e.kind === 'blast' || e.kind === 'clash') rig.shake(Math.min(0.7, 0.12 + e.a * 0.07) * near)
       else if (e.kind === 'splat' || e.kind === 'groundbounce') rig.shake(0.45 * near)
       else if (e.kind === 'guardbreak' && mine) rig.shake(0.5)
+      else if (e.kind === 'breakout' && near > 0) rig.shake(0.6 * near)
+      else if (e.kind === 'smash' && (mine || near > 0.5)) {
+        rig.shake(0.8)
+        rig.punch(10)
+        post.punch.value = Math.max(post.punch.value, 0.6)
+      }
       else if (e.kind === 'dragon') {
         if (e.a === 0 && e.f === 0) rig.punch(14)
         rig.shake((e.a === 2 ? 1 : e.a === 1 ? 0.35 : 0.45) * near)

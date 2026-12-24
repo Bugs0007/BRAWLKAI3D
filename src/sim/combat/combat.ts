@@ -14,6 +14,7 @@ import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, launchFighter } from '../physics/launch'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { SHIFT_STATES } from '../movement/flow'
+import { comboDmg, comboStun, comboTick } from './breakout'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
 
@@ -110,6 +111,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   else if (f.act === ACT.NONE) f.combo = 0
   if (f.lastHitT > 0) f.lastHitT -= 1
   juggleTick(f)
+  comboTick(w, f, pressed)
   const hasMoves = movesOf(f) !== undefined
   if (f.act !== ACT.ATTACK) {
     if (pressed & BTN.LIGHT) f.bufL = f.follow ? 40 : MOVES.buffer
@@ -301,6 +303,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     emit(w, 'block', t, 0)
     return
   }
+  if (t.act !== ACT.GUARD && dmgIn > 0.1) dmg *= comboDmg(t)
   if (t.bT > 0 && t.bReduce > 0) dmg *= 1 - t.bReduce
   dmg *= 1 - (formDef(t)?.reduce ?? 0)
   // counter stance: the hit does nothing, the answer comes from the cast
@@ -354,7 +357,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     cancelCast(t)
     t.act = ACT.STAGGER
     t.actT = 0
-    t.stagger = stagger
+    t.stagger = comboStun(t, stagger)
     t.follow = 0
     t.hang = 0
     t.strN = 0

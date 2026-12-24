@@ -33,6 +33,8 @@ export type EventKind =
   | 'hit' // a = damage dealt
   | 'block'
   | 'guardbreak'
+  | 'smash' // last hit of an air combo throws f far. src = attacker
+  | 'breakout' // out of a combo with a shock wave. a = 0 paid with power, 1 by himself
   | 'charge'
   | 'shoot' // a = charge 0..1
   | 'ko' // a = 1 ring-out

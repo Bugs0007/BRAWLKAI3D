@@ -692,9 +692,15 @@ export function addFire(w: World, x: number, y: number, z: number, sec: number):
   w.living.fires.push({ x, y, z, t: T(sec), spread: 24 })
 }
 
+/** deepest hole under the first floor, metres */
+export const DIG_MAX = 2.6
+const firstFloor = new WeakMap<object, readonly number[]>()
+
 /** Dig a crater in the heightfield (cosine bowl). Stays for the round. */
 export function crater(w: World, x: number, z: number, r: number, depth: number): void {
   const hf = w.geo.hf
+  let base = firstFloor.get(hf)
+  if (!base) firstFloor.set(hf, (base = hf.h.slice()))
   const nxv = hf.nx + 1
   const i0 = Math.max(0, Math.floor((x - r - hf.ox) / hf.cell))
   const i1 = Math.min(hf.nx, Math.ceil((x + r - hf.ox) / hf.cell))
@@ -705,8 +711,11 @@ export function crater(w: World, x: number, z: number, r: number, depth: number)
       const d = Math.sqrt(sq(hf.ox + i * hf.cell - x) + sq(hf.oz + j * hf.cell - z))
       if (d >= r) continue
       const idx = j * nxv + i
-      if (hf.h[idx]! < -5) continue // pit
-      hf.h[idx] = hf.h[idx]! - depth * (0.5 + 0.5 * cos((d / r) * 3.141592653589793))
+      // the deeper the hole already is, the less it goes down: a long fight digs a bowl, not a pit
+      const dug = base[idx]! - hf.h[idx]!
+      const left = 1 - dug / DIG_MAX
+      if (left <= 0) continue
+      hf.h[idx] = hf.h[idx]! - depth * left * (0.5 + 0.5 * cos((d / r) * 3.141592653589793))
     }
   w.living.craters.push(x, z, r, depth)
   w.events.push({ kind: 'crater', f: -1, x, y: 0, z, a: r })

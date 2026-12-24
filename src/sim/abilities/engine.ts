@@ -12,7 +12,7 @@ import { raycast, terrainAt } from '../physics/geom'
 import { next } from '../rng'
 import { hangUp } from '../physics/launch'
 import type { World } from '../world'
-import { combat as C, ticks } from '../combat/tuning'
+import { HP_K, combat as C, ticks } from '../combat/tuning'
 import { impactHurt, alive, deal } from '../combat/combat'
 import { thump } from './rocks'
 import { dmgMul, formLevel, kbMul, maxFormHp, reachAdd, reflectKeep, layerOf, speedMul, POWER, addPower, formDef } from './forms'
@@ -933,7 +933,7 @@ function doBuff(f: Fighter, p: Buff): void {
   f.bReflect = p.reflect ?? 0
   f.bDodge = p.dodge ?? 0
   if (p.poise) f.poise += p.poise
-  if (p.heal) f.hp = Math.min(f.maxHp, f.hp + p.heal)
+  if (p.heal) f.hp = Math.min(f.maxHp, f.hp + p.heal * HP_K)
 }
 
 function doSummon(w: World, f: Fighter, p: Summon): void {
@@ -985,7 +985,7 @@ function doTransform(w: World, f: Fighter, p: Transform): void {
     f.giant = p.scale
     f.giantT = ticks(p.time ?? 3)
   }
-  if (p.heal) f.hp = Math.min(f.maxHp, f.hp + p.heal)
+  if (p.heal) f.hp = Math.min(f.maxHp, f.hp + p.heal * HP_K)
   emit(w, 'transform', f, formLevel(f))
 }
 
@@ -1065,7 +1065,7 @@ export function stepAbilitiesWorld(w: World): void {
     if (f.pyT > 0) f.pyT -= 1
     if (f.dfT > 0) {
       f.dfT -= 1
-      if (f.dfRegen > 0 && alive(f) && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.dfRegen / 60)
+      if (f.dfRegen > 0 && alive(f) && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + (f.dfRegen * HP_K) / 60)
       if (f.dfT === 0) {
         f.dfKind = 0
         f.dfReduce = 0

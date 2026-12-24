@@ -29,13 +29,13 @@ describe('abilities: engine', () => {
     run(w, 3, press(BTN.SKILL1))
     run(w, 60)
     expect(f.ch[0]).toBeLessThan(3)
-    expect(w.fighters[1]!.hp).toBeLessThan(100)
+    expect(w.fighters[1]!.hp).toBeLessThan(w.fighters[1]!.maxHp)
   })
   it('a shot (fireball) spawns and damages', () => {
     const w = duel('sasuke')
     run(w, 3, press(BTN.SKILL2))
     run(w, 50)
-    expect(w.fighters[1]!.hp).toBeLessThan(100)
+    expect(w.fighters[1]!.hp).toBeLessThan(w.fighters[1]!.maxHp)
   })
   it('the super is denied without a form and works with one', () => {
     const w = duel('sasuke')
@@ -50,7 +50,7 @@ describe('abilities: engine', () => {
     run(w, 3, press(BTN.ULT))
     expect(f.cast).toBe(3)
     run(w, 200)
-    expect(w.fighters[1]!.hp).toBeLessThan(100)
+    expect(w.fighters[1]!.hp).toBeLessThan(w.fighters[1]!.maxHp)
   })
   it('is deterministic', () => {
     const h = (): string => {

@@ -1,3 +1,4 @@
+import { layerOf } from '../../sim/abilities/forms'
 // Everything a fighter gives off: swings, charges, Shift moves, casts, auras, shots, zones, orbs, health bars.
 // Reads the sim. The recipes are in ../vfx.ts, the drawing systems in the hub.
 import * as THREE from 'three/webgpu'
@@ -199,6 +200,24 @@ export class FighterFx {
         case 'guardbreak':
           v.energyBlast(e.x, e.y + 1.1, e.z, 1.3, GUARD)
           break
+        case 'breakout': {
+          const c = f ? this.palOf(f) : GUARD
+          v.energyBlast(e.x, e.y + 1, e.z, e.a === 0 ? 3.4 : 2.6, c)
+          h.cards.ring.add(e.x, e.y + 0.15, e.z, { life: 0.45, w0: 0.6, w1: 9, a: [1, 1, 1], b: [1, 0.8, 0.3], mode: MODE.FLAT, ax: 0, ay: 1, az: 0, add: 0.7 })
+          v.dust(e.x, e.y + 0.3, e.z, 1.4)
+          break
+        }
+        case 'smash': {
+          // the last hit of an air combo: a hard burst and two rings that stand across the throw
+          const c = f ? this.palOf(world.fighters[e.src ?? -1] ?? f) : HIT
+          v.energyBlast(e.x, e.y + 1, e.z, 2.6, c)
+          v.hit(e.x, e.y + 1, e.z, 1.6, c)
+          if (f) for (let k = 0; k < 3; k++) {
+            const l = Math.hypot(f.vel.x, f.vel.y, f.vel.z) || 1
+            h.cards.ring.add(e.x + (f.vel.x / l) * k * 1.1, e.y + 1 + (f.vel.y / l) * k * 1.1, e.z + (f.vel.z / l) * k * 1.1, { life: 0.3 + k * 0.08, w0: 0.5, w1: 6 - k * 1.4, a: [1, 1, 1], b: [1, 0.72, 0.2], mode: MODE.FLAT, ax: f.vel.x / l, ay: f.vel.y / l + 0.001, az: f.vel.z / l, add: 0.7 })
+          }
+          break
+        }
         case 'ko':
           if (e.y > -20) v.ko(e.x, e.y + 1.1, e.z, f ? this.palOf(world.fighters[f.lastHitBy] ?? f) : HIT)
           break
@@ -527,7 +546,7 @@ export class FighterFx {
     if (s.lagWait > 0) s.lagWait -= dt
     else s.lag += (hp - s.lag) * (1 - Math.exp(-dt * 7))
     if (alive && (i !== 0 || world.fighters.length === 1)) {
-      const layer = heroDef(f.hero).stats.formHp ?? 30
+      const layer = layerOf(f.hero)
       const col: RGB = f.team === world.fighters[0]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
       h.bars.now(x, y + 2.12 * p.scale, z, f.clone > 0 ? 0.5 : 0.78, hp, s.lag, clamp01(f.formHp / layer / 4), col)
     }

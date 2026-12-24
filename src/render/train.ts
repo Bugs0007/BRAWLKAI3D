@@ -1,3 +1,4 @@
+import { heroHp } from '../sim/combat/tuning'
 // Training mode panel (?mode=train): hero select, dummy options, toggles, and
 // the move list with cooldowns and last damage. Every control works with the
 // mouse (press Esc to free the pointer, click, then click the game).
@@ -224,7 +225,7 @@ export class TrainPanel {
     f.hero = id
     f.element = elementOf(id)
     f.shiftKind = d.shift.kind
-    f.maxHp = d.stats.hp
+    f.maxHp = heroHp(id)
     f.hp = f.maxHp
     f.formHp = 0
     f.poise = d.stats.poise

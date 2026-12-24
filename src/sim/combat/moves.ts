@@ -17,7 +17,8 @@ import { hurtWorld } from '../level/living'
 import { deal, alive } from './combat'
 import { lockOn } from '../abilities/engine'
 import { punchRocks, thump } from '../abilities/rocks'
-import { hangUp } from '../physics/launch'
+import { hangUp, launchVel } from '../physics/launch'
+import { raycast, terrainAt } from '../physics/geom'
 
 export const MOVES = {
   buffer: 8, // ticks a press waits for a cancel window
@@ -462,12 +463,56 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
       t.vel.z *= 0.3
     }
   }
+  // the last hit of an air combo: SMASH, far away and through walls
+  if (m.kind === 'airLight' && !f.grounded && !lock && t.juggle > MOVES.airString && t.act !== ACT.DEAD) smash(w, f, t, fx, fz)
   void wasLaunched
   // hit reaction by direction and height
   const dy = cy - t.pos.y
   t.reactH = dy < 0.7 ? 0 : dy > 1.3 ? 2 : 1
   emitFx(w, t, f, cx, cy, cz, dmg)
   void m
+}
+
+export const SMASH = { speed: 31, up: 3.5, time: 66, reach: 26, angles: [0, 0.18, -0.18, 0.36, -0.36, 0.54, -0.54] } as const
+
+/** Throw t along the blow. When a wall or a house stands a little to the side, the throw goes there: it is the better show. */
+export function smash(w: World, f: Fighter, t: Fighter, fx: number, fz: number): void {
+  let dx = fx, dz = fz, found = false
+  const o = { x: t.pos.x, y: t.pos.y + 0.9, z: t.pos.z }
+  for (const a of SMASH.angles) {
+    const x = fx * cos(a) - fz * sin(a), z = fx * sin(a) + fz * cos(a)
+    const d = raycast(w.geo, o, { x, y: -0.02, z }, SMASH.reach)
+    if (d < 0 || d < 1.5) continue
+    dx = x
+    dz = z
+    found = true
+    break
+  }
+  // open ground: prefer a side where he lands on the island; over the edge the throw is shorter
+  let speed: number = SMASH.speed
+  const land = (x: number, z: number, d: number): boolean => {
+    const g = terrainAt(w.geo.hf, t.pos.x + x * d, t.pos.z + z * d)
+    return !!g && g.h > t.pos.y - 14
+  }
+  if (!found) {
+    let ok = false
+    for (const a of SMASH.angles) {
+      const x = fx * cos(a) - fz * sin(a), z = fx * sin(a) + fz * cos(a)
+      if (!land(x, z, 12) || !land(x, z, 26)) continue
+      dx = x
+      dz = z
+      ok = true
+      break
+    }
+    if (!ok) speed *= 0.6
+  }
+  t.hang = 0
+  t.kbT = 0
+  launchVel(t, dx * speed, SMASH.up, dz * speed, SMASH.time)
+  t.smash = SMASH.time
+  t.hitstop = Math.max(t.hitstop, 9)
+  f.hitstop = Math.max(f.hitstop, 9)
+  w.events.push({ kind: 'smash', f: t.id, x: t.pos.x, y: t.pos.y, z: t.pos.z, a: SMASH.speed, src: f.id })
 }
 
 /** Per tick upkeep of juggle, knockdown and wake-up state. Call for every fighter before its move. */

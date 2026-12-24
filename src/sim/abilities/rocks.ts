@@ -63,7 +63,7 @@ export function punchRocks(w: World, f: Fighter, x: number, y: number, z: number
     const r = w.rocks[k]!
     if (r.owner !== f.id || r.t < 6 || Math.abs(r.x - f.pos.x) > 5 || Math.abs(r.z - f.pos.z) > 5 || Math.abs(r.y - f.pos.y) > 4) continue
     w.rocks.splice(k, 1)
-    shoot(w, f, r.x, r.y, r.z, r.size, 8, 0, n++ * 1.5)
+    shoot(w, f, r.x, r.y, r.z, r.size, 13, 0, n++ * 1.5)
   }
   // a pillar or a wall: his own, or one of another player
   const lv = w.living
@@ -75,19 +75,19 @@ export function punchRocks(w: World, f: Fighter, x: number, y: number, z: number
     const g = o.grow
     if (o.kind === OBJ.PILLAR) {
       const parts = Math.min(5, Math.round(2 + g))
-      for (let q = 0; q < parts; q++) shoot(w, f, o.x - sin(f.facing) * 0.6, Math.min(b.max.y - 0.5, f.pos.y + 0.9 + q * 0.75), o.z - cos(f.facing) * 0.6, 0.62 + 0.12 * g, 8, (q % 2 ? 0.05 : -0.05) * q, q * 1.5)
+      for (let q = 0; q < parts; q++) shoot(w, f, o.x - sin(f.facing) * 0.6, Math.min(b.max.y - 0.5, f.pos.y + 0.9 + q * 0.75), o.z - cos(f.facing) * 0.6, 0.62 + 0.12 * g, 12, (q % 2 ? 0.05 : -0.05) * q, q * 1.5)
     } else {
       const parts = Math.min(9, Math.round(3 + g * 2))
       for (let q = 0; q < parts; q++) {
         const u = parts === 1 ? 0 : (q / (parts - 1)) * 2 - 1
-        shoot(w, f, b.c.x + b.ax.x * b.half.x * 0.85 * u, f.pos.y + 0.8 + (q % 2) * 0.8, b.c.z + b.ax.z * b.half.x * 0.85 * u, 0.55, 7, 0, (q % 3) * 1.5)
+        shoot(w, f, b.c.x + b.ax.x * b.half.x * 0.85 * u, f.pos.y + 0.8 + (q % 2) * 0.8, b.c.z + b.ax.z * b.half.x * 0.85 * u, 0.55, 11, 0, (q % 3) * 1.5)
       }
     }
     breakObject(w, o)
     n++
   }
   // a piece of a building
-  for (let q = 0; q < Math.min(3, broke); q++) shoot(w, f, x, y + 0.3 * q, z, 0.45, 8, (q - 1) * 0.12, q * 1.5)
+  for (let q = 0; q < Math.min(3, broke); q++) shoot(w, f, x, y + 0.3 * q, z, 0.45, 12, (q - 1) * 0.12, q * 1.5)
   if (n + broke > 0) w.phys.shake = Math.max(w.phys.shake, 0.25)
 }
 

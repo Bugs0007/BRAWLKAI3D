@@ -1,6 +1,7 @@
 // Play HUD: hero plate (health, forms, guard), ability wheels, match score,
 // kill feed, reticle, damage numbers, KO, intro, pause and victory. Reads sim
 // state and events only. DOM is built once and updated by diffing values.
+import { canBreak } from '../sim/combat/breakout'
 import * as THREE from 'three/webgpu'
 import { heroDef } from '../data/heroes'
 import { ACT, type Fighter } from '../sim/fighter'
@@ -110,6 +111,9 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-hint{position:absolute;left:calc(126px * var(--ui));bottom:calc(168px * var(--ui));transform:scale(var(--ui));transform-origin:left bottom;max-width:330px;padding:9px 16px;font-size:14px;font-weight:700;line-height:1.35;background:var(--panel) 0 0/100% 100% no-repeat;opacity:0;transition:opacity .25s}
 .bk-hint.on{opacity:1}
 .bk-hint kbd{margin:0 3px}
+.bk-brk{position:fixed;left:50%;top:78%;transform:translate(-50%,0) skewX(-8deg);padding:7px 18px;font-size:19px;font-weight:900;letter-spacing:.1em;color:#1a0f08;background:linear-gradient(#fff6c8,#ffc23a);box-shadow:0 0 22px rgba(255,190,60,.7);opacity:0;transition:opacity .08s;pointer-events:none}
+.bk-brk.on{opacity:1;animation:bk-brk .22s ease-in-out infinite alternate}
+@keyframes bk-brk{to{transform:translate(-50%,0) skewX(-8deg) scale(1.07)}}
 .bk-guard{flex:1;height:4px;background:rgba(0,0,0,.6);transform:skewX(-18deg)}
 .bk-guard i{display:block;height:100%;background:#9fdcff;transform-origin:left}
 .bk-charms{display:flex;gap:7px;padding:0 3px}
@@ -206,7 +210,7 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-vig{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 52%,rgba(200,20,20,.75) 100%)}
 .bk-vig.low{animation:bk-low 1.1s ease-in-out infinite alternate}
 @keyframes bk-low{from{opacity:.22}to{opacity:.6}}
-#focustoast{position:absolute;left:50%;top:64%;transform:translateX(-50%) scale(var(--ui));padding:10px 26px;background:var(--panel) 0 0/100% 100% no-repeat;font-size:14px;font-weight:700;letter-spacing:.08em;white-space:nowrap;display:none}
+#focustoast{position:absolute;left:50%;top:78%;transform:translateX(-50%) scale(var(--ui));padding:10px 26px;background:var(--panel) 0 0/100% 100% no-repeat;font-size:14px;font-weight:700;letter-spacing:.08em;white-space:nowrap;display:none}
 #hudtext{display:none}
 `
 
@@ -279,6 +283,7 @@ export class PlayHud {
   private won = false
   private lockedOnce = false
   private lastNow = performance.now()
+  private readonly brk = el('div', 'bk-brk', '')
   private pow!: { root: HTMLElement; bar: HTMLElement; call: HTMLElement; line: HTMLElement; name: HTMLElement }
   private card!: HTMLDivElement
   private fresh!: HTMLDivElement
@@ -308,6 +313,8 @@ export class PlayHud {
     const q = (s: string): HTMLElement => plate.querySelector(s)!
     this.me = { plate, emblem: q('.emblem'), name: q('.nm'), form: q('.form-name'), hp: q('.bk-hp'), fill: q('.fill'), trail: q('.trail'), seg: q('.seg'), text: q('#chtext'), guard: q('.bk-guard i'), charms: q('.bk-charms'), elem: q('.elem') }
 
+    this.brk.innerHTML = kbd('CAPS') + ' BREAK FREE'
+    this.root.appendChild(this.brk)
     this.pow = { root: q('.bk-pow'), bar: q('.bk-pow .tr i'), call: q('.bk-call'), line: q('.bk-call small'), name: q('.bk-call b') }
     this.card = el('div', 'bk-card', '', this.root)
     this.fresh = el('div', 'bk-new', '', this.root)
@@ -656,7 +663,7 @@ export class PlayHud {
     this.root.style.setProperty('--ac-d', a.dark)
     this.me.elem.innerHTML = icon(heroIcon(f.hero), 24)
     this.me.name.innerHTML = title(heroDef(f.hero).name, 19, { fill: 'url(#bk-pale)', shadow: false })
-    this.me.hp.style.setProperty('--seg', `${((268 * 20) / f.maxHp).toFixed(2)}px`)
+    this.me.hp.style.setProperty('--seg', `${((268 * 50) / f.maxHp).toFixed(2)}px`)
     this.me.charms.innerHTML = '<span class="bk-charm"><i></i></span>'.repeat(maxForms(f.hero))
     this.vals = {}
   }
@@ -757,6 +764,7 @@ export class PlayHud {
       this.me.hp.classList.toggle('low', Number(v) < 0.3)
     })
     this.put('low', String(f.act !== ACT.DEAD && hp < 0.3), v => this.vig.classList.toggle('low', v === 'true'))
+    this.put('brk', String(canBreak(f)), v => this.brk.classList.toggle('on', v === 'true'))
     this.put('text', `${Math.ceil(Math.max(0, f.hp))}|${Math.ceil(f.maxHp)}|${f.poise > 0 ? Math.ceil(f.poise) : 0}`, v => {
       const [a, b, p] = v.split('|')
       this.me.text.innerHTML = `${a}<small> / ${b} HP${p !== '0' ? ' · ARMOUR ' + p : ''}</small>`

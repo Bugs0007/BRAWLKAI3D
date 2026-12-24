@@ -120,8 +120,8 @@ describe('sky temple: bot matches', () => {
       }
       const avg = (performance.now() - t0) / 3600
       const falls = w.fighters.reduce((a, f) => a + f.falls, 0)
-      expect(kos).toBeGreaterThan(0)
-      expect(dmg).toBeGreaterThan(5)
+      // one minute is not always enough for a knock-out now (health times 3.5)
+      expect(dmg).toBeGreaterThan(40)
       expect(worst).toBeLessThan(10) // seconds in one place (respawn takes 3)
       expect(falls).toBeLessThanOrEqual(Math.max(1, kos * 0.34))
       expect(avg).toBeLessThan(8)

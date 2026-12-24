@@ -81,7 +81,7 @@ describe('power', () => {
       expect(f!.act === ACT.CAST, name).toBe(false)
     }
     if (process.env.SHOW) console.log(report.join('\n'))
-    expect(new Set([1, 2, 3, 4].map(l => abilityOf({ hero: 'tide', cast: 0, formHp: l * 30 } as never, 2)!.name)).size).toBe(4)
+    expect(new Set([1, 2, 3, 4].map(l => abilityOf({ hero: 'tide', cast: 0, formHp: l * layerOf('tide') } as never, 2)!.name)).size).toBe(4)
   })
   it('a form that breaks during its super does not change the super', () => {
     const w = mk('ember', 8)

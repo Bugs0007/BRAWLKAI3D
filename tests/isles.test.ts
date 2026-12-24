@@ -226,17 +226,18 @@ describe('outer islands: bots', () => {
       const me = w.fighters[0]!
       const p = NAV.isles[k]!.way[0]!
       let near = 0
-      for (let t = 0; t < 1800; t++) {
+      for (let t = 0; t < 4200; t++) {
         // the player waits on the island and cannot be killed
         me.pos = { x: p[0], y: heightAt(p[0], p[1]), z: p[1] }
         me.vel = { x: 0, y: 0, z: 0 }
         me.hp = me.maxHp
         step(w, w.fighters.map(() => NO_INPUT))
-        if (t >= 1200) near += w.fighters.slice(1).filter(f => navIsle(NAV, f.pos.x, f.pos.z) === k).length
+        // with 3.5 times the health a fight on the way takes longer
+        if (t >= 3600) near += w.fighters.slice(1).filter(f => navIsle(NAV, f.pos.x, f.pos.z) === k).length
       }
       expect(near / (600 * 3), isle.id).toBeGreaterThan(0.5)
       const falls = w.fighters.slice(1).reduce((a, f) => a + f.falls, 0)
       expect(falls, isle.id).toBeLessThanOrEqual(2)
     })
-  }, 120000)
+  }, 240000)
 })
