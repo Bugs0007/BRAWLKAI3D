@@ -3,10 +3,11 @@
 import { quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
 import type { SimEvent } from '../sim/events'
 import type { World } from '../sim/world'
-import { aimHelp, ATTACKS } from './aim-help'
+import { aimHelp, ATTACKS, wrap } from './aim-help'
 import { device, inputSettings } from './device'
 import { PadInput } from './gamepad'
 import { KeyboardMouse } from './keyboard-mouse'
+import { LockOn } from './lock'
 import { MenuNav } from './menu-nav'
 import { rumbleOf } from './rumble'
 import { TouchInput } from './touch'
@@ -37,12 +38,17 @@ export class InputHub {
   private readonly nav = new MenuNav()
   /** seconds since the last attack press, for the aim help */
   private attackT = 9
+  readonly lock = new LockOn()
+  private wantLock = false
+  private lastYaw: number | null = null
   private zoomStep = 0
   private buzzT = 0
 
   constructor(canvas: HTMLElement) {
     this.km = new KeyboardMouse(canvas)
     this.pad.onZoom = () => this.km.onZoom(ZOOMS[this.zoomStep++ % ZOOMS.length]! * 2)
+    this.km.onLock = () => (this.wantLock = true)
+    this.pad.onLock = () => (this.wantLock = true)
     // the pad went away in a fight: wait for the player
     this.pad.onLost = () => pauseGame(true)
     const real = (e: Event): boolean => e.isTrusted
@@ -87,8 +93,13 @@ export class InputHub {
     const t = this.touch.poll(dt)
     this.turn(p.yaw + t.yaw, p.pitch + t.pitch)
     // the 3-2-1 count: thumbs can take their place, but a press does not wait for the fight
-    if (paused) return this.touch.used()
+    if (paused) {
+      this.wantLock = false
+      return this.touch.used()
+    }
     this.buzzT -= dt
+    this.lockOn(dt, w)
+    if (this.lock.id >= 0) return
     if (!inputSettings.aimHelp || device.current === 'kbm') return
     const me = w.fighters[0]
     this.attackT = (this.pad.buttons | this.touch.buttons) & ATTACKS ? 0 : this.attackT + dt
@@ -96,6 +107,20 @@ export class InputHub {
     const look = Math.max(this.pad.look, this.touch.lookT > 0 ? 1 : 0)
     const a = aimHelp(this.yaw, this.pitch, look, dt, me, w.fighters)
     this.turn(a.yaw, a.pitch)
+  }
+
+  private lockOn(dt: number, w: World): void {
+    const me = w.fighters[0]
+    const moved = this.lastYaw === null ? 0 : wrap(this.yaw - this.lastYaw)
+    if (me) {
+      if (this.wantLock) this.lock.toggle(this.yaw, me, w.fighters)
+      const attack = ((this.km.sample().buttons | this.pad.buttons | this.touch.buttons) & ATTACKS) !== 0
+      const a = this.lock.update(dt, this.yaw, this.pitch, moved, attack, inputSettings.autoLock, me, w.fighters)
+      // on a wall the aim steers the run: the lock waits
+      if (me.state !== 'wallrun') this.turn(a.yaw, a.pitch)
+    }
+    this.wantLock = false
+    this.lastYaw = this.yaw
   }
 
   private turn(yaw: number, pitch: number): void {

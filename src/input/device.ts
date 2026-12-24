@@ -43,10 +43,14 @@ export type InputSettings = {
   aimHelp: boolean
   rumble: boolean
   invertY: boolean
+  /** an attack locks the camera on the enemy in front for a short time */
+  autoLock: boolean
+  /** camera shake and shoves from hits, 0..1 */
+  shake: number
 }
 
 const KEY = 'bk3d.input'
-const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false }
+const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false, autoLock: false, shake: 0.5 }
 
 function load(): InputSettings {
   try {

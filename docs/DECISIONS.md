@@ -262,4 +262,10 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - Forms: src/render/char/form-look.ts (frame) and form-<hero>.ts (parts). Transformation scene: fx/awaken.ts. Supers: fx/supers.ts.
 - Input: src/input/hub.ts joins keyboard, gamepad and touch. Aim help only for pad and touch, on the input side.
 - Marks on the ground look for the real floor (fx/decals.ts), and go down when the ground is dug.
-- Open: parts of the forge, crystal and arena islands break in the sim but may not show pieces. Bots are close to the lower limit on the forge island (tests/isles.test.ts). No test on a real phone or a real gamepad yet.
+- Open: Bots are close to the lower limit on the forge island (tests/isles.test.ts). No test on a real phone or a real gamepad yet.
+
+## 2026-12-24 (afternoon): steady camera, lock on, all islands break
+
+- Bhagath: the camera gets "swatted around and reset" in attacks. Causes and fixes: false huge mouse events when a frame is slow (raw mouse movement, spike filter), shake and shoves that added up (now they do not stack, softer, slider "Camera shake"), jumps of the camera distance (raised pillars and walls are ignored, real walls pull it in smoothly).
+- Lock on an enemy: Q, middle mouse, or a click of the right stick (src/input/lock.ts). A quick flick changes the target. "Auto lock on attack" is an option in the settings, off by default. Only the input side turns the aim, the sim does not know it.
+- Buildings on the outer islands now fall apart on screen: small parts share a piece (arch-boom.ts), 59,000 pieces instead of 103,000, the table holds 73,728.

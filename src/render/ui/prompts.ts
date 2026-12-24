@@ -9,7 +9,7 @@ type Pad = 'A' | 'B' | 'X' | 'Y' | 'LB' | 'RB' | 'LT' | 'RT' | 'UP' | 'DOWN' | '
 /** keyboard name -> pad buttons */
 const PAD_OF: Record<string, Pad[]> = {
   WASD: ['L'], MOUSE: ['R'], SPACE: ['A'], C: ['B'], LMB: ['X'], RMB: ['Y'], CAPS: ['LB'], SHIFT: ['RB'], R: ['RT'],
-  E: ['LT', 'A'], F: ['LT', 'B'], 1: ['LT', 'X'], 2: ['LT', 'Y'], V: ['LT', 'RT'], 3: ['LEFT'], 4: ['RIGHT'], T: ['UP'], WHEEL: ['DOWN'], ESC: ['START'], TAB: ['BACK'],
+  E: ['LT', 'A'], F: ['LT', 'B'], 1: ['LT', 'X'], 2: ['LT', 'Y'], V: ['LT', 'RT'], 3: ['LEFT'], 4: ['RIGHT'], T: ['UP'], WHEEL: ['DOWN'], Q: ['R3'], ESC: ['START'], TAB: ['BACK'],
 }
 
 const SHAPE: Record<string, string> = {

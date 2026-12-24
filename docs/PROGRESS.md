@@ -84,3 +84,4 @@
 - 2026-12-24: buildings blow up, hold E/F to grow, Caps Lock block, no air dash, Boulder's stones. Golden hash 855c6e82 -> 6749d65d (on purpose: air dash removed, new state). Waits for a play test.
 - 2026-12-24: power-up forms (rules, HUD bar, T key). The new looks are in work. Golden hash 6749d65d -> 8e5c9b22 (new state).
 - 2026-12-24: merge of map, heroes, forms, supers, pad and touch. 751 tests pass. Pushed at Bhagath's request.
+- 2026-12-24: steady camera, lock on (Q), auto lock option, destruction on all islands. 756 tests pass.

@@ -52,6 +52,10 @@ void positionLocal
 /** hx, hy, hz: half size. r: the largest of them */
 type Piece = { x: number; y: number; z: number; r: number; box: number; hx: number; hy: number; hz: number }
 
+/** parts smaller than SMALL metres share a piece with their neighbours in a cell of CLUMP metres */
+const SMALL = 0.7
+const CLUMP = 0.9
+
 export class Boom {
   /** the building shaders of the running match read this one */
   static current: Boom | null = null
@@ -205,7 +209,18 @@ export class Boom {
         hz = Math.min(hz, CELL / 2)
       }
       let p = made.get(key)
-      if (p === undefined) made.set(key, (p = this.piece(x, y, z, hx, hy, hz, this.owner(x, y, z, reach))))
+      if (p === undefined) {
+        const own = this.owner(x, y, z, reach)
+        // small parts (tiles, nails, trims) of the same box that touch the same cell fly as one piece: saves room in the table
+        const small = whole === 0 && !split && size < SMALL && own >= 0
+        const ck = small ? `s${own}/${Math.floor(x / CLUMP)}/${Math.floor(y / CLUMP)}/${Math.floor(z / CLUMP)}` : ''
+        p = small ? made.get(ck) : undefined
+        if (p === undefined) {
+          p = this.piece(x, y, z, hx, hy, hz, own)
+          if (small) made.set(ck, p)
+        }
+        made.set(key, p)
+      }
       for (let k = 0; k < 3; k++) {
         const v = I[t + k]!
         if (id[v] === -1) id[v] = p

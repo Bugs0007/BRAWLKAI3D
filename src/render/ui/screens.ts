@@ -7,7 +7,7 @@ import { heroDef } from '../../data/heroes'
 import { sound } from '../../audio/sound'
 import { QUALITY_KEY, remember, type Tier } from '../quality'
 import { rememberPowerCam, rememberWallCam, storedPowerCam, storedWallCam } from '../wallcam'
-import { controlsTabs, inputRows } from './controls'
+import { cameraRows, controlsTabs, inputRows } from './controls'
 import { prompt } from './prompts'
 
 const CSS = `
@@ -46,7 +46,7 @@ export function controlsHtml(): string {
     ['WASD', 'Move'], ['LMB', 'Light string'], ['SPACE', 'Jump, double jump'], ['RMB', 'Heavy (hold to charge)'],
     ['SHIFT', 'Hold: hero movement (uses stamina)'], ['LMB LMB RMB', 'Launch into the air, then LMB'], ['CAPS', 'Hold: block (or X)'], ['T', 'Power bar full: transform'], ['E  F', 'Abilities (hold: they grow)'],
     ['1  2', 'Attack skills'], ['R', 'Super (new with every form)'], ['3  4', 'Defence skills'], ['V', 'Element dragon / special'],
-    ['C', 'Slide, ground pound'], ['WHEEL', 'Camera distance'],
+    ['C', 'Slide, ground pound'], ['Q', 'Lock on an enemy (or middle mouse)'], ['WHEEL', 'Camera distance'],
     ['M', 'Mute sound'], ['ESC', 'Pause, free the mouse'],
   ]
   return controlsTabs(`<div class="bk-keys">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`)
@@ -136,6 +136,7 @@ export function settingsBlock(): HTMLDivElement {
     }
     return b
   })
+  cameraRows(box, slider)
   inputRows(box, slider)
   return box
 }

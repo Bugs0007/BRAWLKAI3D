@@ -7,6 +7,8 @@ import { ghostArcs, shiftPreview } from '../dev/ghost'
 import { SHIFT_STATES } from '../sim/movement/flow'
 import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
+import { inputSettings } from '../input/device'
+import { LockMark } from './ui/lockmark'
 import { TouchUi } from './ui/touch-ui'
 import { NO_INPUT, quantYaw as quantYawOf, type Intent } from '../sim/input'
 import { DT, snapshotHash, step, type World } from '../sim/world'
@@ -104,7 +106,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const list = nearGeo.obbs
     list.length = 0
     nearGeo.hf = world.geo.hf
+    // pillars and walls from skills come and go: the camera does not jump because of them
+    const skill = world.living.objs
     for (const b of world.geo.obbs) {
+      if (skill.length > 0 && skill.some(o => o.obb >= 0 && world.geo.obbs[o.obb] === b)) continue
       const h = b.half
       const thin = (h.x < 0.3 ? 1 : 0) + (h.y < 0.3 ? 1 : 0) + (h.z < 0.3 ? 1 : 0)
       if (thin > 1) continue
@@ -127,6 +132,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   if (tp) window.addEventListener('keydown', e => e.code === 'KeyB' && !e.repeat && tp.reset())
 
   const rig = new CameraRig(window.innerWidth / window.innerHeight)
+  const lockMark = new LockMark(document.body)
   const post = new Post(renderer, scene, rig.camera, tier)
   const moment = new PowerMoment()
   const look = new THREE.Vector3()
@@ -420,6 +426,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       const yaw = opts.capture || opts.script ? (onWall ? 0 : me.facing + camOff) : km.yaw
       const pitch = opts.capture || opts.script ? -0.2 : km.pitch
       if (moment.begins) moment.side = storedPowerCam() && !onWall ? rig.cineSide(target, yaw, moment.around(world, clear)) : 0
+      rig.feel = inputSettings.shake
       rig.cine(moment.side === 0 ? 0 : moment.cam, moment.side, views.sizeOf(0))
       rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, clear, wall, me.vel.x * Math.cos(yaw) - me.vel.z * Math.sin(yaw))
       if (cview.shake > 0.05) rig.shake(cview.shake * dt * 4)
@@ -465,6 +472,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
     }
 
+    lockMark.update(world, km.lock, prev, alpha, rig.camera, playHud.paused)
     playHud.menuCamera(rig.camera, now)
     // dev: a fixed camera for screenshots, window.__cam = [x, y, z, lookX, lookY, lookZ]
     const fixed = opts.capture ? (window as unknown as { __cam?: number[] }).__cam : undefined

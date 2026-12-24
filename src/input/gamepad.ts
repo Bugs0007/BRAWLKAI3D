@@ -81,11 +81,15 @@ export class PadInput {
   /** pad button -> the Intent button it got when it went down, so a skill stays held after LT goes up */
   private act = new Map<number, number>()
   private taps = 0
+  private r3 = false
+  private r3Used = false
   private bothSticks = false
   /** RT waits this long for LT, so LT + RT pressed together is the dragon and not the super */
   private wait = 0
   private edge = 0
   private pad: PadLike | null = null
+/** right stick click: lock on an enemy */
+  onLock: () => void = () => {}
   onZoom: () => void = () => {}
   onLost: () => void = () => {}
 
@@ -147,6 +151,12 @@ export class PadInput {
     }
     const both = this.down.has(PAD.L3) && this.down.has(PAD.R3)
     if (both && !this.bothSticks && !menu) this.taps |= BTN.POWER
+    // a click of the right stick alone: lock (on release, so L3 + R3 stays the transformation)
+    const r3 = this.down.has(PAD.R3)
+    if (both) this.r3Used = true
+    if (this.r3 && !r3 && !this.r3Used && !menu) this.onLock()
+    if (!r3) this.r3Used = false
+    this.r3 = r3
     this.bothSticks = both
     if (this.pressed.length || left.m > 0.25 || right.m > 0.1) device.use('pad', padStyleOf(pad.id))
     this.lx = left.x

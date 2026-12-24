@@ -26,6 +26,11 @@ export class CameraRig {
   private roll = 0
   private lastYaw: number | null = null
   private readonly kickV = new THREE.Vector3()
+  private readonly kickNow = new THREE.Vector3()
+  /** 0..1 from the settings: shake, shoves and FOV punches */
+  feel = 0.5
+  /** seconds that something has stood between the camera and the hero */
+  private blocked = 0
   private readonly up = new THREE.Vector3()
   private readonly want = new THREE.Vector3()
   private readonly fwd = new THREE.Vector3()
@@ -51,12 +56,13 @@ export class CameraRig {
 
   /** Big hit or explosion. 0.2 light, 0.5 heavy, 1 huge. */
   shake(a: number): void {
-    this.trauma = Math.min(1, this.trauma + a)
+    // hits in a row do not add up: a new one only lifts the shake to its own size and a little more
+    this.trauma = Math.min(1, Math.max(this.trauma, a) + Math.min(this.trauma, a) * 0.15)
   }
 
   /** A shove of the view in a world direction (hit direction), metres. */
   kick(x: number, y: number, z: number): void {
-    this.kickV.set(x, y, z)
+    this.kickV.set(x, y, z).multiplyScalar(this.feel)
   }
 
   /** Landing: the view sinks and comes back. a: fall speed in m/s. */
@@ -66,7 +72,7 @@ export class CameraRig {
 
   /** Dash, blink, launch: a short wide-angle punch, degrees. */
   punch(deg: number): void {
-    this.punchFov = Math.max(this.punchFov, deg)
+    this.punchFov = Math.max(this.punchFov, deg * (0.35 + 0.65 * this.feel))
   }
 
   zoom(delta: number): void {
@@ -175,11 +181,13 @@ export class CameraRig {
     const wallHit = shoulder.y + back.y * free > this.pivot.y - cameraSpec.height + 0.25
     const d = Math.max(wallHit ? Math.min(CLOSEST, reach) : 0.5, Math.min(reach, free - 0.3))
     // pull in fast, ease back out
-    this.dist += (d - this.dist) * (1 - Math.exp((d < this.dist - 0.02 ? -30 : ck > 0 ? -12 : -4) * dt))
-    if (d < this.dist - 0.8) this.dist = d
+    // something small that only passes between them does not move the camera; a real wall pulls it in smoothly
+    this.blocked = d < this.dist - 0.05 ? this.blocked + dt : 0
+    if (d >= this.dist - 0.05 || this.blocked > 0.09 || !wallHit) this.dist += (d - this.dist) * (1 - Math.exp((d < this.dist - 0.02 ? -13 : ck > 0 ? -12 : -2.6) * dt))
 
     this.kickV.multiplyScalar(Math.exp(-11 * dt))
-    this.camera.position.copy(shoulder).addScaledVector(back, this.dist).addScaledVector(this.up, this.dip).add(this.kickV)
+    this.kickNow.lerp(this.kickV, 1 - Math.exp(-24 * dt)) // a push, not a jump
+    this.camera.position.copy(shoulder).addScaledVector(back, this.dist).addScaledVector(this.up, this.dip).add(this.kickNow)
 
     // bank with strafe and fast turns
     const yawV = this.lastYaw === null || dt <= 0 ? 0 : Math.atan2(Math.sin(aim - this.lastYaw), Math.cos(aim - this.lastYaw)) / dt
@@ -187,9 +195,9 @@ export class CameraRig {
     const wantRoll = wall ? 0 : Math.max(-0.03, Math.min(0.03, -strafe * 0.0022 + yawV * 0.003))
     this.roll += (wantRoll - this.roll) * (1 - Math.exp(-7 * dt))
     this.trauma = Math.max(0, this.trauma - dt * 1.7)
-    const sh = this.trauma * this.trauma
+    const sh = this.trauma * this.trauma * this.feel
     const n = (f: number, p: number): number => Math.sin(this.t * f + p) * 0.6 + Math.sin(this.t * f * 1.83 + p * 2.7) * 0.4
-    this.eu.set(pitch + sh * 0.045 * n(47, 0), yaw + sh * 0.045 * n(41, 2), this.roll + sh * 0.06 * n(37, 4))
+    this.eu.set(pitch + sh * 0.034 * n(43, 0), yaw + sh * 0.026 * n(37, 2), this.roll + sh * 0.028 * n(33, 4))
     this.camera.quaternion.copy(this.frameQ).multiply(this.qa.setFromEuler(this.eu))
 
     const near = wallHit && this.dist > free - 0.25 ? Math.min(this.dist - 0.8, this.dist - free + 0.2) : 0

@@ -48,7 +48,7 @@ function padMap(): string {
     lab(-30, 121, 156, g('UP'), 'Awaken', true, 'or L3 + R3') + lab(-30, 143, 156, g('LEFT') + g('RIGHT'), 'Defence', true, '3, 4') + lab(-30, 165, 156, g('DOWN'), 'Camera distance', true) +
     lab(394, 26, 156, g('RT'), 'Super') + lab(394, 52, 156, g('RB'), 'Hold: Shift move') +
     lab(394, 79, 156, g('Y'), 'Heavy', false, 'hold: charge') + lab(394, 101, 156, g('X'), 'Light string') + lab(394, 123, 156, g('A'), 'Jump, double jump') + lab(394, 145, 156, g('B'), 'Slide, pound') +
-    lab(394, 172, 156, g('R'), 'Camera, aim') + lab(296, 10, 90, g('START'), 'Pause') +
+    lab(394, 172, 156, g('R'), 'Camera (click: lock)') + lab(296, 10, 90, g('START'), 'Pause') +
     '</svg>' +
     `<div class="bk-layer"><b>${g('LT')} +</b>` +
     ([['A', 'Skill E'], ['B', 'Skill F'], ['X', 'Attack 1'], ['Y', 'Attack 2'], ['RT', 'Dragon']] as const).map(([b, t]) => `<div>${g(b)}<span>${t}</span></div>`).join('') +
@@ -93,13 +93,8 @@ export function controlsTabs(keys: string): string {
 type Slider = (parent: HTMLElement, label: string, value: number, on: (v: number) => void) => void
 
 /** Settings rows for pad and touch. Only there when the player uses one. */
-export function inputRows(box: HTMLElement, slider: Slider): void {
-  const pad = device.current === 'pad' || [...(navigator.getGamepads?.() ?? [])].some(p => p)
-  const touch = device.current === 'touch'
-  if (!pad && !touch) return
-  if (pad) slider(box, 'Stick speed', inputSettings.stick, v => saveInput({ stick: v }))
-  if (touch) slider(box, 'Look speed', inputSettings.touch, v => saveInput({ touch: v }))
-  const toggle = (label: string, key: 'aimHelp' | 'rumble' | 'invertY'): void => {
+type ToggleKey = 'aimHelp' | 'rumble' | 'invertY' | 'autoLock'
+function toggleRow(box: HTMLElement, label: string, key: ToggleKey): void {
     el('span', '', label, box)
     const b = el('button', 'bk-btn', '', el('div', 'bk-seg', '', box))
     b.type = 'button'
@@ -115,6 +110,20 @@ export function inputRows(box: HTMLElement, slider: Slider): void {
     }
     paint()
   }
+
+/** Camera options for every device: auto lock, shake. */
+export function cameraRows(box: HTMLElement, slider: Slider): void {
+  slider(box, 'Camera shake', inputSettings.shake, v => saveInput({ shake: v }))
+  toggleRow(box, 'Auto lock on attack', 'autoLock')
+}
+
+export function inputRows(box: HTMLElement, slider: Slider): void {
+  const pad = device.current === 'pad' || [...(navigator.getGamepads?.() ?? [])].some(p => p)
+  const touch = device.current === 'touch'
+  if (!pad && !touch) return
+  if (pad) slider(box, 'Stick speed', inputSettings.stick, v => saveInput({ stick: v }))
+  if (touch) slider(box, 'Look speed', inputSettings.touch, v => saveInput({ touch: v }))
+  const toggle = (label: string, key: ToggleKey): void => toggleRow(box, label, key)
   toggle('Aim help', 'aimHelp')
   toggle('Vibration', 'rumble')
   toggle('Invert up / down', 'invertY')

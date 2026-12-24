@@ -2,7 +2,7 @@
 // for menus and the lab panel.
 // Keys: WASD move, Space jump, Shift move, C slide /
 // ground pound / drop, Caps Lock (or X) block, LMB light, RMB heavy (hold to charge),
-// E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
+// Q or middle mouse: lock on an enemy. E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
 // 3 / 4 defence skills, wheel zooms.
 import { BTN, quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
 
@@ -16,6 +16,11 @@ export class KeyboardMouse {
   private taps = new Set<string>()
   private clicks = 0
   onZoom: (d: number) => void = () => {}
+  /** Q or middle mouse: lock on an enemy */
+  onLock: () => void = () => {}
+  /** false moves right after the lock are ignored */
+  private skip = 0
+  private usual = 20
 
   constructor(private readonly canvas: HTMLElement) {
     window.addEventListener('keydown', e => {
@@ -23,6 +28,7 @@ export class KeyboardMouse {
       if (e.code === 'Space' || e.code === 'CapsLock') e.preventDefault()
       this.keys.add(e.code)
       if (!e.repeat) this.taps.add(e.code)
+      if (e.code === 'KeyQ' && !e.repeat) this.onLock()
     })
     window.addEventListener('keyup', e => this.keys.delete(e.code))
     window.addEventListener('blur', () => {
@@ -32,11 +38,22 @@ export class KeyboardMouse {
     })
     canvas.addEventListener('click', e => {
       if ((e as PointerEvent).pointerType === 'touch') return
-      if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.()
+      if (document.pointerLockElement !== canvas) this.grab()
     })
     canvas.addEventListener('contextmenu', e => e.preventDefault())
     window.addEventListener('mousemove', e => {
       if (document.pointerLockElement !== canvas) return
+      // Windows and Chrome sometimes report one huge false move when a frame is slow: that would spin the camera
+      const m = Math.max(Math.abs(e.movementX), Math.abs(e.movementY))
+      if (this.skip > 0) {
+        this.skip--
+        return
+      }
+      if (isSpike(m, this.usual)) {
+        this.usual = Math.min(600, this.usual * 1.6) // a real fast flick has more than one such event
+        return
+      }
+      this.usual += (Math.max(12, m) - this.usual) * 0.2
       const k = 0.0022 * this.sensitivity
       this.yaw -= e.movementX * k
       this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - e.movementY * k))
@@ -45,10 +62,25 @@ export class KeyboardMouse {
       if (document.pointerLockElement === canvas) {
         this.mouse |= 1 << e.button
         this.clicks |= 1 << e.button
+        if (e.button === 1) {
+          e.preventDefault()
+          this.onLock()
+        }
       }
     })
     window.addEventListener('mouseup', e => (this.mouse &= ~(1 << e.button)))
     canvas.addEventListener('wheel', e => this.onZoom(e.deltaY), { passive: true })
+  }
+
+  /** Lock the mouse. Raw movement if the browser has it: no Windows acceleration, no false jumps. */
+  private grab(): void {
+    this.skip = 1
+    const ask = this.canvas.requestPointerLock as unknown as ((o?: object) => Promise<void> | undefined) | undefined
+    try {
+      ask?.call(this.canvas, { unadjustedMovement: true })?.catch?.(() => ask.call(this.canvas)?.catch?.(() => {}))
+    } catch {
+      ask?.call(this.canvas)
+    }
   }
 
   get locked(): boolean {
@@ -85,6 +117,9 @@ export class KeyboardMouse {
     return { buttons, mx: quantAxis(mx), mz: quantAxis(mz), yaw: quantYaw(this.yaw), pitch: quantPitch(this.pitch) }
   }
 }
+
+/** One mouse event that is far larger than the moves before it. usual: running size of the moves, px. */
+export const isSpike = (m: number, usual: number): boolean => m > 160 && m > usual * 7
 
 function isTyping(t: EventTarget | null): boolean {
   return t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement
