@@ -2156,7 +2156,362 @@ def save_anims(m, path):
 
 
 
-HEROES = {'ember': ember, 'gale': gale, 'boulder': boulder, 'tide': tide}
+def volt():
+    """The storm runner: a cropped racing jacket, goggles on the forehead, hair like a discharge, a split tail of lightning."""
+    h = Hero(Model('Sakurada_Fumiriya.vrm'), dict(
+        hip_y=0.815, knee_y=0.445, ankle_y=0.090, sh_y=1.250, sh_x=0.150, neck_y=1.300, head_y=1.388, head_f=0.004, hip_x=0.094,
+        upper=0.205, lower=0.205, hand=1.56, foot=0.275, head=(1.33, 1.29, 1.31), skin=0xd9a07a, glove=0x1d2030,
+        body='male_slim', thick={'spine': (1.10, 0.98), 'pelvis': (1.02, 0.96), 'clavicle': 1.0, 'upperarm': 1.04, 'lowerarm': 1.04, 'neck_01': 0.90},
+        torso=[(0.70, .146, .104, .110, 0), (0.85, .138, .096, .102, 0), (0.93, .108, .083, .085, 0), (1.04, .130, .095, .091, 0), (1.14, .150, .107, .099, 0),
+               (1.21, .156, .101, .101, 0), (1.265, .146, .074, .086, -.004), (1.300, .094, .056, .070, -.008), (1.342, .058, .050, .056, -.010)],
+        arm=[(-0.38, .038, .043, -.012, 0), (-0.1, .052, .050, -.004, 0), (0.12, .054, .051, .002, 0), (0.32, .045, .045, 0, .001), (0.55, .043, .044, 0, .003), (0.85, .034, .034, 0, 0),
+             (1.0, .033, .033, 0, -.002), (1.25, .039, .037, 0, .002), (1.6, .032, .030, 0, .002), (2.0, .026, .029, 0, 0)]), seed=61)
+    ink, coal, sun, arc = rgb(0x1f2233), rgb(0x2b3046), rgb(0xf2b51e), 0x8fe0ff
+    x_ = lambda P: np.abs(P[:, 0])
+    elbow = h.s['sh_x'] + h.s['upper'] * 1.02
+    h.arms(t0=0.7, chest=1.20, cuts=[lambda P: np.maximum(P[:, 1] - 1.255, x_(P) - 0.22)])
+    P0 = h.fit.P
+    trunk = (x_(P0) < 0.20) & (P0[:, 1] > 0.84) & (P0[:, 1] < 1.38)
+    calm = lambda P: 0.85 * smooth(0.96, 1.04, P[:, 1]) * smooth(1.24, 1.18, P[:, 1]) * (P[:, 2] < 0)
+    # a light shirt under the open jacket
+    h.garment(trunk, [lambda P: 1.300 - P[:, 1], lambda P: 0.170 - x_(P), lambda P: P[:, 1] - 0.86], 0.006, lambda P: mix(0x7f879f, 0xa9b0c4, smooth(0.95, 1.2, P[:, 1])), soften=3, calm=calm, trims=[(0, 0.012, 0x9aa2ba, 0.003)])
+    # the jacket: short, open in a V, sleeves to the elbow, a sun stripe down each side
+    keep = (x_(P0) < elbow + 0.03) & (P0[:, 1] > 0.92) & (P0[:, 1] < 1.36) & (h.fit.w('head') < 0.3)
+    gap = lambda P: np.where(P[:, 2] < 0.01, x_(P) - 0.020 - 0.34 * np.maximum(0, P[:, 1] - 1.03), 1.0)
+
+    def cloth(P):
+        x, y = x_(P), P[:, 1]
+        c = mix(0x1c1f30, 0x2a2f47, smooth(0.96, 1.22, y))
+        side = np.abs(np.abs(around(P)) - 1.45)
+        c = np.where(((side < 0.20) & (x < 0.17) & (y < 1.15))[:, None], sun, c)
+        t = (x - h.s['sh_x']) / h.s['upper']
+        return np.where(((t > 0.44) & (t < 0.62))[:, None], sun, c)
+
+    def wrinkle(P):
+        x, y, th = x_(P), P[:, 1], around(P)
+        sl = smooth(h.s['sh_x'] + 0.02, h.s['sh_x'] + 0.09, x)
+        a = np.arctan2(P[:, 2], P[:, 1] - h.s['sh_y'])
+        return (1 - sl) * (0.0030 * sharp(y * 70 + 2.2 * np.sin(th * 2)) * smooth(0.18, 0.05, np.abs(y - 1.06)) + 0.006 * smooth(1.06, 0.99, y)) + sl * (0.005 + 0.009 * smooth(0.5, 1.0, (x - h.s['sh_x']) / h.s['upper']) + 0.0035 * sharp(x * 100 + 1.3 * np.sin(a)))
+    h.garment(keep, [gap, lambda P: elbow - x_(P), lambda P: P[:, 1] - 0.985 - 0.03 * np.cos(around(P)), lambda P: 1.318 - P[:, 1] + 9 * np.maximum(0, x_(P) - 0.10)], 0.018, cloth, soften=4, calm=calm, folds=wrinkle, thick=0.013,
+              trims=[(0, 0.013, 0xf2b51e, 0.005), (1, 0.016, 0xf2b51e, 0.006), (2, 0.024, 0x14162a, 0.008)])
+    # the standing collar: open in front, sun yellow inside
+    k = 15
+    th = np.linspace(0.62, 2 * np.pi - 0.62, k)
+    up = 0.5 - 0.5 * np.cos(th)  # high at the back
+    ring = lambda r, y, dy: np.stack([r * 1.08 * np.sin(th), y + dy * (0.55 + 0.45 * up), 0.012 - r * np.cos(th)], -1)
+    lo, hi = ring(0.082, 1.292, 0), ring(0.108, 1.300, 0.092)
+    N = np.stack([np.stack([np.sin(th), np.full(k, 0.1), -np.cos(th)], -1)] * 4)
+    G = np.stack([hi, hi * 0.62 + lo * 0.38, hi * 0.28 + lo * 0.72, lo])
+    sp = [('spine_03', 0.75), ('neck_01', 0.25)]
+    h.sheet(G, 0.012, np.stack([np.broadcast_to(rgb(c), (k, 3)) for c in (0x343a56, 0x2b3049, 0x23273c, 0x1c1f30)]), h.W(4, *sp), N=N, back=np.broadcast_to(sun, (4, k, 3)))
+    h.ribbon(hi + N[0] * 0.002, N[0], 0.014, 0.004, 0xf2b51e, h.W(k, *sp), cls=CLOTH)
+    # a bolt on the back and a small one on the chest
+    vs = lambda a, b, g=0.0: h.torso(a, b, 0.026 + g)
+    tw = lambda P, _: h.torso_w(P)
+    h.rune([(1.235, np.pi - 0.40), (1.150, np.pi + 0.10), (1.140, np.pi - 0.28), (1.035, np.pi + 0.30)], vs, tw, width=0.026, colour=arc, lift=0.006, rim=0x2a55c8)
+    h.rune([(1.215, 0.62), (1.180, 0.46), (1.172, 0.60), (1.135, 0.42)], vs, tw, width=0.012, colour=arc, lift=0.006, rim=0x2a55c8)
+    # belts: two crossed straps, a round capacitor as the buckle
+    h.belt(0.925, 0.040, 0x14162a, grow=0.014, tilt=0.012)
+    h.belt(0.893, 0.034, 0xd99a14, grow=0.020, tilt=-0.014, thick=0.024)
+    h.belt(0.868, 0.026, 0x23273c, grow=0.018, tilt=0.008, thick=0.024)
+    pel = h.W(1, ('pelvis', 0.7), ('spine_01', 0.3))
+    kp = h.torso(0.897, 0.10, 0.034)
+    h.slab(kp, (0.028, 0.028, 0.014), basis(V(0.1, 0, 1), (0.7, 0.7, 0)), 0x343a56, pel, bevel=0.4)
+    h.slab(kp + V(0, 0, -0.013), (0.015, 0.015, 0.009), basis(V(0.1, 0, 1), (0.7, 0.7, 0)), 0xbdf0ff, pel, bevel=0.6, cls=GLOW)
+    # two tails behind him, cut like lightning
+    cfg = {'stiff': 0.13, 'drag': 0.20, 'grav': 0.55, 'wind': 0.9, 'limit': 1.7}
+    dark = grad((0, 0x1c1f30), (0.55, 0x262b42), (0.82, 0x6a5420), (1, 0xf2b51e))
+    for sg, nm in ((-1, 'l'), (1, 'r')):
+        h.panel(f'vt_{nm}', sg * 2.55, 0.885, 0.50, [0.085, 0.135, 0.105, 0.030], dark, flare=0.20, grow=0.026, swallow=0.04, segs=4, rows=11, drift=sg * 0.07, cfg=cfg, edge=(0xf2b51e, 0.012), back=rgb(0xd99a14))
+        h.panel(f'vs_{nm}', sg * 1.75, 0.885, 0.27, [0.075, 0.105, 0.060], grad((0, 0x23273c), (0.7, 0x2b3049), (1, 0xd99a14)), flare=0.12, grow=0.022, swallow=0.04, cfg=cfg, edge=(0xd99a14, 0.010))
+    # legs: narrow running trousers with a bright seam, high boots with a glowing sole
+    pr = [(-0.3, .078, .086, -.012, 0), (0.0, .084, .094, .000, 0), (0.35, .088, .095, .004, .002), (0.8, .086, .088, .006, .004), (1.05, .088, .088, .008, .004), (1.24, .084, .084, .006, 0), (1.36, .082, .084, .004, -.004), (1.46, .058, .062, 0, -.006)]
+    h.trousers(pr, lambda v, ph: np.where((np.abs(np.abs(((ph + np.pi) % (2 * np.pi)) - np.pi) - np.pi / 2) < 0.26)[:, None], sun, mix(0x343a52, 0x23273a, smooth(0.1, 1, v)) * (1 + 0.06 * np.cos(ph))[:, None]), 1.42, folds=0.016, y_top=0.93, facet=True)
+    sh = [(1.2, .058, .060, 0, 0), (1.4, .056, .060, 0, -.004), (1.7, .050, .054, 0, -.010), (2.0, .049, .055, 0, -.012)]
+    h.shin(sh, 1.42, 1.98, (0x23273c, 0x1b1e2f), 3, grow=0.010, slant=0.03, n=16)
+    h.legband(sh, 1.36, 1.46, 0xd99a14, grow=0.018, n=16, tilt=0.03)
+    h.legband(sh, 1.62, 1.66, 0x9fe6ff, grow=0.017, n=16, jitter=0)
+    h.boot(0x23273c, 0xf2b51e, 0.055, 0.124, 0.066, cap=0xe9ecf4)
+    h.footstrap(0.062, 0.090, [.11, .117, .106, .082, .064, .05], 0.057, 0xf2b51e, tilt=0.010)
+    h.footstrap(0.004, 0.026, [.11, .118, .112, .082, .064, .05], 0.058, 0x343a56)
+    # arms: coils that carry the charge
+    for k_, sg in SIDES:
+        h.cuff(sg, k_, 1.22, 1.96, 0x23273c, grow=0.008, n=14)
+        for t0, t1 in ((1.30, 1.36), (1.46, 1.52), (1.62, 1.68)):
+            h.cuff(sg, k_, t0, t1, 0x9fe6ff, grow=0.017, n=14, cls=GLOW, jitter=0)
+        h.cuff(sg, k_, 1.78, 1.98, 0xd99a14, grow=0.014, n=14)
+        h.cuff(sg, k_, 1.93, 2.06, 0x1d2030, grow=0.010)
+        q = lambda a, b, g=0.0, sg=sg: h.arm(sg, a, b, 0.002 + g)
+        aw = lambda P, f, k_=k_: h.arm_w(k_, f[:, 0])
+        hp = h.pos(f'hand_{k_}')
+        p = np.array([hp + V(sg * 0.036, 0.034, 0.020), hp + V(sg * 0.070, 0.037, -0.006), hp + V(sg * 0.062, 0.037, 0.010), hp + V(sg * 0.100, 0.034, -0.020)])
+        h.ribbon(p, np.tile([0, 1.0, 0], (4, 1)), 0.0075, 0.002, arc, h.W(4, (f'hand_{k_}', 1.0)))
+    # head
+    h.head(eye=(1.18, 1.36), eye_up=0.001, iris=(rgb(0x15306e), rgb(0x2f7fe0), rgb(0xa8f0ff)), angry=0.75, brow=(0x5a3a08, 0.0215, 0.038, -0.006, 1.0), jaw=1.02)
+    ey = h.src.world['Head']
+    e0 = h.face_warp(np.array([[0.032, ey[1] + 0.0555, -0.09]]))[0]
+    h.face_line([(-(e0[0] + 0.030), e0[1] - 0.030), (-(e0[0] + 0.016), e0[1] - 0.047), (-(e0[0] + 0.027), e0[1] - 0.050), (-(e0[0] + 0.012), e0[1] - 0.070)], 0.0060, 0x9fe6ff)
+    h.hair = (0x9a5f08, 0xe7a512, 0xffd94a)
+    pale = 0xfff3b0
+    h.skull((0, 0.107, 0.0), (0.097, 0.102, 0.109))
+    h.cap(0x7a5014, lambda a: 34 - 30 * smooth(28, 62, abs(a)) - 50 * smooth(100, 128, abs(a)), grow=1.05, top=1.18)
+    T = h.hair_bone('h_top', 180, 75, (0, 1, -0.4), 0.22)
+    B = h.hair_bone('h_back', 180, 15, (0, 0.1, -1), 0.22)
+    R = h.hair_bone('h_r', 95, 25, (1, 0.2, -0.3), 0.18)
+    L = h.hair_bone('h_l', -95, 25, (-1, 0.2, -0.3), 0.18)
+    F = h.hair_bone('h_f', 0, 62, (0, -0.4, 1), 0.16, stiff=0.7, limit=0.22)
+    lf = h.leaf
+    cut = (0x5a3a10, 0x94641a, 0xc08a20)  # short and dark at the sides and the nape
+    for x, y, z in ((0.0, -1.10, -0.94), (0.32, -1.06, -0.88), (-0.32, -1.06, -0.88), (0.62, -0.94, -0.72), (-0.62, -0.94, -0.72), (0.84, -0.72, -0.48), (-0.84, -0.72, -0.48)):
+        lf((x * 1.05, -0.10, -1.02 + abs(x) * 0.35), (x, y, z), 0.42, col=cut, puff=0.03, thick=0.20, base=0.9)
+    for sg in (1, -1):
+        for y, z in ((0.10, -0.62), (0.02, -0.26), (-0.06, 0.10)):
+            lf((sg * 0.94, y + 0.42, z), (sg * 1.06, y - 0.42, z - 0.10), 0.44, col=cut, puff=0.03, thick=0.18, base=0.95)
+        lf((sg * 0.88, 0.45, 0.42), (sg * 1.02, -0.50, 0.36), .28, col=cut, puff=0.04, thick=0.22)
+    # the discharge: hard points that jump up and back, each one kinked
+    big = dict(thick=0.60, base=0.95, belly=0.24, sink=0.22)
+    for a, tip, w, v, bn, tn, cu in (
+            ((0.0, 0.90, -0.80), (0.10, 0.86, -2.10), .96, (-.10, 1.30, -1.36), B, .92, .3), ((0.52, 0.80, -0.72), (1.04, 0.30, -1.86), .86, (.98, .92, -1.10), B, .90, .3), ((-0.52, 0.80, -0.72), (-1.00, 0.42, -1.90), .86, (-.92, 1.00, -1.10), B, .88, -.3),
+            ((0.70, 0.86, -0.10), (1.96, 0.94, -1.00), .90, (1.24, 1.26, -.34), R, .95, .3), ((-0.70, 0.86, -0.10), (-1.90, 1.10, -0.92), .90, (-1.20, 1.30, -.30), L, .92, -.3),
+            ((0.26, 0.98, -0.30), (0.66, 1.94, -1.76), 1.02, (.30, 1.62, -.80), T, .96, .3), ((-0.30, 0.98, -0.26), (-0.86, 2.02, -1.50), .98, (-.40, 1.60, -.64), T, .94, -.3),
+            ((0.50, 0.94, 0.28), (1.50, 1.96, -0.62), .96, (.86, 1.52, .16), T, 1.0, .3), ((-0.46, 0.94, 0.34), (-1.36, 2.10, -0.30), .92, (-.70, 1.50, .30), T, .98, -.3),
+            ((0.06, 0.94, 0.52), (0.30, 2.52, -0.34), 1.02, (-.04, 1.70, .46), T, 1.05, .35)):
+        lf(a, tip, w, via=v, bone=bn, tone=tn, curl=cu, tipc=pale, **big)
+    # a short fringe over the goggles
+    fr = dict(thick=0.40, base=0.85, belly=0.36, sink=0.14)
+    wh = lambda x, y, z: (-0.10 + x, 1.03 + y, 0.76 + z)
+    for r, t, w, bn, tn in ((wh(-.30, -.04, -.10), (-1.24, 0.66, 0.86), .52, L, .96), (wh(.34, -.02, -.12), (1.26, 0.72, 0.80), .54, R, .96), (wh(-.12, 0, 0), (-0.66, 0.74, 1.30), .46, F, 1.0), (wh(.20, 0, 0), (0.74, 0.70, 1.28), .48, F, 1.0), (wh(.04, .02, .04), (0.08, 0.60, 1.46), .42, F, 1.05)):
+        lf(r, t, w, bone=bn, tone=tn, puff=0.20, **fr)
+    # goggles, pushed up: a dark strap around the head and two lenses
+    hd = h.W(1, ('Head', 1.0))
+    n = 34
+    az = np.linspace(-180, 180, n, endpoint=False)
+    el = 21 - 8 * (0.5 - 0.5 * np.cos(np.radians(az)))
+    band = lambda g, d: h.on_skull(az, el + d, g)[0]
+    h.ringband(np.stack([band(1.16, -5), band(1.16, 5), band(1.08, 6), band(1.08, -6)]), rgb(0x14162a), lambda P: h.W(len(P), ('Head', 1.0)))
+    for sg in (-1, 1):
+        c, nn = h.on_skull(sg * 20, 20, 1.22)
+        b = basis(nn, (0, 1, 0))
+        h.slab(c, (0.038, 0.025, 0.016), b, 0xf2b51e, hd, bevel=0.45, jitter=0)
+        h.slab(c + nn * 0.010, (0.030, 0.019, 0.011), b, 0x7fd8ff, hd, bevel=0.6, cls=ICE, jitter=0)
+    return h
+
+
+def umbra():
+    """The night: a dark bodice, a torn coat with a moon-red lining, a half cape on one shoulder, golden crescents, claws, hair to the hips."""
+    h = Hero(Model('Victoria_Rubin.vrm'), dict(
+        hip_y=0.80, knee_y=0.435, ankle_y=0.090, sh_y=1.225, sh_x=0.126, neck_y=1.276, head_y=1.384, head_f=0.004, hip_x=0.090,
+        upper=0.200, lower=0.200, hand=1.42, foot=0.248, head=(1.30, 1.31, 1.30), skin=0xe2cbd0, glove=0x1a1528, neck_in=0.30,
+        body='female_slim', waist=(0.972, 0.085, 0.17), thick={'spine': (1.02, 1.0), 'pelvis': (1.10, 1.02), 'clavicle': 1.0, 'upperarm': 1.04, 'lowerarm': 1.04, 'neck_01': 0.90},
+        torso=[(0.68, .150, .112, .124, 0), (0.84, .138, .103, .113, 0), (0.925, .098, .080, .082, 0), (1.015, .106, .086, .080, 0), (1.115, .125, .113, .087, 0),
+               (1.18, .129, .097, .088, 0), (1.235, .117, .066, .076, -.004), (1.274, .078, .050, .062, -.008), (1.318, .050, .045, .050, -.010)],
+        arm=[(-0.38, .034, .038, -.010, 0), (-0.1, .045, .044, -.004, 0), (0.12, .046, .044, .001, 0), (0.32, .040, .040, 0, .001), (0.55, .037, .038, 0, .002), (0.85, .031, .031, 0, 0),
+             (1.0, .030, .030, 0, -.002), (1.25, .034, .032, 0, .002), (1.6, .028, .026, 0, .002), (2.0, .022, .025, 0, 0)]), seed=71)
+    night, plum, moon, blood = rgb(0x1d1730), rgb(0x3b2a63), rgb(0xd9b25a), rgb(0x8e2348)
+    x_ = lambda P: np.abs(P[:, 0])
+    h.arms(chest=1.215, cuts=[lambda P: np.maximum(P[:, 1] - 1.200, x_(P) - 0.128 - 0.12 * np.maximum(0, 1.27 - P[:, 1]))])
+    P0 = h.fit.P
+    keep = (x_(P0) < 0.21) & (P0[:, 1] > 0.78) & (P0[:, 1] < 1.33) & (h.fit.w('head') < 0.3)
+
+    def cloth(P):
+        y, th = P[:, 1], around(P)
+        c = mix(0x17122a, 0x2a2147, smooth(0.85, 1.2, y))
+        c = np.where(((np.abs(th) < 0.42 - 0.5 * np.maximum(0, y - 1.05)) & (P[:, 2] < 0))[:, None], plum, c)
+        return c * (1 + 0.08 * sharp(th * 8) * smooth(1.04, 0.92, y))[:, None]
+
+    def wrinkle(P):
+        y, th = P[:, 1], around(P)
+        return 0.0030 * sharp(th * 8) * smooth(1.05, 0.93, y) + 0.0026 * sharp(y * 90 + 2 * np.sin(th * 2)) * smooth(0.13, 0.04, np.abs(y - 1.0)) * np.abs(np.sin(th))
+    # sleeveless, high at the neck
+    h.garment(keep, [lambda P: 1.292 - P[:, 1] + 9 * np.maximum(0, x_(P) - 0.10), lambda P: 0.128 + (1.27 - P[:, 1]) * 0.12 - x_(P), lambda P: P[:, 1] - 0.82], 0.010, cloth, soften=3, calm=lambda P: 0.60 * smooth(1.0, 1.05, P[:, 1]) * smooth(1.20, 1.14, P[:, 1]) * (P[:, 2] < 0) * (x_(P) < 0.13), folds=wrinkle,
+              trims=[(1, 0.011, 0xd9b25a, 0.004)])
+    th = np.linspace(-np.pi, np.pi, 20, endpoint=False)
+    collar = lambda y, r, up=0.0: np.stack([r * 1.05 * np.sin(th), y + up * (0.35 - 0.65 * np.cos(th)), -(-0.012 + r * np.cos(th))], -1)
+    nk = lambda P: h.W(len(P), ('neck_01', 0.55), ('spine_03', 0.45))
+    h.ringband(np.stack([collar(1.262, 0.064), collar(1.338, 0.074, 0.020), collar(1.338, 0.062, 0.020), collar(1.262, 0.052)]), rgb(0x241b3e), nk)
+    h.ringband(np.stack([collar(1.330, 0.0765, 0.020), collar(1.344, 0.0775, 0.020), collar(1.344, 0.060, 0.020), collar(1.330, 0.060, 0.020)]), moon, nk, jitter=0.03)
+    vs = lambda a, b, g=0.0: h.torso(a, b, 0.011 + g)
+    tw = lambda P, _: h.torso_w(P)
+    for sg in (-1, 1):  # golden lines that follow the bodice
+        h.rune([(1.235, sg * 0.34), (1.17, sg * 0.58), (1.08, sg * 0.50), (0.99, sg * 0.30), (0.90, sg * 0.36)], vs, tw, width=0.008, colour=moon, lift=0.004, cls=CLOTH, sub=4)
+    # a crescent on the chest
+    a = np.linspace(0.75, 2 * np.pi - 0.75, 11)
+    h.rune(np.stack([1.180 + 0.026 * np.cos(a), 0.24 * np.sin(a)], -1), vs, tw, width=0.011, colour=0xffd98a, lift=0.007)
+    # the coat: eight chains of bones, open in front, its hem torn to points
+    nchain, segs = 8, 3
+    y0, L = 0.905, 0.52
+    flare = lambda v: 0.004 + 0.215 * v ** 0.9
+    gap = lambda v: 0.30 + 0.62 * v ** 0.8
+    names = []
+
+    def coat(q, v, g=0.0):
+        a = gap(v) + np.asarray(q, float) * (2 * np.pi - 2 * gap(v))
+        p = h.torso(np.full(np.shape(a), y0), a, 0.013 + flare(v) + g)
+        p[..., 1] -= L * v
+        return p
+    qs = np.linspace(0, 1, nchain)
+    for i, q in enumerate(qs):
+        pts = [coat(np.array([q]), v)[0] for v in np.linspace(0, 1, segs + 1)]
+        names.append(h.chain(f'coat{i}', 'pelvis', pts, stiff=0.17, drag=0.24, grav=0.75, limit=1.5, hit=1, ring=i, rings=nchain, wind=0.8))
+    rows, K = 12, 61
+    q, v = np.linspace(0, 1, K), np.linspace(0, 1, rows)
+    edge = smooth(0, 0.06, q) * smooth(1, 0.94, q)
+    wave = lambda z: (0.75 * sharp(q * 2 * np.pi * 8 + 0.8) + 0.25 * sharp(q * 2 * np.pi * 15 + 2 + z)) * edge
+
+    def skirt(q, v, torn, depth, lift, c0, c1, back, sw):
+        k_ = len(q)
+        long = np.array([1 + depth * t for t in torn(q)])  # every column has its own length
+        G = np.stack([coat(q, 1.0, lift + 0.016 * sw(z) * z ** 0.8) * 0 + np.stack([coat(q[j:j + 1], z * long[j], lift + 0.016 * sw(z)[j] * z ** 0.8)[0] for j in range(k_)]) for z in v])
+        W = np.zeros((len(v), k_, 200))
+        for i, nmz in enumerate(names):
+            hat = np.zeros(nchain)
+            hat[i] = 1
+            along = np.stack([h.along(nmz, np.minimum(v * long[j], 1) * segs, 'pelvis') for j in range(k_)], 1)
+            W += np.interp(q, qs, hat)[None, :, None] * along
+        a = 2 * np.pi * q
+        N = unit(np.stack([np.stack([np.sin(a), np.full(k_, 0.15), -np.cos(a)], -1)] * len(v)))
+        C = np.stack([np.broadcast_to(mix(c0, c1, smooth(0.45, 1, z)), (k_, 3)) * (1 + 0.13 * sw(z) * z)[:, None] for z in v])
+        h.sheet(G, 0.009, C, W, N=N, back=np.broadcast_to(rgb(back), G.shape))
+        return G, N, W
+    tooth = lambda q: 0.5 - 0.5 * np.cos(q * 2 * np.pi * 7.0) + 0.35 * np.sin(q * 31)
+    G, N, Wc = skirt(q, v, tooth, 0.34, 0.017, 0x221a38, 0x3a2560, 0x8e2348, wave)
+    h.piping(G[-1], N[-1], unit(G[-2] - G[-1]), 0.012, 0.008, 0x6a2fc8, Wc[-1], 1)
+    for j, s2 in ((0, 1), (K - 1, -1)):
+        h.piping(G[:, j], N[:, j], unit(G[:, j + s2 * 2] - G[:, j]), 0.013, 0.010, moon, Wc[:, j], 1)
+    q2, v2 = np.linspace(0.04, 0.96, 43), np.linspace(0.35, 1.0, 5)
+    skirt(q2, v2, lambda q: 0.5 + 0.5 * np.cos(q * 2 * np.pi * 6.0 + 1), 0.46, -0.022, 0x5c1a3a, 0xa62a55, 0x3a1026, lambda z: sharp(q2 * 2 * np.pi * 6 + 2.4) * 0.8)
+    # belt: a wide dark band and a chain of golden crescents
+    h.belt(0.930, 0.066, 0x2a2147, grow=0.020, n=40, bulge=0.003, folds=3, thick=0.03)
+    h.belt(0.965, 0.010, 0xd9b25a, grow=0.026, n=40, thick=0.03)
+    h.belt(0.893, 0.010, 0xd9b25a, grow=0.029, n=40, thick=0.03)
+    pel = h.W(1, ('pelvis', 0.55), ('spine_01', 0.45))
+    kp = h.torso(0.930, 0.0, 0.038)
+    a = np.linspace(0.6, 2 * np.pi - 0.6, 12)
+    w = 0.013 * np.sin(np.linspace(0, np.pi, 12)) + 0.002
+    P = kp + np.stack([0.030 * np.sin(a - 0.5), 0.030 * np.cos(a - 0.5), np.zeros(12)], -1)
+    for i in range(11):
+        h.ribbon(P[i:i + 2], np.tile([0, 0, -1.0], (2, 1)), float(w[i] + w[i + 1]), 0.010, 0xffd98a, np.repeat(pel, 2, 0), cls=METAL)
+    h.slab(kp + V(0, 0, 0.004), (0.011, 0.011, 0.010), basis(V(0, 0, 1), (1, 1, 0)), 0xff6aa8, pel, bevel=0.6, cls=GLOW)
+    cfg = {'stiff': 0.12, 'drag': 0.22, 'grav': 0.8, 'wind': 0.8}
+    red = grad((0, 0x5c1a3a), (0.6, 0x8e2348), (1, 0xd8437e))
+    h.panel('sash_a', -0.30, 0.900, 0.40, [0.040, 0.060, 0.060, 0.020], red, flare=0.10, grow=0.044, swallow=0.05, segs=4, rows=11, cfg=cfg)
+    # legs: dark hose, high boots with a heel cap and golden lines
+    pr = [(-0.3, .074, .084, -.012, 0), (0.0, .073, .085, -.002, 0), (0.35, .073, .080, .000, .002), (0.8, .066, .068, .000, .002), (1.05, .060, .062, .000, 0), (1.28, .058, .060, 0, 0), (1.42, .054, .057, 0, -.004), (1.50, .050, .054, 0, -.006)]
+    h.trousers(pr, lambda v, ph: mix(0x2a2342, 0x1c1730, smooth(0.1, 1, v)) * (1 + 0.08 * np.cos(ph))[:, None], 1.30, folds=0.003, y_top=0.86)
+    sh = [(0.7, .070, .072, 0, 0), (1.0, .061, .063, 0, 0), (1.2, .055, .057, 0, 0), (1.45, .050, .053, 0, -.005), (1.7, .043, .047, 0, -.010), (2.0, .041, .047, 0, -.012), (2.1, .041, .047, 0, -.012)]
+    h.shin(sh, 1.06, 2.02, (0x1a1528, 0x241c3a), 6, grow=0.008, slant=0.05, n=18)
+    h.legband(sh, 0.98, 1.10, 0x2a2147, grow=0.017, n=20, tilt=0.05)
+    h.legband(sh, 0.965, 0.990, 0xd9b25a, grow=0.020, n=20, tilt=0.05)
+    h.legband(sh, 1.60, 1.625, 0xd9b25a, grow=0.013, n=18, tilt=-0.04)
+    h.boot(0x1a1528, 0x4a3478, 0.044, 0.112, 0.056, cap=0x3b2a63)
+    h.footstrap(0.036, 0.052, [.10, .112, .100, .078, .058, .045], 0.046, 0xd9b25a, tilt=0.012)
+    # arms: long gloves over the elbow, golden claws of the fingers
+    for k, sg in SIDES:
+        h.cuff(sg, k, 0.66, 1.98, 0x221a38, strips=6, dark=0x1a1430, grow=0.007, slant=0.06, n=14)
+        h.cuff(sg, k, 0.62, 0.70, 0x3b2a63, grow=0.016, n=14)
+        h.cuff(sg, k, 0.600, 0.625, 0xd9b25a, grow=0.018, n=14, jitter=0)
+        h.cuff(sg, k, 1.72, 1.98, 0xb8923f, grow=0.012, n=14, flare=0.006)
+        h.cuff(sg, k, 1.80, 1.86, 0xc07aff, grow=0.0165, n=14, cls=GLOW, jitter=0)
+        hp = h.pos(f'hand_{k}')
+        for j, z in enumerate((-0.022, -0.007, 0.008, 0.022)):
+            f = ('index', 'middle', 'ring', 'pinky')[j]
+            b = h.pos(f'{f}_03_{k}')
+            h.spike(b + V(0, 0.004, 0), V(sg * 1.0, -0.18, 0), 0.058, 0.0125, V(0, 0, 1), [0xb8923f, 0xe6c36a, 0xffe7a8], h.W(1, (f'{f}_03_{k}', 1.0)), cls=METAL, thick=0.7, rows=4)
+        q = lambda a, b, g=0.0, sg=sg: h.arm(sg, a, b, 0.009 + g)
+        aw = lambda P, f, k=k: h.arm_w(k, f[:, 0])
+        o = np.pi / 2 + 0.1
+        a = np.linspace(0.7, 2 * np.pi - 0.7, 10)
+        h.rune(np.stack([1.36 + 0.085 * np.cos(a), o + 0.62 * np.sin(a)], -1), q, aw, width=0.0075, colour=0xc07aff, sub=2)
+    # a half cape on her left shoulder, held by a crescent
+    sx = h.s['sh_x']
+    cape = grad((0, 0x2a2147), (0.6, 0x3a2560), (1, 0x6a2fc8))
+    cc = {'stiff': 0.16, 'drag': 0.24, 'grav': 0.8, 'wind': 0.9, 'limit': 1.6}
+    p0 = V(-0.085, 1.262, 0.060)
+    h.tail('cape_a', 'spine_03', [p0, p0 + V(-0.05, -0.04, 0.050), p0 + V(-0.075, -0.24, 0.080), p0 + V(-0.090, -0.52, 0.130)], [0.120, 0.175, 0.200, 0.060], cape, (-0.45, 0.15, 1.0), segs=4, rows=11, cols=6, fold=0.012, cfg=cc, edge=(0xd9b25a, 0.010), back=rgb(0x8e2348))
+    h.tail('cape_b', 'spine_03', [p0 + V(-0.050, 0.004, -0.050), p0 + V(-0.105, -0.05, -0.040), p0 + V(-0.125, -0.20, -0.010), p0 + V(-0.135, -0.40, 0.030)], [0.100, 0.135, 0.150, 0.050], cape, (-1.0, 0.25, 0.25), segs=3, rows=9, cols=5, fold=0.010, cfg=cc, edge=(0xd9b25a, 0.010), back=rgb(0x8e2348))
+    sp = h.W(1, ('spine_03', 0.7), ('clavicle_l', 0.3))
+    for d, r in ((V(-0.075, 1.268, -0.052), 0.022),):
+        a = np.linspace(0.5, 2 * np.pi - 0.5, 9)
+        P = d + np.stack([r * np.sin(a), r * np.cos(a), -0.012 + 0 * a], -1)
+        h.ribbon(P, np.tile([0, 0.1, -1.0], (9, 1)), 0.010, 0.008, 0xffd98a, np.repeat(sp, 9, 0), cls=METAL)
+    # head
+    h.head(eye=(1.06, 0.98), eye_up=0.0, iris=(rgb(0x3a0f4e), rgb(0xa83fd0), rgb(0xffa0d8)), angry=0.55, brow=(0x1c1430, 0.0155, 0.018, 0.0, 1.0), jaw=0.99, lash=0x120c20)
+    ey = h.src.world['Head']
+    e0 = h.face_warp(np.array([[0.034, ey[1] + 0.061, -0.08]]))[0]
+    a = np.linspace(0.6, 2 * np.pi - 0.6, 9)
+    h.face_line(np.stack([0.0095 * np.sin(a + 0.6), e0[1] + 0.066 + 0.0095 * np.cos(a + 0.6)], -1), 0.0048, 0xffd98a)
+    for sg in (-1, 1):
+        h.face_line([(sg * (e0[0] + 0.010), e0[1] - 0.040), (sg * (e0[0] + 0.013), e0[1] - 0.062)], 0.0050, 0xc07aff, taper=True)
+    h.hair = (0x130d22, 0x261a44, 0x43306f)
+    rose = (0x6a1c44, 0xb0305f, 0xe85a92)
+    h.skull((0, 0.112, -0.004), (0.098, 0.106, 0.112))
+    h.cap(0x1c1433, lambda a: 40 - 40 * smooth(26, 66, abs(a)) - 48 * smooth(92, 135, abs(a)), grow=1.06, top=1.13)
+    lf = h.leaf
+    ks = h.sk_r.mean()
+    # the long hair: five rows of springs down her back, straight, with points of its own
+    sg5 = 6
+
+    def fall(name, root, dx, dz, length, out, **cfgx):
+        r = np.array(root, float) * [1, 1, -1] * ks + h.sk_c
+        pts = [r, r + V(dx * 0.3, -0.05, 0.030 + out * 0.4), r + V(dx * 0.8, -length * 0.45, out + dz * 0.4), r + V(dx, -length, out + dz)]
+        J = bezier(pts, np.linspace(0, 1, sg5 + 1))
+        return pts, h.chain(name, 'Head', list(J), **{'stiff': 0.15, 'drag': 0.22, 'grav': 0.8, 'limit': 1.3, 'wind': 0.5, 'hit': 2, **cfgx})
+
+    def strand(pts, pn, side, w0, tone=1.0, end=1.0, col=None, thick=0.42, sway=0.010, phase=0.0, lift=0.0):
+        R_ = 14
+        u = np.linspace(0, 1, R_)
+        t = u * end
+        path = bezier(pts, t)
+        T_, S_, N_ = frames(path, V(0, 0.2, 1))
+        path = path + S_ * (side * smooth(0, 0.35, u) + sway * np.sin(2 * np.pi * (u * 0.9 + phase)) * u)[:, None] + N_ * (lift * smooth(0, 0.3, u))[:, None]
+        T_, S_, N_ = frames(path, N_)
+        w = (w0 * 0.5 * curve([0, 0.12, 0.55, 0.82, 1], [0.62, 0.95, 1.0, 0.74, 0.02], u))[:, None]
+        t_ = w * thick
+        ring = np.stack([path + S_ * w - N_ * t_ * 0.4, path + S_ * w * 0.62 + N_ * t_ * 0.6, path + S_ * w * 0.08 + N_ * t_, path - S_ * w * 0.58 + N_ * t_ * 0.6, path - S_ * w - N_ * t_ * 0.4, path - N_ * t_ * 0.6], 1)
+        cc_ = col or h.hair
+        C = np.repeat(ramp([(0, cc_[0]), (0.25, cc_[1]), (0.7, cc_[2]), (1, cc_[2])], u)[:, None], 6, 1) * tone * np.array([.82, .98, 1.12, 1.0, .78, .6])[None, :, None]
+        uv = np.vstack([np.stack([np.repeat(u, 6), np.tile([1.0, .8, .5, .24, 0, .5], R_)], 1), [[0, .5], [1, .5]]])
+        h.loft(ring, C, h.along(pn, t * sg5, 'Head'), cls=HAIR, crease=40, uv=uv, lw=np.append(np.repeat(0.5 + 0.6 * np.sin(np.pi * u), 6), [0.6, 0.3]))
+    for nm, x, ln, dz in (('hb0', 0.0, 0.62, 0.02), ('hb1', 0.46, 0.58, 0.01), ('hb2', -0.46, 0.60, 0.01), ('hb3', 0.80, 0.50, -0.01), ('hb4', -0.80, 0.52, -0.01)):
+        p, c = fall(nm, (x, 0.05 + 0.25 * (abs(x) < 0.6), -0.92 + 0.42 * abs(x)), x * 0.050, dz, ln, 0.045 - 0.02 * abs(x))
+        strand(p, c, 0.0, .120, 0.96, 1.0, phase=x, lift=0.010)
+        strand(p, c, .040, .080, 1.05, 0.90, phase=x + .3, lift=0.016)
+        strand(p, c, -.040, .080, 0.90, 0.94, phase=x + .6, lift=0.014)
+        strand(p, c, .012, .105, 0.95, 0.97, col=rose, phase=x + .1, lift=-0.022)  # the red inside
+    # over the top: smooth locks from the parting to the back and the sides
+    cb = dict(thick=0.34, base=0.70, belly=0.50, sink=0.06, ball=0.5, rows=11)
+    for x in (0.0, .40, -.40, .74, -.74):
+        lf((x * 0.7, 0.98, 0.30 - 0.2 * abs(x)), (x * 1.22, -0.62, -1.00 + 0.40 * abs(x)), .66, via=(x * 1.12, 0.78, -0.70 + 0.3 * abs(x)), tone=1.0 - 0.08 * abs(x), curl=0.05 * np.sign(x), **cb)
+    for sg in (1, -1):
+        lf((sg * .60, .86, .34), (sg * 1.06, -.70, -.18), .62, via=(sg * 1.26, .42, .04), tone=.96, **cb)
+        lf((sg * .72, .72, .44), (sg * 1.04, -.90, .18), .50, via=(sg * 1.24, .18, .32), tone=.90, **cb)
+    # side locks in front of the ears: long, cut straight, with a golden clasp
+    for sg, nm in ((1, 'h_sr'), (-1, 'h_sl')):
+        b = h.hair_bone(nm, sg * 55, 20, (sg * 0.2, -1, 0.1), 0.26, stiff=0.3, grav=0.4, limit=0.5)
+        lf((sg * .66, .70, .58), (sg * .98, -1.90, .42), .36, via=(sg * 1.16, -.30, .74), bone=b, tone=1.04, thick=.42, base=.6, belly=.6, sink=.08, rows=14, point=1.3)
+        lf((sg * .74, .62, .50), (sg * 1.00, -1.62, .24), .26, via=(sg * 1.18, -.30, .52), bone=b, col=rose, thick=.42, base=.6, belly=.6, sink=.08, rows=13, point=1.3)
+        c0 = h.sk_c + V(sg * 1.09, -0.62, -0.66) * ks
+        h.slab(c0, (0.017, 0.012, 0.014), basis(V(sg * 0.6, 0, 0.8)), 0xffd98a, b(np.zeros((2, 3)), np.array([0.55, 0.55]))[:1], bevel=0.35, cls=METAL)
+    # the fringe: straight, to the brows, one lock swept aside
+    F = h.hair_bone('h_f', 0, 62, (0, -0.4, 1), 0.16, stiff=0.7, limit=0.2)
+    fr = dict(thick=0.32, base=0.80, belly=0.55, sink=0.12, bone=F, point=1.6)
+    for x, y, w, tn in ((-.70, .02, .44, .92), (.70, .00, .44, .92), (-.40, -.02, .44, .98), (.42, -.04, .44, .98), (-.12, .02, .40, 1.04), (.16, -.02, .40, 1.02)):
+        lf((x * .55, 1.02, .66), (x * 1.12, y, 1.16 - .28 * abs(x)), w, tone=tn, puff=0.20, **fr)
+    lf((.10, 1.05, .70), (.96, -.10, 1.00), .30, via=(.72, .74, 1.10), tone=1.10, col=rose, **{**fr, 'point': 1.1})
+    # two crescent pins: they stand like small horns
+    hd = h.W(1, ('Head', 1.0))
+    for sg in (-1, 1):
+        c, nn = h.on_skull(sg * 62, 48, 1.16)
+        a = np.linspace(0.45, np.pi * 1.45, 11)
+        u1, u2 = unit(V(sg * 0.25, 0.1, 1.0)), V(0, 1.0, 0)
+        P = c + nn * 0.010 + 0.046 * (np.sin(a)[:, None] * -u1 + np.cos(a)[:, None] * u2)
+        w = 0.022 * np.sin(np.linspace(0.05, np.pi - 0.05, 11)) + 0.002
+        for i in range(10):
+            h.ribbon(P[i:i + 2], np.tile(nn, (2, 1)), float(w[i] + w[i + 1]) * 0.75, 0.010, 0xe6c36a, np.repeat(hd, 2, 0), cls=METAL)
+    return h
+
+
+HEROES = {'ember': ember, 'gale': gale, 'boulder': boulder, 'tide': tide, 'volt': volt, 'umbra': umbra}
 
 
 def main():

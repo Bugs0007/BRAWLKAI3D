@@ -124,13 +124,8 @@ describe('Boulder and his stones', () => {
   })
 })
 
-it('the block button guards, button 8 (old air dash) does nothing', () => {
+it('the block button guards', () => {
   const w = mk('ember')
   go(w, 5, { buttons: GUARD })
   expect(w.fighters[0]!.act).toBe(ACT.GUARD)
-  go(w, 5)
-  go(w, 14, { buttons: JUMP })
-  const z = w.fighters[0]!.pos.z
-  go(w, 8, { buttons: 8 })
-  expect(Math.abs(w.fighters[0]!.pos.z - z)).toBeLessThan(0.2)
 })

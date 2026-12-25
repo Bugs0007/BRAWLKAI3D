@@ -4,7 +4,7 @@ import type { Fighter } from '../../sim/fighter'
 import { rockColor, type Vfx } from '../vfx'
 import { MODE } from './cards'
 import type { Hub } from './hub'
-import { AIR, energyPal, FIRE, GOLD, ICE, LIGHTNING, STORM, WATER, type Pal, type RGB } from './palette'
+import { AIR, energyPal, FIRE, GOLD, ICE, LIGHTNING, SHADOW, STORM, WATER, type Pal, type RGB } from './palette'
 import { FUNNEL, SHELL } from './volumes'
 
 const R = Math.random
@@ -47,6 +47,7 @@ export class Guards {
       case 'zoro': case 'ichigo': case 'asta': case 'yami': case 'law': this.sparks(px, py, pz, fx, fz, 12); break
       case 'byakuya': this.petals(px, py, pz, 14, 4); break
       case 'tide': v.splash(px, py - 0.3, pz, 0.8); break
+      case 'volt': case 'umbra': v.pieces(px, py, pz, 0.8, pal, fx, 0.2, fz); break
       default: v.pieces(px, py, pz, 0.45, pal, fx, 0.3, fz)
     }
   }
@@ -113,6 +114,35 @@ export class Guards {
     // a small storm: wind blades cross in front of him
     gale: a => this.wind(a, AIR, STORM),
     yuno: a => this.wind(a, LEAFY, LEAFY),
+    // a cage of current: arcs jump between points of a wheel
+    volt: a => {
+      const h = this.h, p = LIGHTNING, r = (0.86 + a.hit * 0.16) * a.k * a.s, st = Math.floor(a.t * 16)
+      for (let i = 0; i < 6; i++) {
+        const a0 = i * 1.047 + a.t * 2.2, a1 = a0 + 1.047 * (1 + ((st + i) % 2))
+        const [x0, y0, z0] = this.w(a, a0, r, 0.72)
+        h.cards.dot.now(x0, y0, z0, 0.2 * a.k, 0.2 * a.k, MODE.FACE, 0, 1, 0, 0, 0, i, p.core, p.mid, 0.8, 1)
+        if (R() < a.dt * 22) {
+          const [x1, y1, z1] = this.w(a, a1, r, 0.72)
+          this.v.bolt(x0, y0, z0, x1, y1, z1, p, 0.035 + a.hit * 0.03, 0.07)
+        }
+      }
+      const [cx, cy, cz] = this.w(a, 0, 0, 0.72)
+      h.cards.ring.now(cx, cy, cz, r * 2.2, r * 2.2, MODE.FLAT, a.fx, 0.001, a.fz, a.t * 6, 0.55, a.seed, p.core, p.edge, 0.7, 0.85 * a.k)
+      h.cards.glow.now(cx, cy, cz, r * 2, r * 2, MODE.FACE, 0, 1, 0, 0, 0.1, 0, p.mid, p.edge, 1, (0.25 + a.hit * 0.4) * a.k)
+      h.light(cx, cy, cz, p.light, 16 * a.k + a.hit * 40, 7)
+    },
+    // a dark moon with a burning rim: it eats the blow
+    umbra: a => {
+      const h = this.h, p = SHADOW, r = (0.8 + a.hit * 0.14) * a.k * a.s
+      const [cx, cy, cz] = this.w(a, 0, 0, 0.74)
+      h.blobs.now(cx, cy, cz, r * 0.62, p, a.seed, 0.4, 1.2, -0.3, a.fx, 0, a.fz, 0, 0, 0.12)
+      h.cards.ring.now(cx, cy, cz, r * 2, r * 2, MODE.FLAT, a.fx, 0.001, a.fz, -a.t * 2, 0.3, a.seed, p.core, p.mid, 0.5, a.k)
+      for (let i = 0; i < 8; i++) {
+        const an = -a.t * 3 + i * 0.785, la = an - 1.2, [x, y, z] = this.w(a, an, r, 0.72)
+        h.cards.flame.now(x, y, z, 0.24 * a.k, (0.42 + a.hit * 0.3) * a.k, MODE.ALONG, a.rx * Math.cos(la), Math.sin(la), a.rz * Math.cos(la), 0, 0.12, a.seed + i, p.core, p.mid, 0, 1.5)
+      }
+      h.light(cx, cy, cz, p.light, 14 * a.k + a.hit * 34, 7)
+    },
     // --- Challengers: what they block with in their own story
     goku: a => this.ki(a),
     vegeta: a => this.ki(a),

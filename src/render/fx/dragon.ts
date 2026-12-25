@@ -275,8 +275,18 @@ function skin(clear: boolean): THREE.MeshBasicNodeMaterial {
       const eMane = mix(mix(vec3(0.02, 0.045, 0.014), vec3(0.05, 0.105, 0.025), L1), vec3(0.16, 0.27, 0.06), smoothstep(0.45, 0.6, tip.add(lick.sub(0.5).mul(0.5))))
       const eHorn = mix(vec3(0.32, 0.28, 0.24), vec3(0.95, 0.86, 0.7), L1)
       const earth = select(isMane, eMane, select(isHorn, eHorn, select(isEye, vec3(0.6, 2.2, 0.4), select(isMouth, vec3(0.3, 1.5, 0.2), eBody))))
-      col = select(Q.y.lessThan(2), fire, earth)
-      cut = select(isMane, select(Q.y.lessThan(2), lick.sub(smoothstep(0.5, 1.1, tip).mul(0.62)), 1), 1)
+      // SHADOW: black scales, violet light on them, a rose fire in the gaps, a mane of night
+      const sBeat = sin(al.mul(0.8).sub(uTime.mul(3))).mul(0.35).add(0.75)
+      const sHot = mix(vec3(0.5, 0.05, 0.75), vec3(1.5, 0.3, 0.85), saturate(flow.mul(1.2).sub(0.2))).mul(sBeat)
+      const sScale = mix(vec3(0.022, 0.012, 0.05), mix(vec3(0.05, 0.028, 0.12), vec3(0.16, 0.085, 0.34), L2), L1).mul(tone.mul(0.6).add(0.7))
+      const sBelly = mix(mix(vec3(0.16, 0.05, 0.3), vec3(0.42, 0.14, 0.6), smoothstep(0.3, 0.75, plate)), vec3(0.03, 0.01, 0.06), seam)
+      const sBody = mix(mix(sScale, sHot, max(gap, smoothstep(0.7, 0.76, flow))), sBelly, under).add(vec3(0.42, 0.1, 0.75).mul(rim.mul(0.7)))
+      const sMane = mix(mix(vec3(1.5, 0.45, 1.0), vec3(0.6, 0.12, 0.95), smoothstep(0.1, 0.16, fh)), mix(vec3(0.2, 0.05, 0.45), vec3(0.03, 0.012, 0.07), smoothstep(0.7, 0.75, fh)), smoothstep(0.36, 0.42, fh))
+      const sHorn = mix(vec3(0.5, 0.33, 0.1), vec3(1.25, 0.9, 0.34), L1)
+      const shadow = select(isMane, sMane, select(isHorn, sHorn, select(isEye, vec3(2.4, 1.5, 0.5), select(isMouth, vec3(1.3, 0.25, 0.9), sBody))))
+      const night = Q.y.greaterThan(4.5)
+      col = select(Q.y.lessThan(2), fire, select(night, shadow, earth))
+      cut = select(isMane, select(Q.y.lessThan(2).or(Q.y.greaterThan(4.5)), lick.sub(smoothstep(0.5, 1.1, tip).mul(0.62)), 1), 1)
     } else {
       // WATER: clear blue with foam that runs along it
       const foam = max(smoothstep(0.62, 0.66, flow.mul(0.62).add(flow2.mul(0.46))), smoothstep(0.62, 0.7, rim.add(flow.sub(0.5).mul(0.3))))
@@ -295,9 +305,20 @@ function skin(clear: boolean): THREE.MeshBasicNodeMaterial {
       const air = select(isMane, aMane, select(isHorn, mix(vec3(0.45, 0.27, 0.07), vec3(1.0, 0.7, 0.22), L1), select(isEye, vec3(0.7, 2.0, 1.8), select(isMouth, vec3(0.2, 0.42, 0.46), aSkin.add(rim.mul(0.18))))))
       const aa = select(isMane, mix(0.95, 0.35, tip), select(isBody, saturate(lines.mul(0.4).add(0.66).add(rim.mul(0.4))), 0.96))
       const isWater = Q.y.lessThan(3)
-      col = select(isWater, water, air)
-      a = select(isWater, wa, aa)
-      cut = select(isWater, 1, select(isBody, run.add(0.62).sub(smoothstep(4, 17, al).mul(0.55)), select(isMane, lick.sub(smoothstep(0.35, 1.1, tip).mul(0.6)), 1)))
+      // LIGHTNING: a dark blue body, yellow veins that jump, a mane of sparks, golden horns
+      const jump = floor(uTime.mul(14))
+      const vein = nz(vec2(ar.mul(2).add(jump.mul(0.37)), al.mul(0.26).add(jump.mul(0.61)).add(seed))).a
+      const veins = smoothstep(0.1, 0.03, vein)
+      const lDeep = mix(vec3(0.02, 0.025, 0.09), mix(vec3(0.045, 0.06, 0.2), vec3(0.13, 0.18, 0.44), L2), L1)
+      const lSkin = mix(mix(lDeep, vec3(1.5, 0.95, 0.12), gap.mul(0.8)), mix(vec3(1.3, 0.85, 0.16), vec3(0.4, 0.2, 0.03), seam), under)
+      const lBody = mix(lSkin, vec3(2.3, 2.1, 1.3), veins).add(vec3(1.1, 0.7, 0.1).mul(rim.mul(0.7)))
+      const lMane = mix(vec3(2.2, 2.0, 1.3), vec3(1.5, 0.75, 0.04), smoothstep(0.2, 0.7, tip.add(lick.sub(0.5).mul(0.7))))
+      const volt = select(isMane, lMane, select(isHorn, mix(vec3(0.6, 0.36, 0.05), vec3(1.5, 1.05, 0.25), L1), select(isEye, vec3(2.4, 2.2, 1.0), select(isMouth, vec3(1.9, 1.4, 0.4), lBody))))
+      const la = select(isMane, mix(1, 0.5, tip), 0.97)
+      const isBolt = Q.y.greaterThan(4.5)
+      col = select(isWater, water, select(isBolt, volt, air))
+      a = select(isWater, wa, select(isBolt, la, aa))
+      cut = select(isWater.or(isBolt.and(isMane.not())), 1, select(isBody, run.add(0.62).sub(smoothstep(4, 17, al).mul(0.55)), select(isMane, lick.sub(smoothstep(0.35, 1.1, tip).mul(0.6)), 1)))
     }
     // it melts away at the end
     const melt = nz(vec2(ar.mul(1).add(seed.mul(2)), al.mul(0.19))).r
@@ -305,7 +326,7 @@ function skin(clear: boolean): THREE.MeshBasicNodeMaterial {
       Discard()
     })
     const edge = step(melt, Q.w.mul(1.05).add(0.05)).mul(step(0.01, Q.w))
-    col = mix(col, select(Q.y.lessThan(1.5), vec3(1.6, 0.7, 0.08), vec3(1.0, 1.2, 1.1)), edge).add(W.x.mul(0.12))
+    col = mix(col, select(Q.y.lessThan(1.5), vec3(1.6, 0.7, 0.08), select(Q.y.greaterThan(5.5), vec3(1.4, 0.35, 1.1), vec3(1.0, 1.2, 1.1))), edge).add(W.x.mul(0.12))
     // close to the camera it turns see-through, so it never hides the fight
     const near = smoothstep(2.2, 2.8, toCamLen(positionWorld))
     const sc = (screenCoordinate as Nd).xy.floor()
@@ -437,6 +458,7 @@ export class Dragons {
         const q = (k / (9 + ring * 5)) * 6.283, d = 2 + ring * 2.2
         this.atk.stone(x + Math.cos(q) * d, g, z + Math.sin(q) * d, 1.571 - q, 1.1 - ring * 0.3 + R() * 0.3, 1.5 + R() * 0.5, 0.5)
       }
+      if (elem >= 5) v.energyBlast(x, y + 0.5, z, 6, pal)
       if (elem === 4) {
         for (let k = 0; k < 12; k++) v.swirl(x, g + 0.3 + k * 0.35, z, 1.5 + R() * 3.4, AIR, 0.6, true, 0.14)
         v.leaves(x, y, z, 30, 9)
@@ -529,7 +551,7 @@ export class Dragons {
   /** Bend the model along the path and write it to the buffer. */
   private draw(s: Vis, grow: number, melt: number): void {
     if (s.n < 2) return
-    const out = (s.elem === 1 || s.elem === 3 ? this.solid : this.clear).slot()
+    const out = (s.elem === 1 || s.elem === 3 || s.elem === 6 ? this.solid : this.clear).slot()
     if (!out) return
     const { fp, fr, fu, ft, md } = this
     const P = s.pts, n = s.n, t = this.h.time
@@ -710,6 +732,29 @@ export class Dragons {
         spot(X)
         v.pebbles(X.x, X.y - 0.4, X.z, 1, 1.6, 0.12, h.groundAt(X.x, X.z, X.y - 1))
         h.blobs.add(X.x + S() * 0.5, X.y - 0.3, X.z + S() * 0.5, { pal: DIRT, lit: 1, r0: 0.2, r1: 0.6, life: 0.7, vy: -0.6, vx: S() * 0.6, vz: S() * 0.6, amp: 0.4, flow: 0.1, hold: 0.2 })
+      }
+    } else if (d.elem === 5) {
+      if (emitN(dt * (calm ? 5 : 26))) {
+        spot(X)
+        v.bolt(X.x, X.y, X.z, X.x + S() * 2.4, X.y + S() * 2.4, X.z + S() * 2.4, pal, 0.07, 0.1)
+      }
+      if (!calm && emitN(dt * 7)) {
+        spot(X)
+        const gy = h.groundAt(X.x, X.z, X.y - 1)
+        if (X.y - gy < 14) v.bolt(X.x, X.y, X.z, X.x + S() * 1.5, gy + 0.05, X.z + S() * 1.5, pal, 0.1, 0.12)
+      }
+      if (emitN(dt * (calm ? 6 : 26))) {
+        spot(X)
+        v.sparks(X.x, X.y, X.z, 2, 4, pal)
+      }
+    } else if (d.elem === 6) {
+      for (let q = emitN(dt * (calm ? 7 : 34)); q > 0; q--) {
+        spot(X)
+        h.blobs.add(X.x + S() * 0.5, X.y + S() * 0.5, X.z + S() * 0.5, { pal, r0: 0.26, r1: 0.04, life: 0.6 + R() * 0.3, vx: S(), vy: 0.8 + R(), vz: S(), amp: 0.5, flow: 1.2, stretch: 0.6 })
+      }
+      if (emitN(dt * (calm ? 5 : 20))) {
+        spot(X)
+        v.wisps(X.x, X.y, X.z, 3, 1.4)
       }
     } else {
       if (emitN(dt * (calm ? 4 : 18))) {

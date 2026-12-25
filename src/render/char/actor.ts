@@ -16,13 +16,15 @@ import { MOVE_KINDS } from '../../data/heroes/moves'
 import { Springs } from './actor-springs'
 import { dressHero, neutralForm, wearForm, type FormLook } from './actor-look'
 import { enterPose } from './enter'
+import { BEATS, grabPose, gripPose, heldPose, heldTurn } from './grab-poses'
+import { GRAB, HOLD } from '../../sim/combat/grab'
 import { RISE_T, risePose } from './rise'
 import { limitJoints } from './limits'
 import type { Ragdoll } from './ragdoll'
 import { lerpParams } from './actor-rig'
 
 /** Heroes that have a finished model. Every other hero keeps the code-built body. */
-export const ACTORS: Record<string, string> = Object.fromEntries(['ember', 'tide', 'gale', 'boulder'].map(id => [id, `/models/${id}.glb`]))
+export const ACTORS: Record<string, string> = Object.fromEntries(['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'].map(id => [id, `/models/${id}.glb`]))
 /** Every finished model has the same skeleton, so they share one clip file. */
 const ANIMS = '/models/anims.glb'
 
@@ -38,7 +40,7 @@ export type Play = {
   /** set: the clip position follows this 0..1 value instead of time */
   at?: number
   once?: boolean
-  pose?: 'idle' | 'gait' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | 'arc' | 'rise' | 'enter' | 'meteor' | MoveName
+  pose?: 'idle' | 'gait' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | 'arc' | 'rise' | 'enter' | 'meteor' | 'grab' | 'held' | MoveName
   /** seconds to fade from the last pose */
   fade: number
   /** feet stand on the ground: no sole goes under it */
@@ -125,6 +127,10 @@ export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Pl
     case 'attack':
     case 'attack_b':
       return p('attack', 0.09, i.grounded)
+    case 'grab':
+      return p('grab', 0.08, i.grounded)
+    case 'held':
+      return p('held', 0.1)
     case 'charge':
       return p('hold', 0.08, i.grounded)
     case 'release':
@@ -213,7 +219,7 @@ function load(url: string): Promise<Template> {
 }
 
 /** Where every hero is, so that heads can turn to the nearest enemy. Written by each Actor, stale entries are ignored. */
-const seen = new Map<number, { x: number; y: number; z: number; team: number; at: number; dead: boolean }>()
+const seen = new Map<number, { x: number; y: number; z: number; team: number; at: number; dead: boolean; hero?: string }>()
 
 const m4 = new THREE.Matrix4()
 const v3 = new THREE.Vector3()
@@ -463,6 +469,8 @@ export class Actor {
     this.sinkV += v
   }
 
+  private grabPart = -1
+
   setForce(s: AnimState | null): void {
     this.machine.force = s
   }
@@ -482,6 +490,7 @@ export class Actor {
     me.y = f.pos.y
     me.z = f.pos.z
     me.team = f.team
+    me.hero = f.hero
     me.dead = f.act === ACT.DEAD
     me.at = now
     seen.set(f.id, me)
@@ -508,6 +517,7 @@ export class Actor {
     const mv = currentMove(f)
     const kind = mv ? MOVE_KINDS[f.atkK]! : 'light'
     const ai = toAnimIn(f, yawRate)
+    if (ai.grab?.held) ai.grab.by = seen.get(f.held - 1)?.hero ?? ''
     // before the fight nobody has touched the ground yet: they stand
     if (this.still) Object.assign(ai, { grounded: true, move: 'ground', vx: 0, vy: 0, vz: 0 })
     this.drive(ai, dt, { yaw, pitch, limb: mv?.hits[0]?.limb ?? 'rh', slot: mv ? (kind === 'light' || kind === 'airLight' ? `${kind}${f.atkI}` : kind) : '', stop: f.hitstop > 0 })
@@ -777,6 +787,35 @@ export class Actor {
         this.lagTo = 1
         this.lagSide = both(pose) ? 0 : side
         this.lagKick = isKick(pose)
+        break
+      }
+      case 'grab':
+      case 'held': {
+        const g = i.grab
+        if (!g) break
+        // every part of a grab starts from the last pose, with its speed
+        const part = g.m * 10 + (g.m === HOLD.beat ? g.n : 0) + (g.held ? 500 : 0)
+        if (part !== this.grabPart) {
+          this.grabPart = part
+          this.start.set(this.prm)
+          this.since = 0
+          this.carry = true
+          this.fade = 0
+          this.fadeLen = g.held ? 0.12 : 0.08
+        }
+        if (g.held) {
+          heldPose(o, h, g.m, g.u, this.clock, i.reactT ?? 99)
+          o[AT.R]! += heldTurn((g.by ?? '') as HeroId, g.m, g.u)
+        }
+        else if (g.m === HOLD.beat) {
+          const name = BEATS[h][(g.n - 1) % BEATS[h].length]!
+          if (g.u >= GRAB.beatHit / GRAB.beat) this.since += dt
+          attackPose(o, h, name, g.n % 2 ? 1 : -1, g.u, GRAB.beatHit / GRAB.beat, 0.6, 1 / GRAB.beat, this.start, this.since, this.air, this.stretch)
+          gripPose(o, h, g.n % 2 ? -1 : 1)
+          this.lagTo = 1
+          this.lagSide = g.n % 2 ? 1 : -1
+          this.lagKick = isKick(name)
+        } else grabPose(o, h, g.m, g.u, this.clock, this.stretch)
         break
       }
       case 'hold':

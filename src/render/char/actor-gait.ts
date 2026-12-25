@@ -4,6 +4,7 @@
 // Writes the same pose numbers as actor-poses.ts, so a run flows into a punch and back. No three.js, no garbage per frame.
 import { AT, lerpParams, pose, type Key, type Params } from './actor-rig'
 import { smooth, STANCE, type HeroId } from './actor-poses'
+import { BRAKES_OF } from './poses-more'
 
 type V3 = [number, number, number]
 /** Hand at the front and at the back end of its swing, from the shoulder (arm lengths): right, up, forward. er: where the elbow points. */
@@ -58,6 +59,18 @@ export const GAITS: Record<HeroId, Gait> = {
     stride: 0.97, wide: 0.30, wideRun: 0.13, low: 0.12, lowRun: 0.15, bob: 1.05, lean: 0.12, leanRun: 0.47, chest: 0.13, yaw: 0.20, roll: 0.06, twist: 0.46, sway: 0.06, heel: 0.95, knee: 1.08, toes: 0.6,
     walk: { front: [0.26, -0.58, 0.46], back: [0.46, -0.66, -0.16], er: [1, -0.1, -0.6], g: 0.9, wr: [-0.6, 0] },
     run: { front: [-0.04, -0.08, 0.56], back: [0.34, -0.42, -0.50], er: [0.6, 0.02, -1], g: 1, wr: [-0.4, 0] }, swing: 1, stomp: 1,
+  },
+  // current: the smallest contact, hands like blades, the body far ahead of the feet
+  volt: {
+    stride: 1.02, wide: 0.08, wideRun: 0.07, low: 0.05, lowRun: 0.13, bob: 1.15, lean: 0.10, leanRun: 0.54, chest: 0.10, yaw: 0.20, roll: 0.05, twist: 0.44, sway: 0.02, heel: 1.10, knee: 1.18, toes: 1,
+    walk: { front: [0.06, -0.52, 0.42], back: [0.20, -0.74, -0.20], er: [0.55, -0.05, -1], g: 0.3, wr: [-0.3, 0.05] },
+    run: { front: [-0.10, 0.02, 0.58], back: [0.24, -0.36, -0.58], er: [0.42, 0.08, -1], g: -0.7, wr: [-0.1, 0] }, swing: 1, stomp: 0,
+  },
+  // night: one foot before the other, the hands hang behind at a walk
+  umbra: {
+    stride: 1.08, wide: 0.03, wideRun: 0.07, low: 0.03, lowRun: 0.12, bob: 0.85, lean: 0.02, leanRun: 0.48, chest: 0.05, yaw: 0.20, roll: 0.06, twist: 0.36, sway: 0.03, heel: 1.0, knee: 1.08, toes: 0.95,
+    walk: { front: [0.20, -0.82, 0.18], back: [0.28, -0.84, -0.26], er: [0.7, 0, -0.8], g: -0.3, wr: [-0.8, 0.3] },
+    run: { front: [-0.06, -0.06, 0.55], back: [0.26, -0.42, -0.54], er: [0.42, 0.04, -1], g: -0.45, wr: [-0.2, 0] }, swing: 1, stomp: 0,
   },
 }
 
@@ -200,6 +213,7 @@ const BRAKE: Record<HeroId, Key> = {
   tide: { p: [0, -0.26, -0.18], pr: [-0.14, -0.70, 0], s: [0.05, 0.2, 0], hr: [0.62, 0.10, -0.40], er: [0.6, -0.5, -0.7], wr: [-1, 0.5], hl: [-0.25, -0.05, 0.86], el: [-0.8, -0.6, 0], wl: [-0.8, 0.8], g: [-0.7, -0.9], fl: [-0.04, 0, 0.62], tl: [-0.15, -0.35], fr: [0.12, 0.02, -0.18], tr: [0.4, -1.2], kr: 0.3 },
   gale: { p: [0, -0.34, -0.10], pr: [0.18, -0.95, 0.05], s: [0.10, 0.25, 0], hr: [0.50, 0.30, -0.62], er: [0.6, -0.3, -0.7], wr: [-0.6, 0.3], hl: [-0.10, -0.62, 0.52], el: [-0.9, 0, -0.4], wl: [-1, 0.9], g: [-0.7, -0.6], fl: [-0.04, 0, 0.66], tl: [-0.05, -0.7], fr: [0.10, 0.02, -0.12], tr: [0.6, -1.2], kr: 0.4 },
   boulder: { p: [0, -0.36, -0.16], pr: [-0.10, -0.35, 0], s: [0.30, 0.1, 0], h: [0.10, 0, 0], hr: [0.62, -0.30, 0.10], er: [1, -0.1, -0.6], hl: [-0.55, -0.12, 0.55], el: [-1, -0.2, -0.3], g: [1, 1], fl: [-0.32, 0, 0.56], tl: [-0.22, 0.1], fr: [0.38, 0, -0.18], tr: [0.1, -0.8], kr: 0.5, kl: 0.4 },
+  ...BRAKES_OF,
 }
 const brakes = {} as Record<HeroId, Params>
 export function brakePose(h: HeroId): Params {

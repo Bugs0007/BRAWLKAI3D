@@ -2,7 +2,7 @@
 // for menus and the lab panel.
 // Keys: WASD move, Space jump, Shift move, C slide /
 // ground pound / drop, Caps Lock (or X) block, LMB light, RMB heavy (hold to charge),
-// Q or middle mouse: lock on an enemy. E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
+// Q: lock on an enemy. Z or middle mouse: grab. E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
 // 3 / 4 defence skills, wheel zooms, G first person.
 import { BTN, quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
 
@@ -16,7 +16,7 @@ export class KeyboardMouse {
   private taps = new Set<string>()
   private clicks = 0
   onZoom: (d: number) => void = () => {}
-  /** Q or middle mouse: lock on an enemy */
+  /** Q: lock on an enemy */
   onLock: () => void = () => {}
   /** G: first person or behind the hero */
   onView: () => void = () => {}
@@ -67,7 +67,6 @@ export class KeyboardMouse {
         this.clicks |= 1 << e.button
         if (e.button === 1) {
           e.preventDefault()
-          this.onLock()
         }
       }
     })
@@ -113,6 +112,7 @@ export class KeyboardMouse {
     if (k.has('Digit2')) buttons |= BTN.ART2
     if (k.has('Digit3')) buttons |= BTN.WARD1
     if (k.has('Digit4')) buttons |= BTN.WARD2
+    if (k.has('KeyZ') || mouse & 2) buttons |= BTN.GRAB
     if (mouse & 1) buttons |= BTN.LIGHT
     if (mouse & 4) buttons |= BTN.HEAVY
     const mx = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0)

@@ -47,7 +47,9 @@ function material(cloud: boolean): THREE.MeshBasicNodeMaterial {
     const across = (d as Nd).sub(D.xyz.mul(k)).mul(float(1).sub(saturate(len).mul(0.55).mul(smoothstep(-0.4, 1, k))))
     const along = D.xyz.mul(k.add(max(k, 0).mul(len)))
     const near = smoothstep(mix(0.8, 1.6, Q.w), mix(2.6, 6.5, Q.w), toCamLen(P.xyz))
-    return P.xyz.add(across.add(along).mul(P.w.mul(near)).mul(n.mul(A.w).add(1)))
+    // a big ball never fills the picture: it gets smaller when the lens comes inside its reach
+    const big = smoothstep(P.w.mul(1.05), P.w.mul(2.5), toCamLen(P.xyz)).mul(0.8).add(0.2)
+    return P.xyz.add(across.add(along).mul(P.w.mul(near).mul(big)).mul(n.mul(A.w).add(1)))
   })() as never
   m.colorNode = Fn(() => {
     const N = normalize(vd)

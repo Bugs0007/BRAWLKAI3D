@@ -5,6 +5,7 @@ import { ACT } from '../../sim/fighter'
 import type { Tape, TapeEvent } from './tape'
 
 export type CutKind =
+  | 'calm' // most of the film: one long picture that goes with them (dolly.ts)
   | 'open' | 'side' | 'low' | 'orbit' | 'shoulder' | 'play' | 'eyes' | 'crane' // while they fight
   | 'launch' | 'chase' | 'catch' | 'inside' | 'land' // one is thrown
   | 'power' | 'hero' | 'over' // transformation, big attack
@@ -23,7 +24,7 @@ export type Cut = {
   /** tick of the impact */
   hit?: number
 }
-export type Moment = { t0: number; t1: number; t: number; ti: number; kind: 'flight' | 'power' | 'super' | 'cast' | 'ruin' | 'dive' | 'back' | 'ride' | 'dodge'; who: number; foe: number; score: number; at: [number, number, number]; through: boolean; ko: boolean; last: boolean; /** he flies to another island */ sky?: boolean; /** the tick at which the other one leaps after him */ leap?: number }
+export type Moment = { t0: number; t1: number; t: number; ti: number; kind: 'flight' | 'power' | 'super' | 'cast' | 'ruin' | 'dive' | 'back' | 'ride' | 'dodge' | 'clash' | 'grab'; who: number; foe: number; score: number; at: [number, number, number]; through: boolean; ko: boolean; last: boolean; /** he flies to another island */ sky?: boolean; /** the tick at which the other one leaps after him */ leap?: number }
 export type Script = {
   cuts: Cut[]
   /** speed of the fight at every tick: 1 = normal */
@@ -88,7 +89,7 @@ export function findMoments(tp: Tape): Moment[] {
   for (const e of tp.ev) {
     if (!base(e.f)) continue
     // the first time a form wakes it is a big moment, later a smaller one
-    if (e.kind === 'transform') add({ t0: e.t - 56, t1: e.t + 62, t: e.t, kind: 'power', who: e.f, score: out.some(q => q.kind === 'power' && q.who === e.f) ? 6.2 : 12, at: at(e) })
+    if (e.kind === 'transform') add({ t0: e.t - 56, t1: e.t + 62, t: e.t, kind: 'power', who: e.f, score: out.some(q => q.kind === 'power' && q.who === e.f) ? 13 : 15, at: at(e) })
     else if (e.kind === 'cast' && (e.a === 2 || e.a === 3)) add({ t0: e.t - 4, t1: e.t + 150, t: e.t + 55, kind: 'super', who: e.f, score: 9, at: at(e) })
     else if (e.kind === 'cast' && (e.a < 2 || e.a === 4 || e.a === 5)) {
       const hit = tp.ev.find(q => q.kind === 'hitfx' && q.src === e.f && q.t > e.t + 18 && q.t < e.t + 95 && q.a > 14)
@@ -96,9 +97,16 @@ export function findMoments(tp: Tape): Moment[] {
     } else if (e.kind === 'gather') {
       // his way back into the fight: his element comes together in the sky, and he dives
       const down = tp.ev.find(q => q.kind === 'pound' && q.f === e.f && q.t > e.t && q.t < e.t + 160)
-      if (down) add({ t0: e.t + 6, t1: down.t + 40, t: down.t, ti: down.t, kind: 'back', who: e.f, score: 8.6, at: at(down) })
+      if (down) add({ t0: e.t + 6, t1: down.t + 40, t: down.t, ti: down.t, kind: 'back', who: e.f, score: 12.5, at: at(down) })
     } else if (e.kind === 'pound' && e.a > 4 && !tp.ev.some(q => q.kind === 'gather' && q.f === e.f && q.t < e.t && q.t > e.t - 160)) add({ t0: e.t - 34, t1: e.t + 30, t: e.t, kind: 'dive', who: e.f, score: 5.5, at: at(e) })
-    else if (e.kind === 'pad') add({ t0: e.t - 8, t1: e.t + 96, t: e.t, kind: 'ride', who: e.f, score: 3.2, at: at(e) })
+    else if (e.kind === 'clash' && (e.a === 1 || e.a === 2)) {
+      // two attacks stand against each other until everything blows up
+      const end = tp.ev.find(q => q.kind === 'clash' && q.a === e.a + 2 && q.t > e.t && q.t < e.t + 140)?.t ?? e.t + 50
+      add({ t0: e.t - (e.a === 2 ? 40 : 14), t1: end + 55, t: end, ti: e.t, kind: 'clash', who: e.f, score: e.a === 2 ? 14 : 9.5, at: at(e) })
+    } else if (e.kind === 'grab' && e.a === 1 && (e.src ?? -1) >= 0) {
+      const go = tp.ev.find(q => q.kind === 'heave' && q.f === e.f && q.t > e.t && q.t < e.t + 130)?.t ?? e.t + 40
+      add({ t0: e.t - 12, t1: go + 48, t: e.t, kind: 'grab', who: e.src!, score: 5.6, at: at(e) })
+    } else if (e.kind === 'pad') add({ t0: e.t - 8, t1: e.t + 96, t: e.t, kind: 'ride', who: e.f, score: 3.2, at: at(e) })
     else if (e.kind === 'slip' || e.kind === 'breakout') add({ t0: e.t - 14, t1: e.t + 26, t: e.t, kind: 'dodge', who: e.f, score: 3, at: at(e) })
   }
   for (const e of tp.ev) if (e.kind === 'demolish') {
@@ -131,7 +139,7 @@ function pick(all: Moment[], least: number): Moment[] {
 /** Seconds on the screen that every picture gets at least. The camera travels from one to the next (glide.ts) and needs time for it. */
 export const REST = 3.4
 /** What stays when two short pictures become one. */
-const WEIGHT: Record<CutKind, number> = { winner: 20, ko: 12, chase: 9, eyes: 7, catch: 4, power: 8, over: 6, dive: 7, back: 9, wide: 8, ruin: 6, inside: 5, land: 4, hero: 5, launch: 3, ride: 4, open: 5, play: 3, shoulder: 2, side: 2, low: 2, orbit: 2, crane: 2 }
+const WEIGHT: Record<CutKind, number> = { winner: 20, calm: 5, ko: 16, chase: 9, eyes: 7, catch: 4, power: 15, over: 6, dive: 7, back: 14, wide: 8, ruin: 6, inside: 5, land: 4, hero: 5, launch: 3, ride: 4, open: 5, play: 3, shoulder: 2, side: 2, low: 2, orbit: 2, crane: 2 }
 
 /**
  * Fewer and longer pictures. A film with a new angle every second gives a headache (Bhagath, 25 Dec 2026), so a short picture joins
@@ -155,6 +163,22 @@ function settle(full: Cut[], sec: (a: number, b: number) => number, dark: (t: nu
     list.splice(list.indexOf(first), 2, { c: { ...keep.c, t0: first.c.t0, t1: last.c.t1 }, s: q.s + o.s, w: Math.max(q.w, o.w) })
   }
   return list.map(q => q.c)
+}
+
+/** ticks of calm between two loud pictures, and around a big moment */
+const BREATH = 900, AWAY = 280
+/** Always shown: a knock-out, the way back, a transformation, super against super. */
+const great = (q: Moment): boolean => q.ko || q.last || q.kind === 'power' || q.kind === 'back' || (q.kind === 'clash' && q.score > 12)
+
+/**
+ * The eye wants to rest and take in what it saw (Bhagath, 25 Dec 2026, late): the great moments always get their picture, the other
+ * loud ones only when there was calm before them. What is left out is still seen, by the calm camera.
+ */
+function breathe(got: Moment[]): Moment[] {
+  const out = got.filter(great)
+  for (const q of got.filter(a => !great(a) && a.score >= 5).sort((a, b) => b.score - a.score || a.t - b.t))
+    if (out.every(o => (q.t0 > o.t1 ? q.t0 - o.t1 : o.t0 - q.t1) > (great(o) ? AWAY : BREATH))) out.push(q)
+  return out.sort((a, b) => a.t0 - b.t0)
 }
 
 export type FilmLength = 'full' | 'best'
@@ -229,65 +253,22 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
       speed[t] = Math.min(speed[t]!, 1 + (v - 1) * s)
     }
   }
-  for (const q of got) {
+  for (const q of breathe(got)) {
     if (gone(q.t0, q.t1)) continue
     const { t0, t1, t, ti, who, foe } = q
+    if (q.ko) {
+      // the last blow and the fall, in one picture that goes with him
+      slow(t - 2, t + 12, q.last ? 0.14 : 0.24, 6, 16)
+      if (ti > t + 26) slow(ti - 3, ti + 9, q.last ? 0.16 : 0.3, 8, 20)
+      put(t0, t1, 'ko', who, foe, { at: q.at })
+      continue
+    }
     switch (q.kind) {
       case 'flight': {
-        const big = q.score > 9
-        slow(t - 2, t + (big ? 6 : 3), big ? 0.3 : 0.45, 5, 9)
-        if (ti >= 0) {
-          slow(ti - 3, ti + (q.last ? 14 : q.through ? 9 : 6), q.last ? 0.12 : big ? 0.17 : 0.3, 8, big ? 28 : 16)
-          const s = flip()
-          const view = rnd()
-          if (q.sky && ti - t > 90) {
-            // over the void: the blow through the eyes of the one who strikes, the flight from outside, then through the eyes of
-            // the one who flies: the other island comes up. The crash, and the other one comes down on him, seen by himself
-            const mid = t + (ti - t) * (view < 0.5 ? 0.36 : 0.5)
-            put(t0, t + 12, view < 0.6 ? 'eyes' : 'launch', view < 0.6 ? foe : who, view < 0.6 ? who : foe, { side: s })
-            put(t + 12, mid, 'chase', who, foe, { side: s })
-            put(mid, ti - 9, 'eyes', who, foe, { side: s })
-            put(ti - 9, ti + 20, 'catch', who, foe, { at: q.at, hit: ti, side: s })
-            const down = (q.leap ?? -1) > 0 ? Math.min(t1 - 24, q.leap! + (ti - t)) : 0
-            if (down > ti + 30) {
-              put(ti + 20, down, 'eyes', foe, who, { side: s })
-              put(down, t1, 'land', who, foe, { at: q.at, side: s })
-              break
-            }
-            put(ti + 20, t1, 'land', who, foe, { at: q.at, side: s })
-            break
-          }
-          if (q.through && !q.last && view < 0.8) {
-            // through a house: a blow from near, and then the whole way of it from outside
-            if (t - t0 > 16) put(t0, t + 5, view < 0.4 ? 'eyes' : 'launch', view < 0.4 ? foe : who, view < 0.4 ? who : foe, { side: s })
-            put(t - t0 > 16 ? t + 5 : t0, q.ko ? ti + 44 : t1, 'wide', who, foe, { at: q.at, hit: ti, side: s })
-            if (q.ko) put(ti + 44, t1, 'ko', who, foe, { at: q.at, side: s })
-            break
-          }
-          if (ti - t > 34) {
-            if (view < 0.4) {
-              // he sees the fist, and then how the other one gets small
-              put(t0, ti - 11, 'eyes', who, foe, { side: s })
-            } else {
-              put(t0, t + 9, view < 0.7 ? 'eyes' : 'launch', view < 0.7 ? foe : who, view < 0.7 ? who : foe, { side: s })
-              put(t + 9, ti - 11, 'chase', who, foe, { side: s })
-            }
-            put(ti - 11, ti + 26, 'catch', who, foe, { at: q.at, hit: ti, side: s })
-          } else if (ti - t > 15) {
-            put(t0, t + 6, 'launch', who, foe, { side: s })
-            put(t + 6, ti + 26, 'catch', who, foe, { at: q.at, hit: ti, side: s })
-          } else put(t0, ti + 26, 'catch', who, foe, { at: q.at, hit: ti, side: s })
-          put(ti + 26, t1, q.ko ? 'ko' : q.through ? 'inside' : 'land', who, foe, { at: q.at, side: s })
-        } else {
-          const s = flip()
-          const view = rnd()
-          if (view < 0.35 && !q.ko) put(t0, t1, 'eyes', who, foe, { side: s })
-          else {
-            put(t0, t + 9, view < 0.65 ? 'eyes' : 'launch', view < 0.65 ? foe : who, view < 0.65 ? who : foe, { side: s })
-            put(t + 9, t1, q.ko ? 'ko' : 'chase', who, foe, { side: s })
-          }
-        }
-        if (q.last) slow(t - 2, t + 14, 0.14, 6, 14)
+        // the whole way in one still picture: the blow, the wall, the place where he stops
+        slow(t - 2, t + 5, 0.35, 5, 10)
+        if (ti >= 0) slow(ti - 3, ti + (q.through ? 9 : 6), 0.24, 8, 22)
+        if (!q.sky) put(t0, t1, 'wide', who, foe, { at: q.at, hit: ti >= 0 ? ti : t + 20 })
         break
       }
       case 'power':
@@ -296,68 +277,63 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
         break
       case 'super': {
         const go = Math.min(t1 - 30, t + 8)
-        put(t0, go, 'hero', who, foe)
         slow(go - 6, go + 4, 0.4, 6, 14)
-        // the super leaves his own hands, or it comes at you
-        const view = rnd()
-        put(go, t1, view < 0.65 ? 'eyes' : 'over', view < 0.4 || view >= 0.65 ? who : foe, view < 0.4 || view >= 0.65 ? foe : who)
+        // over his shoulder, or through his eyes: the super leaves his own hands
+        put(t0, t1, rnd() < 0.5 ? 'eyes' : 'over', who, foe)
         break
       }
-      case 'cast': {
-        const go = Math.min(t0 + 44, t1 - 12)
-        put(t0, go, rnd() < 0.6 ? 'hero' : 'low', who, foe)
-        const view = rnd()
-        put(go, t1, view < 0.5 ? 'eyes' : view < 0.7 ? 'play' : 'over', who, foe)
-        if (q.score > 5.6) slow(t - 1, t + 4, 0.42, 5, 12)
+      case 'cast':
+        put(t0, t1, 'over', who, foe)
+        slow(t - 1, t + 4, 0.42, 5, 12)
         break
-      }
+      case 'clash':
+        // both of them and the ball between them, from the side
+        put(t0, t1, 'side', who, foe, { hit: t })
+        slow(q.ti - 2, q.ti + 8, 0.35, 5, 12)
+        slow(t - 4, t + 14, 0.22, 8, 26)
+        break
+      case 'grab':
+        put(t0, t1, 'side', who, foe)
+        break
       case 'ruin': put(t0, t1, 'ruin', who, foe, { at: q.at }); slow(t + 6, t + 34, 0.5, 8, 24); break
       case 'back':
         slow(t - 3, t + 7, 0.35, 8, 14)
         put(t0, t1, 'back', who, foe, { at: q.at, hit: t })
         break
       case 'dive':
-        // down on him with his own eyes, and the blow from outside
-        if (rnd() < 0.6) {
-          put(t0, t - 3, 'eyes', who, foe)
-          put(t - 3, t1, 'dive', who, foe, { at: q.at, hit: t })
-        } else put(t0, t1, 'dive', who, foe, { at: q.at, hit: t })
+        put(t0, t1, 'dive', who, foe, { at: q.at, hit: t })
         slow(t - 1, t + 7, 0.28, 8, 16); break
-      case 'ride': put(t0, t1, rnd() < 0.55 ? 'eyes' : 'ride', who, foe); break
-      case 'dodge':
-        slow(t - 1, t + 6, 0.35, 5, 12)
-        if (rnd() < 0.6) put(t0 - 12, t1 + 16, 'eyes', who, foe)
-        break
     }
   }
   cuts.sort((a, b) => a.t0 - b.t0)
 
-  // --- between them: the fight itself, from behind a fighter, through his eyes, from the side, close and wide in turn
+  // --- between them: the calm camera. In a long calm part one picture from behind a fighter or through his eyes
   const full: Cut[] = []
-  const PLAN: CutKind[] = ['side', 'eyes', 'low', 'play', 'eyes', 'orbit', 'eyes', 'shoulder', 'side', 'eyes', 'crane', 'play']
-  let k = Math.floor(rnd() * PLAN.length), turn = 0, side: 1 | -1 = 1
+  let own = 0
   const fill = (a: number, b: number): void => {
     while (b - a > 0) {
-      let len = 105 + Math.floor(rnd() * 80)
-      if (b - a - len < 60) len = b - a
-      if (len > 230) len = Math.floor(len / 2)
-      // the island jumps of a skip are cuts anyhow
-      const s = skips.find(([x, y]) => (x > a && x < a + len) || (y > a && y < a + len))
-      if (s) len = (s[0] > a ? s[0] : s[1]) - a
-      const mid = a + len / 2, far = d(mid)
-      let kind = PLAN[k++ % PLAN.length]!
-      const down = tp.air[turn % 2]![Math.floor(mid)] || tp.act[turn % 2]![Math.floor(mid)] === ACT.DEAD || tp.act[turn % 2]![Math.floor(a)] === ACT.DEAD
-      if (far > 16 && kind !== 'play' && kind !== 'crane' && !(kind === 'eyes' && far < 30)) kind = rnd() < 0.5 ? 'play' : 'crane'
-      if (kind === 'eyes' && (down || len < 45)) kind = 'shoulder'
-      if (len < 40 && full.length > 0 && full[full.length - 1]!.t1 === a) {
-        full[full.length - 1]!.t1 = a + len // too short for a new picture
-      } else {
-        if (down) turn++
-        side = rnd() < 0.7 ? side : (-side as 1 | -1)
-        full.push({ t0: a, t1: a + len, kind, who: turn % 2, foe: (turn + 1) % 2, side })
-        turn++
+      // the jumps of a skip are cuts anyhow
+      const s = skips.find(([x, y]) => (x > a && x < b) || (y > a && y < b))
+      let to = s ? (s[0] > a ? s[0] : s[1]) : b
+      const hidden = skips.some(([x, y]) => a >= x && a < y)
+      if (!hidden && to - a > 1500) {
+        // a place in the middle of it where both stand near each other
+        let at = -1
+        for (let q = a + 540; q < Math.min(to - 420, a + 1300) && at < 0; q += 12) {
+          let ok = d(q) < 9
+          for (let u = q; u < q + 300 && ok; u += 15) ok = d(u) < 14 && tp.act[0]![u] !== ACT.DEAD && tp.act[1]![u] !== ACT.DEAD
+          if (ok) at = q
+        }
+        if (at > 0) {
+          full.push({ t0: a, t1: at, kind: 'calm', who: own % 2, foe: (own + 1) % 2, side: 1 })
+          full.push({ t0: at, t1: at + 310, kind: own % 3 === 1 ? 'play' : 'eyes', who: own % 2, foe: (own + 1) % 2, side: 1 })
+          own++
+          a = at + 310
+          continue
+        }
       }
-      a += len
+      full.push({ t0: a, t1: to, kind: 'calm', who: 0, foe: 1, side: 1 })
+      a = to
     }
   }
   let t = 0
@@ -388,33 +364,6 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
     for (let q = a; q < b; q++) if (!skips.some(([p, r]) => q >= p && q < r)) x += 1 / 60 / speed[q]!
     return x
   }, t => skips.some(([a, b]) => t >= a - 2 && t <= b + 2))
-  // a quarter of the film at least is seen through their eyes: the longest pictures of one fighter change to his view
-  {
-    const len = (c: Cut): number => {
-      let x = 0
-      for (let q = c.t0; q < c.t1; q++) if (!skips.some(([p, r]) => q >= p && q < r)) x += 1 / 60 / speed[q]!
-      return x
-    }
-    const all = calm.reduce((a, c) => a + len(c), 0)
-    let own = calm.reduce((a, c) => a + (c.kind === 'eyes' ? len(c) : 0), 0)
-    const can: CutKind[] = ['play', 'shoulder', 'side', 'low', 'orbit', 'crane', 'over', 'hero', 'chase', 'launch']
-    const alive = (c: Cut): boolean => {
-      for (let q = c.t0; q < c.t1; q += 10) if (tp.act[c.who]![q] === ACT.DEAD) return false
-      return true
-    }
-    const list = calm.map((c, i) => ({ c, i, s: len(c) })).filter(q => can.includes(q.c.kind) && q.s > 2 && q.s < 9).sort((a, b) => b.s - a.s)
-    for (const q of list) {
-      if (own > all * 0.26) break
-      if (calm[q.i - 1]?.kind === 'eyes' || calm[q.i + 1]?.kind === 'eyes' || !alive(q.c)) continue
-      q.c.kind = 'eyes'
-      own += q.s
-    }
-    // a fight full of big moments has no calm part: one picture at least is seen from behind a fighter, as in a match
-    if (!calm.some(c => c.kind === 'play')) {
-      const q = list.find(o => o.c.kind !== 'eyes' && alive(o.c))
-      if (q) q.c.kind = 'play'
-    }
-  }
   let seconds = 0
   for (let q = 0; q < end; q++) if (!skips.some(([x, y]) => q >= x && q < y)) seconds += 1 / 60 / speed[q]!
   return { cuts: calm, speed, skips, from: 0, to: end, seconds: seconds + skips.length * 0.5, moments: got }

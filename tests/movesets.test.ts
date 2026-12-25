@@ -11,7 +11,7 @@ describe('movesets: every hero', () => {
         expect(d.moves, `${id} has no moves`).toBeDefined()
         const ms = d.moves!
         expect(ms.light.length).toBeGreaterThanOrEqual(2)
-        expect(ms.light.length).toBeLessThanOrEqual(5)
+        expect(ms.light.length).toBeLessThanOrEqual(7)
         for (const k of MOVE_KINDS) expect(k === 'light' ? ms.light : ms[k]).toBeTruthy()
       })
       it('every move has a valid timeline, hit volume path and animation style', () => {

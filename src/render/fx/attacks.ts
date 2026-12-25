@@ -154,7 +154,10 @@ export class Attacks {
       h.shells.now(SHELL.WIND, p.x, p.y, p.z, r * 1.7, AIR, on, 0, seed)
       h.shells.now(SHELL.WIND, p.x, p.y, p.z, r * 1.1, AIR, on * 0.8, 0, seed + 2)
     } else {
-      h.blobs.now(p.x, p.y, p.z, r * 0.8, pal, seed, 0.25, 1.3, 0.15, -fx, 0.2, -fz, 0.9)
+      if (pal.kind === 'lightning') for (let n = emitN(dt * 30 * h.amount); n > 0; n--) this.v.bolt(p.x, p.y, p.z, p.x + S() * 0.55 * (1 + pw), p.y + S() * 0.55 * (1 + pw), p.z + S() * 0.55 * (1 + pw), pal, 0.028 + pw * 0.012, 0.07)
+      else if (pal.kind === 'shadow' && emitN(dt * 40 * h.amount)) h.blobs.add(p.x, p.y, p.z, { pal, r0: r * 0.75, r1: 0.03, life: 0.28 + R() * 0.16, vx: S(), vy: 0.4 + R(), vz: S(), drag: 2, stretch: 0.7, amp: 0.5, flow: 1.3 })
+      if (pal.kind === 'lightning') h.cards.star.now(p.x, p.y, p.z, r * 3.6, r * 3.6, MODE.FACE, 0, 1, 0, Math.floor(t * 24) * 1.9, 0.2, seed, pal.core, pal.edge, 0.7, 0.9 * on)
+      else h.blobs.now(p.x, p.y, p.z, r * 0.8, pal, seed, 0.25, 1.3, 0.15, -fx, 0.2, -fz, 0.9)
       h.cards.glow.now(p.x, p.y, p.z, r * 5, r * 5, MODE.FACE, 0, 1, 0, 0, 0.1, seed, pal.mid, pal.edge, 1, 0.4 * on)
     }
     h.light(p.x, p.y, p.z, pal.light, (pal.kind === 'fire' ? 16 : 7) * pw * on, 6)
@@ -201,7 +204,18 @@ export class Attacks {
       this.at(f, hit.to[0], hit.to[1], (hit.to[2] - 0.35) * reach, mid)
       h.cards.ring.add(tip.x, tip.y, tip.z, { life: 0.2, w0: 0.4, w1: 1.5 + pw * 0.7, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: fx, ay: 0.001, az: fz, add: 0.35, vx: fx * 4, vz: fz * 4 })
     }
-    const half = (0.25 + pw * 0.25) * (pal.kind === 'air' ? 1.15 : 1)
+    if (pal.kind === 'lightning') {
+      // the arc breaks into teeth, like a bolt
+      const round = path
+      path = (u, o) => {
+        round(u, o)
+        const q = u * 5.5, saw = (q - Math.floor(q)) * 2 - 1, k = (Math.floor(q) % 2 ? -saw : saw) * (0.1 + pw * 0.14) * Math.sin(Math.min(1, u * 1.1) * Math.PI) ** 0.5
+        PD.copy(o).sub(mid)
+        const l = PD.length() || 1
+        o.addScaledVector(PD, k / l)
+      }
+    }
+    const half = (0.25 + pw * 0.25) * (pal.kind === 'air' ? 1.15 : pal.kind === 'lightning' ? 0.62 : 1)
     const st = styleOf(pal)
     if (pal.kind === 'water') {
       this.flow(path, 0.1 + pw * 0.1, rev, 0.34 + pw * 0.14)
@@ -259,7 +273,11 @@ export class Attacks {
         else h.blobs.add(x + S() * 0.25, y + S() * 0.25, z + S() * 0.25, { pal: DUST, lit: 1, r0: 0.06 * pw, r1: (0.12 + R() * 0.2) * pw, life: 0.4 + R() * 0.25, delay, vx: tx * 0.3, vy: 0.4, vz: tz * 0.3, drag: 3, amp: 0.4, flow: 0.1, hold: 0.15 })
       } else if (pal.kind === 'air') {
         if (k % 4 === 0) v.leaves(x, y, z, 1, 3)
-      } else h.cards.dot.add(x, y, z, { life: 0.25 + R() * 0.25, delay, w0: 0.12 * pw, w1: 0.02, a: pal.core, b: pal.edge, vx: tx * 0.4, vy: ty * 0.4, vz: tz * 0.4, drag: 2 })
+      } else if (pal.kind === 'lightning' && k % 3 === 0) {
+        path(Math.min(1, u + 0.22), PC)
+        v.bolt(x, y, z, PC.x + S() * 0.25, PC.y + S() * 0.25, PC.z + S() * 0.25, pal, 0.03 + pw * 0.012, 0.12)
+      } else if (pal.kind === 'shadow' && k % 2) h.blobs.add(x, y, z, { pal, r0: (0.08 + R() * 0.08) * pw, r1: 0.02, life: 0.26 + R() * 0.26, delay, vx: tx * 0.4 + S(), vy: ty * 0.3 + 0.6 + R(), vz: tz * 0.4 + S(), drag: 3, g: -1, stretch: 0.9, amp: 0.5, flow: 1.2 })
+      else h.cards.dot.add(x, y, z, { life: 0.25 + R() * 0.25, delay, w0: 0.12 * pw, w1: 0.02, a: pal.core, b: pal.edge, vx: tx * 0.4, vy: ty * 0.4, vz: tz * 0.4, drag: 2 })
     }
   }
 
@@ -277,7 +295,12 @@ export class Attacks {
       h.cards.ring.add(p.x + fx * i * 0.5, p.y, p.z + fz * i * 0.5, { life: 0.3, delay: i * 0.04, w0: 0.6, w1: 2.6 + i * 0.5, a: AIR.core, b: AIR.edge, mode: MODE.FLAT, ax: fx, ay: 0.001, az: fz, vx: fx * 8, vz: fz * 8, drag: 2, add: 0.25 })
       v.swirl(p.x + fx * i, p.y, p.z + fz * i, 0.9, AIR, 0.35)
     }
-    else v.pieces(p.x, p.y, p.z, 1, pal, fx * 1.5, 0.1, fz * 1.5)
+    else {
+      v.pieces(p.x, p.y, p.z, 1, pal, fx * 1.5, 0.1, fz * 1.5)
+      if (pal.kind === 'lightning') for (let i = 0; i < 4; i++) v.bolt(p.x, p.y, p.z, p.x + fx * (3 + R() * 2) + S() * 1.1, p.y + S() * 0.8, p.z + fz * (3 + R() * 2) + S() * 1.1, pal, 0.08, 0.14 + i * 0.02)
+      // a black gust straight ahead
+      else if (pal.kind === 'shadow') for (let i = Math.round(12 * h.amount); i > 0; i--) h.blobs.add(p.x, p.y, p.z, { pal, r0: 0.18 * k, r1: 0.36 * k * (0.6 + R() * 0.6), life: 0.3 + R() * 0.25, delay: i * 0.008, vx: fx * (6 + R() * 7) + S() * 2, vy: S() * 1.4 + 0.4, vz: fz * (6 + R() * 7) + S() * 2, drag: 3.4, stretch: 0.7, amp: 0.5, flow: 1.1, hold: 0.2 })
+    }
   }
 
   /** A heavy blow reaches the floor. */
@@ -287,6 +310,7 @@ export class Attacks {
     if (pal.kind === 'water') v.splash(x, y, z, 1.1)
     else if (pal.kind === 'fire') this.wave(x, y, z, 0.3, 1.5, 0.16, 0.45, 0.8)
     else if (pal.kind === 'air') v.windBurst(x, y + 0.5, z, 1.4)
+    else if (pal.kind === 'lightning' || pal.kind === 'shadow') v.pieces(x, y + 0.3, z, 0.9 * pw, pal)
     else if (pal.kind === 'earth') {
       // jets of dust and teeth of rock around the fist
       for (let k = 0; k < 6; k++) {
@@ -456,3 +480,4 @@ export class Attacks {
 const PA = new THREE.Vector3()
 const PB = new THREE.Vector3()
 const PC = new THREE.Vector3()
+const PD = new THREE.Vector3()

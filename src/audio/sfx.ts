@@ -2,7 +2,7 @@
 // low, short and dark. No rising beeps, no bells in the fight.
 import type { Synth, Out } from './synth'
 
-export type ElementSound = 'fire' | 'water' | 'earth' | 'air' | 'spark' | 'blade'
+export type ElementSound = 'fire' | 'water' | 'earth' | 'air' | 'spark' | 'blade' | 'bolt' | 'shadow'
 
 export const sfx = {
   whoosh(s: Synth, o: Out, w: number): void {
@@ -60,6 +60,13 @@ export const sfx = {
     } else if (e === 'air') {
       s.hit(o, 'gust', g, r * 0.7)
       s.hit(o, 'gust', g * 0.6, r * 1.1, 0.12)
+    } else if (e === 'bolt') sfx.crack(s, o, 0.35 + w * 0.65)
+    else if (e === 'shadow') {
+      // the air is pulled in, then a dull weight
+      s.hiss(o, { f: 900, to: 180, dur: 0.34, gain: 0.3 * g + 0.1, type: 'lowpass', attack: 0.24 })
+      s.tone(o, { f: 92, to: 41, dur: 0.6, gain: 0.3, type: 'sawtooth', lp: 380, attack: 0.05, vib: 6 })
+      s.hit(o, 'thump', g * 0.8, 0.6, 0.18)
+      s.hit(o, 'roar', g * 0.22, 0.55, 0.1, 600)
     } else if (e === 'blade') {
       s.hit(o, 'gust', g * 0.8, 1.7)
       s.hiss(o, { f: 2600, to: 4600, dur: 0.13, gain: 0.12, q: 3, attack: 0.02 })
@@ -69,6 +76,13 @@ export const sfx = {
       s.hit(o, 'gust', g * 0.8, r * 0.8)
       s.hit(o, 'thump', g * 0.6, 0.8, 0.05)
     }
+  },
+  /** Lightning: a dry crack of a few milliseconds, then thunder that rolls away. */
+  crack(s: Synth, o: Out, w: number): void {
+    s.hiss(o, { f: 5200, to: 900, dur: 0.05, gain: 0.3 + w * 0.3, type: 'highpass', attack: 0.001 })
+    for (let k = 0; k < 3; k++) s.hiss(o, { f: 2600 - k * 500, dur: 0.028, gain: 0.26 * w + 0.1, q: 1.2, at: 0.035 + k * 0.045, attack: 0.001 })
+    s.hit(o, 'slam', 0.35 + w * 0.5, 1.15 - w * 0.2)
+    s.hit(o, 'boom', 0.25 + w * 0.6, 1.05 - w * 0.35, 0.05)
   },
   beam(s: Synth, o: Out): void {
     s.hit(o, 'boom', 0.55, 1.1)
@@ -131,6 +145,8 @@ export const sfx = {
       s.hiss(o, { f: 130, to: 480, dur: d, gain: 0.7, type: 'lowpass', rate: 0.45, attack: d * 0.7 })
       for (let k = 0; k < 6; k++) s.hiss(o, { f: 420 + k * 130, dur: 0.05, gain: 0.3, q: 6, at: 0.08 + k * 0.11, attack: 0.001 })
     } else if (e === 'air') s.hiss(o, { f: 420, to: 3000, dur: d, gain: 0.4, q: 4.5, attack: d * 0.75 })
+    else if (e === 'bolt') for (let k = 0; k < 9; k++) s.hiss(o, { f: 3000 + (k % 3) * 900, dur: 0.03, gain: 0.12 + k * 0.03, q: 1.5, type: 'highpass', at: 0.05 + k * 0.08 - k * k * 0.002, attack: 0.001 })
+    else if (e === 'shadow') s.hiss(o, { f: 1600, to: 160, dur: d, gain: 0.5, type: 'lowpass', attack: d * 0.8 })
     else if (e === 'blade') s.hiss(o, { f: 2200, to: 7000, dur: d, gain: 0.2, q: 5, attack: d * 0.8 })
     else s.hiss(o, { f: 500, to: 4600, dur: d, gain: 0.28, q: 1.4, attack: d * 0.8 })
   },
@@ -152,6 +168,10 @@ export const sfx = {
     } else if (e === 'air') {
       s.hiss(o, { f: 600, to: 3600, dur: 1, gain: 0.45, q: 3, attack: 0.2 })
       if (lv >= 2) for (let k = 0; k < 3; k++) s.hiss(o, { f: 5200, to: 700, dur: 0.12, gain: 0.5, type: 'highpass', at: k * 0.07, attack: 0.001 })
+    } else if (e === 'bolt') {
+      sfx.crack(s, o, 1)
+      for (let k = 0; k < 2 + lv; k++) s.hiss(o, { f: 4800, to: 900, dur: 0.07, gain: 0.4, type: 'highpass', at: 0.16 + k * 0.11, attack: 0.001 })
+      s.hit(o, 'boom', 0.6, 0.55, 0.3)
     } else {
       s.tone(o, { f: 220, to: 55, dur: 0.6, gain: 0.2, type: 'sawtooth', lp: 1600 })
       s.hiss(o, { f: 2600, to: 600, dur: 0.7, gain: 0.35, q: 1 })
@@ -198,7 +218,7 @@ export const sfx = {
     s.tone(o, { f: 1320, dur: 0.04, gain: 0.04, type: 'triangle' })
   },
   /** The size of the animal: stone is the biggest, wind the lightest. */
-  throat: (e: ElementSound): number => (e === 'earth' ? 0.76 : e === 'water' ? 0.9 : e === 'air' ? 1.12 : 0.98),
+  throat: (e: ElementSound): number => (e === 'earth' ? 0.76 : e === 'water' ? 0.9 : e === 'air' ? 1.12 : e === 'shadow' ? 0.82 : 0.98),
   /** two of them see each other */
   challenge(s: Synth, o: Out, e: ElementSound): void {
     s.hit(o, 'dragon', 1.1, sfx.throat(e))
@@ -236,6 +256,7 @@ export const sfx = {
     if (e === 'fire') s.hit(o, 'flame', 0.5, 0.8, 0.9)
     else if (e === 'water') s.hit(o, 'splash', 0.4, 0.75, 1.3)
     else if (e === 'earth') s.hit(o, 'stone', 0.55, 0.9, 0.9)
+    else if (e === 'bolt') sfx.crack(s, o, 0.6)
     else s.hit(o, 'gust', 0.6, 0.6, 0.9)
   },
   /** The element runs together in the sky: a rumble that climbs, sec seconds long. */
@@ -254,6 +275,8 @@ export const sfx = {
     if (e === 'water') s.hit(o, 'splash', 0.9, 0.7, 0.03)
     else if (e === 'earth') s.hit(o, 'stone', 0.8, 0.75, 0.05)
     else if (e === 'air') s.hit(o, 'gust', 0.9, 0.5, 0.04)
+    else if (e === 'bolt') sfx.crack(s, o, 1)
+    else if (e === 'shadow') s.hit(o, 'boom', 0.8, 0.5, 0.05)
     else s.hit(o, 'flame', 0.8, 0.7, 0.04)
   },
   /** Water dies on fire: a long hiss with weight under it. */

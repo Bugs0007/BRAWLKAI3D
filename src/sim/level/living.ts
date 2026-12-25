@@ -649,7 +649,7 @@ export function hurtWorld(w: World, x: number, y: number, z: number, r: number, 
     const b = w.geo.obbs[lw[i]!.obb]!
     if (x < b.min.x - r || x > b.max.x + r || y < b.min.y - r || y > b.max.y + r || z < b.min.z - r || z > b.max.z + r) continue
     ws.hp -= dmg * (elem === 3 ? 1.5 : 1)
-    if (elem === 1 && lw[i]!.flammable && ws.burn === 0) ws.burn = 1
+    if ((elem === 1 || elem === 5) && lw[i]!.flammable && ws.burn === 0) ws.burn = 1
     if (ws.hp <= 0) destroyWall(w, i)
   }
   for (const p of lv.props) {
@@ -672,7 +672,7 @@ export function hurtWorld(w: World, x: number, y: number, z: number, r: number, 
   for (const o of lv.objs) {
     if (sq(o.x - x) + sq(o.z - z) > sq(r + o.r + 1.5)) continue
     if (o.kind === OBJ.ICE_WALL) {
-      if (elem === 1) {
+      if (elem === 1 || elem === 5) {
         o.hp = 0 // fire melts ice at once into a water pool
         spawnObject(w, o.owner, OBJ.STEAM, o.x, o.y, o.z, 0, 2, 1, 2, 1, 1)
       } else if (elem === 3 && dmg >= 8) o.hp = 0
@@ -759,6 +759,7 @@ export function explodeEnv(w: World, e: { x: number; y: number; z: number; r: nu
     p.rest = 0
   }
   hurtWorld(w, e.x, e.y, e.z, e.r, e.dmg, 1)
+  w.events.push({ kind: 'boom', f: -1, x: e.x, y: e.y, z: e.z, a: e.r, src: 1 })
   for (let i = 0; i < e.fire; i++) addFire(w, e.x + (next(w.rng) - 0.5) * e.r, e.y - 0.5, e.z + (next(w.rng) - 0.5) * e.r, 4)
   crater(w, e.x, e.z, e.r * 0.5, 0.5)
 }

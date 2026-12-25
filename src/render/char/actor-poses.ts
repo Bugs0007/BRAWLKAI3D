@@ -1,8 +1,10 @@
-// Key poses of the four finished heroes and the timing between them: stances, attacks, kicks, casts, air and element poses.
+// Key poses of the finished heroes and the timing between them: stances, attacks, kicks, casts, air and element poses.
 // All poses are numbers for actor-rig.ts. Attacks are written for the right side and mirrored for the left.
 import { AT, lerpParams, mirror, NP, pose, type Key, type Params } from './actor-rig'
 
-export type HeroId = 'ember' | 'tide' | 'gale' | 'boulder'
+import { AWAKENS_OF, CASTS_OF, CLAWS, GUARDS, HOLDS_OF, MOVES_OF, OWN_OF, STANCES, WIN_OF } from './poses-more'
+
+export type HeroId = 'ember' | 'tide' | 'gale' | 'boulder' | 'volt' | 'umbra'
 const ZERO: Params = new Float64Array(NP)
 
 /** Neutral: arms down, feet under the hips. */
@@ -37,12 +39,15 @@ export const STANCE: Record<HeroId, Params> = {
     hr: [0.26, -0.50, 0.42], er: [1, -0.25, -0.5], wr: [-0.9, 0], hl: [-0.30, -0.36, 0.52], el: [-1, -0.25, -0.4], wl: [-0.9, 0], g: [1, 1],
     fl: [-0.40, 0, 0.14], tl: [0, 0.42], fr: [0.42, 0, -0.14], tr: [0, -0.62], kl: 0.45, kr: 0.45,
   }),
+  volt: pose(N, STANCES.volt),
+  umbra: pose(N, STANCES.umbra),
 }
 const GUARD: Record<HeroId, Key> = {
   ember: { p: [0, -0.20, -0.06], pr: [0.12, -0.4, 0], s: [0.22, 0.2, 0], h: [0.18, 0, 0], hr: [-0.32, 0.18, 0.40], hl: [0.32, 0.16, 0.46], er: [0.5, -1, 0.2], el: [-0.5, -1, 0.2], wr: [-0.2, 0], wl: [-0.2, 0], g: [1, 1] },
   tide: { p: [0, -0.18, -0.08], pr: [0.05, -0.2, 0], s: [0.05, 0.1, 0], hr: [-0.12, 0.10, 0.72], hl: [0.12, 0.22, 0.70], er: [0.8, -0.8, 0], el: [-0.8, -0.8, 0], wr: [-0.6, 1.1], wl: [-0.6, 1.1], g: [-1, -1] },
   gale: { p: [0, -0.16, -0.05], pr: [0.05, -0.5, 0], s: [0.10, 0.2, 0], hr: [-0.28, 0.16, 0.56], hl: [0.05, -0.05, 0.74], er: [0.8, -0.8, 0], el: [-0.8, -0.8, 0], wr: [-0.9, 0.9], wl: [-0.3, 1.0], g: [-1, -1] },
   boulder: { p: [0, -0.24, 0], pr: [0.10, 0, 0], s: [0.25, 0, 0], h: [0.25, 0, 0], hr: [-0.40, 0.20, 0.42], hl: [0.40, 0.16, 0.50], er: [0.7, -1, 0.3], el: [-0.7, -1, 0.3], wr: [0.1, 0], wl: [0.1, 0], g: [1, 1] },
+  ...GUARDS,
 }
 export const guardPose = (h: HeroId): Params => cached(`guard:${h}`, () => pose(STANCE[h], GUARD[h]))
 
@@ -73,6 +78,7 @@ const lunge: Key = { fl: [-0.12, 0, 0.56], tl: [0, 0.05], fr: [0.20, 0.03, -0.52
 const horse: Key = { fl: [-0.46, 0, 0.30], tl: [0, 0.40], fr: [0.46, 0, -0.26], tr: [0.1, -0.60], kl: 0.5, kr: 0.5 }
 
 const ATTACKS = {
+  ...(CLAWS as unknown as Record<keyof typeof CLAWS, Strike>),
   // --- fists
   cross: { // Ember: the straight right, all from the back foot
     wind: { p: [0.02, -0.20, -0.14], pr: [0.02, -1.05, -0.06], s: [0.05, -0.45, 0], h: [0.08, 0, 0], hr: [0.10, -0.02, 0.02], er: [0.9, -0.2, -0.9], wr: [-0.6, 0], hl: [0.06, 0.10, 0.62], el: [-0.6, -1, 0], g: [1, 1] },
@@ -172,6 +178,16 @@ const ATTACKS = {
     hit: { ...horse, p: [-0.04, -0.04, 0.16], pr: [-0.20, 0.45, -0.06], s: [-0.30, 0.75, -0.10], h: [-0.35, 0, 0], hr: [-0.12, 0.94, 0.42], er: [0.7, -0.4, 0.7], wr: [1.5, 0], hl: [-0.55, -0.45, -0.30], el: [-0.8, 0, -0.8], g: [1, 1], fl: [-0.32, 0.03, 0.26], tl: [0.4, 0.4], fr: [0.34, 0.06, -0.16], tr: [0.9, -0.4] },
     after: { ...horse, p: [-0.04, 0.02, 0.14], pr: [-0.30, 0.75, -0.06], s: [-0.38, 0.90, -0.10], h: [-0.45, 0, 0], hr: [-0.24, 1.0, 0.10], er: [0.8, 0, 0.6], wr: [1.5, 0], hl: [-0.60, -0.45, -0.35], el: [-0.8, 0, -0.8], g: [1, 1], fl: [-0.32, 0.04, 0.26], tl: [0.5, 0.4], fr: [0.34, 0.08, -0.16], tr: [0.9, -0.4] },
   },
+  elbow: { // Ember: steps in and turns, the point of the elbow leads
+    wind: { p: [0.05, -0.22, -0.04], pr: [0.05, -1.00, 0.04], s: [0.05, -0.55, 0], h: [0.05, 0, 0], hr: [0.34, 0.12, -0.10], er: [0.8, 0.5, -0.6], wr: [-0.8, 0], hl: [0.04, 0.12, 0.55], el: [-0.6, -1, 0], g: [1, 1] },
+    hit: { ...lunge, p: [-0.05, -0.24, 0.40], pr: [0.20, 1.05, 0.06], s: [0.10, 0.95, 0.12], h: [0, 0, 0.1], hr: [-0.46, 0.12, 0.20], er: [0.55, 0.15, 1], wr: [-1.2, 0], hl: [-0.20, -0.10, -0.15], el: [-0.7, -0.4, -1], g: [1, 1] },
+    after: { ...lunge, p: [-0.06, -0.26, 0.42], pr: [0.24, 1.35, 0.06], s: [0.12, 1.10, 0.14], hr: [-0.60, 0.08, 0.02], er: [0.35, 0.2, 1], hl: [-0.24, -0.12, -0.24], el: [-0.7, -0.4, -1], g: [1, 1] },
+  },
+  knee: { // both hands pull him down, the knee comes up
+    wind: { p: [0, -0.14, -0.10], pr: [0.22, -0.2, 0], s: [0.12, 0, 0], ar: 1, fr: [0.12, 0.12, -0.42], tr: [0.9, 0], fl: [-0.08, 0, 0.12], hr: [0.12, 0.22, 0.74], hl: [-0.12, 0.22, 0.74], er: [1, -0.4, 0], el: [-1, -0.4, 0], g: [1, 1] },
+    hit: { p: [0, 0.06, 0.26], pr: [-0.34, 0.15, 0], s: [0.40, 0, 0], h: [0.15, 0, 0], ar: 1, fr: [0.05, 0.78, 0.26], tr: [1.3, 0], fl: [-0.07, 0.06, 0.02], tl: [0.9, 0.2], hr: [0.16, -0.16, 0.42], hl: [-0.16, -0.16, 0.42], er: [1, 0, -0.6], el: [-1, 0, -0.6], g: [1, 1] },
+    smear: 'leg',
+  },
   shoulder: {
     wind: { p: [0, -0.30, -0.16], pr: [0.35, -0.70, 0], s: [0.2, -0.45, 0], hr: [0.30, -0.35, -0.15], hl: [-0.1, -0.1, 0.45], g: [1, 1], fl: [-0.24, 0, 0.24], fr: [0.30, 0, -0.34] },
     hit: { p: [0, -0.40, 0.34], pr: [0.55, 1.00, 0.05], s: [0.22, 0.45, 0.20], h: [0.20, 0, 0], hr: [-0.46, -0.10, 0.12], er: [0.6, -0.3, 1], wr: [-1, 0], hl: [-0.30, -0.50, -0.55], el: [-0.5, 0, -1], g: [1, 1], fl: [-0.22, 0.03, -0.44], tl: [0.8, 0.2], fr: [0.24, 0, 0.52], tr: [0, -0.1] },
@@ -248,10 +264,11 @@ export const both = (a: AttackName): boolean => (ATTACKS[a] as Strike).smear ===
 
 /** Each hero's own way to throw each move of the set. */
 export const MOVE_POSES: Record<HeroId, Record<string, AttackName>> = {
-  ember: { light0: 'cross', light1: 'body', light2: 'kickRound', light3: 'kickAxe', heavy: 'haymaker', airLight: 'cross', airLight0: 'cross', airLight1: 'uppercut', airLight2: 'kickRound', airLight3: 'meteorHeel', dashAtk: 'cross', launcher: 'kickRise', slam: 'meteorHeel', counter: 'uppercut' },
-  tide: { light0: 'lash', light1: 'lash', light2: 'kickSweep', light3: 'wave', heavy: 'wave', airLight: 'lash', airLight0: 'lash', airLight1: 'lash', airLight2: 'kickSweep', airLight3: 'wave', dashAtk: 'lashTurn', launcher: 'geyser', slam: 'wave', counter: 'spinArms' },
-  gale: { light0: 'palm', light1: 'palm', light2: 'kickHop', light3: 'crane', light4: 'kickSpin', heavy: 'doublePalm', airLight: 'palm', airLight0: 'palm', airLight1: 'crane', airLight2: 'kickHop', airLight3: 'kickSpin', dashAtk: 'dive', launcher: 'kickFlash', slam: 'stomp', counter: 'pushPalm' },
-  boulder: { light0: 'slug', light1: 'overhead', heavy: 'overhead', airLight: 'slug', airLight0: 'slug', airLight1: 'slug', airLight2: 'kickFront', airLight3: 'overhead', dashAtk: 'shoulder', launcher: 'quarry', slam: 'overhead', counter: 'slug' },
+  ember: { light0: 'cross', light1: 'body', light2: 'kickRound', light3: 'body', light4: 'elbow', light5: 'kickAxe', heavy: 'haymaker', airLight: 'cross', airLight0: 'cross', airLight1: 'uppercut', airLight2: 'kickRound', airLight3: 'meteorHeel', dashAtk: 'cross', launcher: 'kickRise', slam: 'meteorHeel', counter: 'uppercut' },
+  tide: { light0: 'lash', light1: 'lash', light2: 'kickSweep', light3: 'lash', light4: 'lashTurn', light5: 'wave', heavy: 'wave', airLight: 'lash', airLight0: 'lash', airLight1: 'lash', airLight2: 'kickSweep', airLight3: 'wave', dashAtk: 'lashTurn', launcher: 'geyser', slam: 'wave', counter: 'spinArms' },
+  gale: { light0: 'palm', light1: 'palm', light2: 'kickHop', light3: 'palm', light4: 'kickRound', light5: 'crane', light6: 'kickSpin', heavy: 'doublePalm', airLight: 'palm', airLight0: 'palm', airLight1: 'crane', airLight2: 'kickHop', airLight3: 'kickSpin', dashAtk: 'dive', launcher: 'kickFlash', slam: 'stomp', counter: 'pushPalm' },
+  boulder: { light0: 'slug', light1: 'slug', light2: 'shoulder', light3: 'overhead', heavy: 'overhead', airLight: 'slug', airLight0: 'slug', airLight1: 'slug', airLight2: 'kickFront', airLight3: 'overhead', dashAtk: 'shoulder', launcher: 'quarry', slam: 'overhead', counter: 'slug' },
+  ...MOVES_OF,
 }
 
 /** The pose set for a move: the hero's own one for the slot, else by the style in the data. */
@@ -792,6 +809,7 @@ export const CASTS: Record<HeroId, Cast[]> = {
       arms: true,
     },
   ],
+  ...CASTS_OF,
 }
 const castKey = (h: HeroId, slot: number, part: 'wind' | 'act' | 'next' | 'end', i: number): Params => cached(`cast:${h}:${slot}:${part}:${i}`, () => pose(STANCE[h], CASTS[h][slot]![part]![i]![1]))
 
@@ -880,6 +898,7 @@ const HOLDS: Record<HeroId, [Hold, Hold]> = {
       from: { ...horse, p: [0, -0.46, 0], pr: [0.26, 0, 0], s: [0.10, 0, 0], h: [0, 0, 0], ...arms([0.36, -0.30, 0.62], [-0.36, -0.30, 0.62]), er: [1, -0.3, -0.3], el: [-1, -0.3, -0.3], wr: [1.6, 0.4], wl: [1.6, 0.4], g: [0.7, 0.7] },
       to: { ...horse, p: [0, -0.38, -0.10], pr: [-0.12, 0, 0], s: [-0.30, 0, 0], h: [-0.08, 0, 0], ...arms([0.82, 0.14, 0.32], [-0.82, 0.14, 0.32]), er: [0.7, -1, -0.3], el: [-0.7, -1, -0.3], wr: [1.6, 0.2], wl: [1.6, 0.2], g: [1, 1] } },
   ],
+  ...HOLDS_OF,
 }
 export const HOLD_FROM = 0.16
 /** E or F is held: t = seconds since the power left. Mixes the carrying pose into o. True when the hero holds something. */
@@ -969,6 +988,7 @@ const AWAKENS: Record<HeroId, Awaken> = {
       [0.06, { ...horse, p: [0, 0.00, 0], pr: [-0.26, 0, 0], s: [-0.54, 0, 0], h: [-0.55, 0, 0], ...arms([0.70, 0.62, 0.02], [-0.70, 0.62, 0.02]), er: [1, -0.6, 0], el: [-1, -0.6, 0], wr: [1.6, 0], wl: [1.6, 0], g: [1, 1], fl: [-0.46, 0.02, 0.10], tl: [0.2, 0.4], fr: [0.46, 0.02, -0.10], tr: [0.2, -0.5] }],
       [0.32, { ...horse, p: [0, -0.24, 0], pr: [-0.10, 0, 0], s: [-0.40, 0, 0], h: [-0.38, 0, 0], ...arms([0.62, 0.10, 0.20], [-0.62, 0.10, 0.20]), er: [1, -0.7, -0.1], el: [-1, -0.7, -0.1], wr: [1.6, 0], wl: [1.6, 0], g: [1, 1], fl: [-0.46, 0, 0.10], tl: [0, 0.4], fr: [0.46, 0, -0.10], tr: [0, -0.5] }]],
   },
+  ...AWAKENS_OF,
 }
 /** wind: 0..1 of the wind up, or -1 after the burst. burst: seconds since the burst. */
 export function awakenPose(o: Params, h: HeroId, wind: number, burst: number, start: Params, clock: number, out?: AttackOut): Params {
@@ -1098,6 +1118,7 @@ const OWN: Record<HeroId, Partial<Record<MoveName, Key>>> = {
     fly: { hr: [-0.05, 0.96, 0.18], er: [1, 0, 0.2], wr: [-1.2, 0], hl: [-0.50, -0.62, 0.10], g: [1, 1], fr: [0.14, 0.02, -0.14], fl: [-0.16, 0.24, -0.02] },
     follow: { hl: [-0.55, -0.45, -0.20], fr: [0.18, 0.10, -0.16], fl: [-0.22, 0.42, 0.10] },
   },
+  ...OWN_OF,
 }
 
 export const movePose = (h: HeroId, m: MoveName, side = 1): Params => cached(`${m}:${h}:${side > 0 ? 1 : -1}`, () => {
@@ -1110,6 +1131,7 @@ const WIN: Record<HeroId, [Key, Key]> = {
   tide: [{ p: [0, -0.1, 0], pr: [0, -0.4, 0], hr: [0.3, 0.5, 0.3], hl: [-0.5, 0.1, 0.4], g: [-0.8, -0.8] }, { p: [0.03, -0.01, 0], pr: [0, 0.10, 0.04], s: [0, -0.1, -0.04], h: [0.06, 0, -0.08], hr: [-0.42, -0.20, 0.34], er: [0.9, -0.6, -0.2], wr: [-1.6, 0.2], hl: [0.42, -0.24, 0.40], el: [-0.9, -0.6, -0.1], wl: [-1.6, 0.2], g: [0, 0], fl: [-0.10, 0, 0.14], tl: [0, 0.35], fr: [0.12, 0, -0.04], tr: [0, -0.3] }],
   gale: [{ p: [0, -0.3, 0], pr: [0.2, 0, 0], s: [0.3, 0, 0], g: [0, 0] }, { p: [-0.03, 0, 0], pr: [0, -0.35, -0.04], s: [-0.08, 0.1, 0.05], h: [-0.05, 0, 0.12], hr: [0.05, 0.30, 0.30], er: [1, 0.1, -0.2], wr: [0.8, 0.3], hl: [-0.10, 0.12, 0.88], el: [-0.6, -0.8, 0], wl: [0.4, 0.2], g: [-0.2, 1], fl: [-0.16, 0, 0.10], tl: [0, 0.2], fr: [0.10, 0.05, 0.02], tr: [0.7, -0.4], kr: 0.3 }],
   boulder: [{ p: [0, -0.2, 0], pr: [0.1, 0, 0], s: [0.2, 0, 0], hr: [0.2, -0.4, 0.4], hl: [-0.2, -0.4, 0.4], g: [1, 1] }, { p: [0, -0.06, 0], pr: [-0.05, 0, 0], s: [-0.20, 0, 0], h: [-0.10, 0, 0], hr: [0.42, 0.40, 0.18], er: [1, -0.15, 0], wr: [1.6, 0], hl: [-0.42, 0.40, 0.18], el: [-1, -0.15, 0], wl: [1.6, 0], g: [1, 1], fl: [-0.40, 0, 0.04], tl: [0, 0.45], fr: [0.40, 0, -0.04], tr: [0, -0.45], kl: 0.4, kr: 0.4 }],
+  ...WIN_OF,
 }
 export function victoryPose(o: Params, h: HeroId, t: number): Params {
   const a = cached(`win0:${h}`, () => pose(STANCE[h], WIN[h][0])), b = cached(`win1:${h}`, () => pose(STANCE[h], WIN[h][1]))
@@ -1155,6 +1177,26 @@ export function idlePose(o: Params, h: HeroId, t: number): Params {
     o[AT.hl + 1]! += 0.06 * Math.sin(t * 1.9 + 0.7)
     o[AT.h + 2]! += 0.05 * Math.sin(t * 1.15 + 1)
     for (const f of [AT.fl, AT.fr]) o[f + 1]! += 0.012 + 0.012 * Math.sin(t * 1.9)
+  } else if (h === 'volt') {
+    // never still: quick small hops, the low hand shakes the current out
+    const b = Math.abs(Math.sin(t * 5.2)), z = Math.max(0, Math.sin(t * 1.7)) ** 6
+    o[AT.p + 1]! += 0.045 * b - 0.015
+    o[AT.fl + 1]! += 0.03 * Math.max(0, b - 0.5)
+    o[AT.fr + 1]! += 0.03 * Math.max(0, b - 0.5)
+    o[AT.pr + 1]! += 0.05 * Math.sin(t * 2.6)
+    o[AT.hr]! += 0.018 * z * Math.sin(t * 47)
+    o[AT.hr + 1]! += 0.03 * Math.sin(t * 5.2 + 1) + 0.018 * z * Math.sin(t * 53)
+    o[AT.hl + 1]! += 0.04 * Math.sin(t * 2.6 + 0.7)
+    o[AT.h + 2]! += 0.05 * Math.sin(t * 2.6)
+  } else if (h === 'umbra') {
+    // slow as smoke; the fingers of the front hand open and close
+    o[AT.p + 1]! += 0.016 * Math.sin(t * 1.3)
+    o[AT.p]! += 0.02 * Math.sin(t * 0.8)
+    o[AT.hl + 1]! += 0.05 * Math.sin(t * 1.3 + 0.8)
+    o[AT.hl]! += 0.03 * Math.sin(t * 0.9)
+    o[AT.g + 1]! += 0.25 * Math.sin(t * 1.6)
+    o[AT.hr + 1]! += 0.03 * Math.sin(t * 1.1)
+    o[AT.h + 2]! += 0.05 * Math.sin(t * 0.7)
   } else {
     // heavy breath, the shoulders rise, sometimes he rolls them
     o[AT.p + 1]! += 0.018 * br

@@ -14,7 +14,9 @@ import { EYE } from './fx/cards'
 import { GameMaster, MasterBar } from './master'
 import { ANNOUNCER, loadVoices } from '../audio/voice'
 import { soundHint } from './ui/soundhint'
+import { Beat } from './clock'
 import { Glide } from './glide'
+import { Steady } from './steady'
 import { Keeper } from './vantage'
 import { Entrance } from './entrance'
 import { Pov } from './pov'
@@ -224,7 +226,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
   if (!lab && !opts.capture && !opts.script) void loadVoices([...world.fighters.map(f => f.hero), 'you'])
   // the game master says what happens (a replay has its own, in the picture: cine/overlay.ts)
-  const announced = ANNOUNCER && !cine && !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial
+  const announced = (ANNOUNCER || director !== null) && !cine && !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial
   const masterBar = announced ? new MasterBar(document.body, new GameMaster(director ? -1 : 0), director !== null) : null
   // the film camera travels between two shots (glide.ts)
   const glide = new Glide(), keeper = new Keeper(), glideA = new THREE.Vector3(), glideB = new THREE.Vector3(), headM = new THREE.Matrix4()
@@ -492,10 +494,11 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   let last = performance.now()
   let fps = 60
   let ghostTimer = 0
+  const beat = new Beat(), steady = new Steady(), subject = new THREE.Vector3()
   const target = new THREE.Vector3()
   const loop = (now: number): void => {
     const frameMs = now - last
-    const dt = Math.min(0.25, frameMs / 1000)
+    const dt = beat.next(frameMs)
     last = now
     fps += (1000 / Math.max(1, frameMs) - fps) * 0.05
 
@@ -570,7 +573,20 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       masterBar?.update(dt)
       replayHud?.overlay.master.update(dt)
     }
-    post.punch.value = Math.max(post.punch.value, views.punch * 0.35)
+    post.punch.value = Math.max(post.punch.value, views.punch * (director ? 0.15 : 0.3))
+    // explosions shake the hand that holds the camera
+    if (views.blow.k > 0.03) {
+      const b = views.blow
+      if (director) {
+        director.bump(b.k, b.x, b.y, b.z)
+        if (b.k > 0.6) director.quake(b.k * 0.7, b.x, b.y, b.z)
+      } else {
+        const near = Math.max(0, 1 - rig.camera.position.distanceTo(cd.set(b.x, b.y, b.z)) / 48)
+        rig.shake(b.k * near)
+        if (b.k > 0.45) rig.quake(b.k * 0.55 * near)
+      }
+      b.k = 0
+    }
     // a falling building reaches the ground: that is when it shakes and sounds
     const boom = Boom.current, bk = world.level.k ?? 1
     if (boom && boom.thud > 0.04) {
@@ -613,11 +629,11 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         for (const q of director.feet) q.copy(entrance.at)
       }
     } else if (director) {
-      director.shakeK = inputSettings.shake * 0.55 // a film: calmer than in the hands of a player
+      director.shakeK = inputSettings.shake * 0.45 // a film: calmer than in the hands of a player
       const cdt = opts.capture ? fxdt : dt
       director.update(world, drawnAt, cdt, rig.camera, clear, floorAt, hard)
       if (director.pov) {
-        pov.update(director.eyes ? 'eyes' : 'play', world, director.who, drawnAt(director.who, povAt), cdt, clear, drawnAt, floorAt, inputSettings.shake)
+        pov.update(director.eyes ? 'eyes' : 'play', world, director.who, drawnAt(director.who, povAt), cdt, clear, drawnAt, floorAt, 0)
         director.adopt(rig.camera)
         eyesOf = director.eyes ? director.who : -1
       } else pov.stop()
@@ -632,9 +648,24 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         if (cine && cine.fade > 0.96) keeper.reset()
         const shot = `${director.cuts} ${director.pov ? (director.eyes ? 'e' : 'p') + director.who : ''}`
         if (!ours) keeper.reset()
+        keeper.patience = director.patient ? 1e9 : 0.3
+        if (director.patient && director.snap) glide.reset()
+        steady.calm = director.patient
         const kept = ours ? keeper.before(world, drawnAt, director.shot.a, director.shot.b, mine, shot, dt, rig.camera, clear, floorAt) : shot
         glide.apply(rig.camera, a, kept, dt, hard, floorAt, keeper.snap)
         if (ours) keeper.after(world, drawnAt, director.shot.a, director.shot.b, keeper.age < 0 ? mine : -1, keeper.age < 0 && !director.pov ? director.sight(world) : null, dt, rig.camera, clear, mine < 0 || glide.moving || keeper.age >= 0)
+        // the last stage: no jump of a shot reaches the screen
+        if (glide.cut) steady.reset()
+        const sight = ours && keeper.age < 0 && !director.pov ? director.sight(world) : null
+        if (sight) subject.copy(sight)
+        else if (keeper.age < 0 && director.middle(subject)) {
+          // the calm picture belongs to both
+        }
+        else drawnAt(Math.max(0, Math.min(world.fighters.length - 1, ours && keeper.age >= 0 ? keeper.who : director.shot.a === mine ? director.shot.b : director.shot.a)), subject).y += 1
+        steady.apply(rig.camera, subject, mine >= 0 && keeper.age < 0 && !glide.moving, dt, floorAt, director.feels())
+        EYE.x = rig.camera.position.x
+        EYE.y = rig.camera.position.y
+        EYE.z = rig.camera.position.z
         // his head is there until the lens is in it
         if (eyesOf >= 0) {
           const inside = views.headOf(eyesOf, headM) && glideB.setFromMatrixPosition(headM).distanceTo(rig.camera.position) < 0.85

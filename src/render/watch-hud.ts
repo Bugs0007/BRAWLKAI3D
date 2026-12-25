@@ -1,7 +1,7 @@
 // Watch mode: two bots fight, you watch. Big health bars like in a fighting game, film bars, and a control
 // strip that hides when the mouse rests. It has the same methods that app.ts calls on the player HUD.
 import type * as THREE from 'three/webgpu'
-import { HERO_DEFS } from '../data/heroes'
+import { HERO_DEFS, PLAYABLE } from '../data/heroes'
 import { TEAMS, writeTeams } from '../data/teams'
 import { sound } from '../audio/sound'
 import { formDef, formLevel, layerOf, POWER } from '../sim/abilities/forms'
@@ -407,7 +407,7 @@ export class WatchHud implements MatchHud {
     const row = el('div', 'row', '', this.end)
     this.button(row, 'WATCH AGAIN', 'The same fight once more, blow for blow', () => this.go({ seed: String(w.seed) })).classList.add('bk-cta')
     this.button(row, 'REMATCH', 'Same teams, a new fight', () => this.go({}))
-    this.button(row, 'MIX THE FIGHTERS', 'Same size, other fighters', () => this.go({ teams: writeTeams(this.teams.map(t => this.all.filter(f => f.team === t).map(() => FOUR[Math.floor(Math.random() * 4)]!))) }))
+    this.button(row, 'MIX THE FIGHTERS', 'Same size, other fighters', () => this.go({ teams: writeTeams(this.teams.map(t => this.all.filter(f => f.team === t).map(() => PLAYABLE[Math.floor(Math.random() * 4)]!))) }))
     this.button(row, 'MENU', 'Change the teams', () => (location.href = location.pathname))
     this.end.hidden = false
     this.root.classList.remove('rest')
@@ -431,10 +431,9 @@ export class WatchHud implements MatchHud {
   }
 }
 
-const FOUR = ['ember', 'tide', 'boulder', 'gale']
 function randomPair(): Record<string, string> {
-  const a = Math.floor(Math.random() * 4)
-  return { hero: FOUR[a]!, foe: FOUR[(a + 1 + Math.floor(Math.random() * 3)) % 4]! }
+  const n = PLAYABLE.length, a = Math.floor(Math.random() * n)
+  return { hero: PLAYABLE[a]!, foe: PLAYABLE[(a + 1 + Math.floor(Math.random() * (n - 1))) % n]! }
 }
 
 function localStorageGet(k: string): string | null {

@@ -6,7 +6,7 @@ import { heroDef } from '../data/heroes'
 import type { V3 } from './vec'
 
 /** combat act */
-export const ACT = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7, ATTACK: 8 } as const
+export const ACT = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7, ATTACK: 8, GRAB: 9 } as const
 
 export type MoveState =
   | 'ground'
@@ -213,6 +213,15 @@ export type Fighter = {
   fling: [number, number, number] // speed of that flight, m/s
   smash: number // ticks left of a SMASH flight: he breaks through walls
   brkCd: number // ticks until BREAK FREE works again
+  // grabs (combat/grab.ts)
+  hold: number // he holds this fighter: id + 1, else 0
+  held: number // he is held by this fighter: id + 1, else 0
+  holdM: number // part of the grab: HOLD.*
+  holdT: number // ticks in this part (the held one: ticks since he was caught)
+  holdN: number // the holder: blows so far. The held one: ticks that his presses took from the hold
+  holdA: number // yaw of the throw
+  noHold: number // ticks in which nobody can grab him
+  duel: number // 1: his super stands against another super (combat/clash.ts)
   castL: number // form level at the start of the cast, so a lost form does not change the running skill
 }
 
@@ -283,6 +292,14 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     cmbGap: 999,
     cmbFree: 0,
     brkCd: 0,
+    hold: 0,
+    held: 0,
+    holdM: 0,
+    holdT: 0,
+    holdN: 0,
+    holdA: 0,
+    noHold: 0,
+    duel: 0,
     born: 0,
     corpse: 0,
     fling: [0, 0, 0],

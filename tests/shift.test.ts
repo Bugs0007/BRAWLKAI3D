@@ -9,7 +9,9 @@ import { createWorld, step, type World } from '../src/sim/world'
 import { shiftName } from '../src/render/hud'
 
 const ELEMENT_HEROES = ['ember', 'tide', 'boulder', 'gale']
-const ANIME = HERO_IDS.filter(h => !ELEMENT_HEROES.includes(h))
+/** lightning and shadow step instead of riding their element */
+const STEP_HEROES = ['volt', 'umbra']
+const ANIME = HERO_IDS.filter(h => !ELEMENT_HEROES.includes(h) && !STEP_HEROES.includes(h))
 // element each anime hero had before 2026-12-04, for the "at least as good" checks
 const OLD: Record<string, 'fire' | 'earth' | 'water' | 'air'> = {
   ash: 'fire', asta: 'earth', byakuya: 'air', goku: 'air', ichigo: 'air', jiren: 'earth', law: 'air', luffy: 'earth', naruto: 'air', rukia: 'water', sanji: 'fire', sasuke: 'air', vegeta: 'air', yami: 'earth', yuno: 'air', zoro: 'air',

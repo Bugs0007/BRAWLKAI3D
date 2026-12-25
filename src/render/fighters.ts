@@ -1,6 +1,7 @@
 // Fighter views: code-built toon characters driven by mocap clips.
 // Reads sim state, interpolates between the last two ticks, adds squash and
 // stretch from events and simple shapes for the Shift moves.
+import { elemOf } from './elem'
 import { bodyScale } from '../sim/abilities/forms'
 import { clipMeta } from './char/clipmeta'
 import * as THREE from 'three/webgpu'
@@ -27,7 +28,7 @@ import { makeHub } from './fx/hub'
 import { FighterFx } from './fx/fighterfx'
 import { REBIRTH } from '../sim/combat/rebirth'
 
-const ELEMENT_COLOR: Record<string, number> = { fire: 0xe0603a, water: 0x3a8fe0, earth: 0xa07a4a, air: 0xbfe3ee }
+const ELEMENT_COLOR: Record<string, number> = { fire: 0xe0603a, water: 0x3a8fe0, earth: 0xa07a4a, air: 0xbfe3ee, lightning: 0xffd23a, shadow: 0x7a3ae0 }
 
 /** the parts of the body, from joint to joint */
 const BODY: [string, string][] = [['pelvis', 'spine_03'], ['spine_01', 'neck_01'], ['spine_03', 'Head'], ['upperarm_l', 'lowerarm_l'], ['lowerarm_l', 'hand_l'], ['upperarm_r', 'lowerarm_r'], ['lowerarm_r', 'hand_r'], ['thigh_l', 'calf_l'], ['calf_l', 'foot_l'], ['thigh_r', 'calf_r'], ['calf_r', 'foot_r'], ['pelvis', 'spine_03']]
@@ -74,6 +75,10 @@ export class FighterViews {
   /** effects: see fx/fighterfx.ts (what a fighter gives off) and vfx.ts (recipes) */
   private hub
   private fx: FighterFx
+  /** the strongest explosion since the last frame: the camera shakes with it */
+  get blow(): { k: number; x: number; y: number; z: number } {
+    return this.fx.clashes.blow
+  }
   private pt = { x: 0, y: 0, z: 0, scale: 1, visible: true }
   private e = new THREE.Euler(0, 0, 0, 'YXZ')
   private m = new THREE.Matrix4()
@@ -197,7 +202,7 @@ export class FighterViews {
     const spin = new THREE.Group()
     spin.position.y = 0.85
     body.add(spin)
-    const base = ELEMENT_COLOR[f.element] ?? 0x999999
+    const base = ELEMENT_COLOR[elemOf(f)] ?? 0x999999
     const color = f.bot ? new THREE.Color(base).multiplyScalar(0.6).getHex() : base
     const ch = buildHero(f.hero)
     ch.root.position.y = -0.85

@@ -26,14 +26,14 @@ const mash = (d: ReturnType<typeof duel>, b: number, max: number, done: () => bo
 }
 
 describe('air launch combo', () => {
-  it.each(['ember', 'tide', 'boulder', 'gale'])('%s: light hits, heavy launches, he follows, the air string holds both up, the slam ends it', hero => {
+  it.each(['ember', 'tide', 'boulder', 'gale', 'volt', 'umbra'])('%s: light hits, heavy launches, he follows, the air string holds both up, the slam ends it', hero => {
     const d = duel(hero)
     const { f, t } = d
-    const need = hero === 'boulder' ? 1 : 2
+    const need = 2 // after one hit the heavy key grabs
     expect(mash(d, LIGHT, 160, () => f.strN >= need)).toBe(true)
     let followed = false
     expect(mash(d, HEAVY, 120, () => (followed ||= f.follow > 0))).toBe(true)
-    d.go(48)
+    d.go(hero === 'boulder' ? 24 : 48) // his slow blows leave less time before the other one may break free
     const hp = t.hp
     expect(f.grounded).toBe(false)
     expect(t.grounded).toBe(false)
@@ -68,7 +68,7 @@ describe('air launch combo', () => {
 })
 
 describe('air casts', () => {
-  it.each(['ember', 'tide', 'boulder', 'gale'])('%s: the dragon call holds him in the air until the dragon is out', hero => {
+  it.each(['ember', 'tide', 'boulder', 'gale', 'volt', 'umbra'])('%s: the dragon call holds him in the air until the dragon is out', hero => {
     const d = duel(hero, 14)
     const { w, f } = d
     f.ch[3] = 1

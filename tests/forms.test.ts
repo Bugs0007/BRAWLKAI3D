@@ -6,7 +6,7 @@ import { ACT } from '../src/sim/fighter'
 import { BTN, NO_INPUT, type Intent } from '../src/sim/input'
 import { createWorld, step, type World } from '../src/sim/world'
 
-const HEROES = ['ember', 'tide', 'gale', 'boulder'] as const
+const HEROES = ['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'] as const
 const mk = (hero: string, gap = 3): World => {
   const w = createWorld({ seed: 1, map: 'greybox', killLimit: 0, fighters: [{ hero, team: 0 }, { hero: 'gale', team: 1 }] } as never)
   Object.assign(w.fighters[0]!.pos, { x: 0, y: 0, z: 14 })

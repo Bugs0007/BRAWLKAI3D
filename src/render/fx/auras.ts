@@ -8,6 +8,7 @@ import type { Hub } from './hub'
 import { AIR, FIRE, ICE, STEAM, WATER, type Pal, type RGB } from './palette'
 import { PLATE } from './shapes'
 import { STRIP } from './strips'
+import { elemOf } from '../elem'
 
 const R = Math.random
 const S = (): number => R() * 2 - 1
@@ -21,12 +22,13 @@ export class Auras {
 
   /** lv 0..4, k 0..1 strength (fades in and out). s: body size. Returns false when the element has no aura of its own. */
   draw(f: Fighter, pal: Pal, lv: number, k: number, x: number, y: number, z: number, s: number, seed: number, dt: number): boolean {
-    if (lv < 1 || !(f.element === 'fire' || f.element === 'water' || f.element === 'air' || f.element === 'earth')) return false
+    const el = elemOf(f)
+    if (lv < 1 || el === 'none') return false
     const h = this.h, v = this.v, t = h.time
     const g = h.groundAt(x, z, y), air = y - g > 0.5
     // side to the camera: what stands in front of the body stays knee high
     const vx = h.view.x, vz = h.view.z
-    switch (f.element) {
+    switch (el) {
       case 'fire': {
         const n = 11 + lv * 2
         for (let i = 0; i < n; i++) {
@@ -103,6 +105,46 @@ export class Auras {
         h.light(x, y + 0.9, z, lv >= 4 ? VOLT.light : AIR.light, (3 + lv * 3) * k, 6)
         break
       }
+      case 'lightning': {
+        // arcs that run over him from the floor to the head
+        for (let i = emitN(dt * (5 + lv * 5) * k); i > 0; i--) {
+          const a = R() * 6.283, r = (0.4 + R() * 0.2) * s, y0 = y + R() * 1.3 * s, b = a + S() * 1.6, r1 = r * (1.1 + R() * (0.4 + lv * 0.12))
+          v.bolt(x + Math.cos(a) * r, y0, z + Math.sin(a) * r, x + Math.cos(b) * r1, y0 + (0.2 + R() * 0.6) * s, z + Math.sin(b) * r1, lv >= 4 ? GILT : pal, 0.02 + lv * 0.005, 0.09)
+        }
+        // open rings, broken, that jump up in steps
+        for (let b = 0; b < 1 + Math.floor(lv / 2); b++) {
+          const st = Math.floor(t * 9 + b * 4), hgt = ((st * 0.37 + b * 0.5) % 1) * 1.6 * s, r = (0.62 + ((st * 0.61) % 1) * 0.2) * s, a0 = st * 2.4
+          for (let i = 0; i < 16; i++) {
+            const a = a0 + (i / 15) * 3.4, j = 1 + Math.sin(st * 7 + i * 2.7) * 0.1
+            L[i * 3] = x + Math.cos(a) * r * j
+            L[i * 3 + 1] = y + hgt + Math.sin(i * 3.1 + st) * 0.06 * s
+            L[i * 3 + 2] = z + Math.sin(a) * r * j
+          }
+          h.strips.lineNow(L, 16, (0.018 + lv * 0.005) * s, lv >= 4 ? GILT : pal, seed + b, STRIP.TRAIL, 0.1, 0.85 * k, 0.8)
+        }
+        if (!air && emitN(dt * lv * 1.4 * k)) {
+          const a = R() * 6.283, d = (1 + R() * 0.8) * s
+          v.bolt(x, y + 0.7 * s, z, x + Math.cos(a) * d, h.groundAt(x + Math.cos(a) * d, z + Math.sin(a) * d, y) + 0.04, z + Math.sin(a) * d, lv >= 4 ? GILT : pal, 0.03, 0.1)
+          h.flash(x, y + 0.6, z, pal.light, 16, 5, 0.1)
+        }
+        if (emitN(dt * (4 + lv * 3) * k)) v.sparks(x + S() * 0.4, y + R() * 1.6, z + S() * 0.4, 1, 2.4, pal)
+        h.light(x, y + 0.9, z, lv >= 4 ? GILT.light : pal.light, (6 + lv * 4) * k, 6)
+        break
+      }
+      case 'shadow': {
+        // cold flames of the night, low in front and high behind
+        const n = 8 + lv * 2
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * 6.283 + seed + Math.sin(t * 0.7 + i) * 0.16, c = Math.cos(a), d = Math.sin(a), back = c * vx + d * vz
+          const r = (0.42 + lv * 0.03 + (i % 3) * 0.05) * s, e = 0.8 + 0.3 * Math.sin(i * 4.7 + t * 1.6)
+          const tall = (0.34 + lv * 0.09) * (back > 0.15 ? 1.2 + back * 0.5 : back > -0.35 ? 0.7 : 0.32) * e * s * k
+          h.cards.flame.now(x + c * r, y - 0.06, z + d * r, tall * 0.5, tall, MODE.UP, 0, 1, 0, 0, 0.12, seed + i * 1.7, GLOOM, pal.edge, 0, 0.9)
+        }
+        if (emitN(dt * (4 + lv * 3) * k)) v.wisps(x + S() * 0.5 * s, y + R() * 1.4 * s, z + S() * 0.5 * s, 1, 1.3)
+        if (lv >= 3) h.plates.now(PLATE.SPIRAL, x, y + 0.07, z, (0.9 + lv * 0.17) * s, pal.core, pal.edge, 0, seed, 0.5 * k, t * 1.6, 1, 0.3)
+        h.light(x, y + 0.9, z, pal.light, (4 + lv * 3) * k, 6)
+        break
+      }
       case 'earth': {
         const n = 3 + lv * 2, hot = lv >= 3
         for (let i = 0; i < n; i++) {
@@ -127,8 +169,9 @@ export class Auras {
         break
       }
     }
-    void pal
     return true
   }
 }
+const GILT: Pal = { kind: 'lightning', core: [2.1, 2, 1.5], mid: [1.8, 1.25, 0.3], edge: [1.4, 0.6, 0.05], light: 0xffc84a }
+const GLOOM: RGB = [0.62, 0.2, 1.15]
 const L = new Float32Array(16 * 3)

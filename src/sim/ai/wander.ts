@@ -11,6 +11,8 @@ import { manaCost, SLOTS } from '../abilities/engine'
 import type { World } from '../world'
 import { currentMove, launchReady } from '../combat/moves'
 import { abilityOf, reachOf, SLOT_KEYS } from '../abilities/engine'
+import { CLASH, force } from '../combat/clash'
+import { GRAB, HOLD } from '../combat/grab'
 import { formLevel, layerOf } from '../abilities/forms'
 import { canBreak, canSlip } from '../combat/breakout'
 import { heroDef } from '../../data/heroes'
@@ -167,6 +169,21 @@ export function botIntent(w: World, f: Fighter): Intent {
   if (foe && f.act === ACT.NONE && foe.act === ACT.CAST && foe.castI === -1 && foe.castT > 20 && dist < 16 && r < 0.05 * skill && f.shiftCd <= 0) {
     return { ...NO_INPUT, yaw, mx: plan % 3 === 0 ? 0 : plan % 2 ? 127 : -127, mz: plan % 3 === 0 ? 127 : 20, buttons: BTN.SHIFT }
   }
+  // he holds somebody: some blows, then one of the throws. Every plan has its own
+  if (f.act === ACT.GRAB) {
+    if (f.holdM !== HOLD.hold) return { ...NO_INPUT, yaw }
+    const n = plan % 3 === 0 ? GRAB.beats : plan % 3
+    if (f.holdN < n) return { ...NO_INPUT, yaw, buttons: f.prevButtons & BTN.LIGHT ? 0 : BTN.LIGHT }
+    if (plan === 1 || plan === 4) return { ...NO_INPUT, yaw, buttons: f.prevButtons & BTN.JUMP ? 0 : BTN.JUMP }
+    return { ...NO_INPUT, yaw, mz: plan === 2 ? -127 : 0, buttons: f.prevButtons & BTN.HEAVY ? 0 : BTN.HEAVY }
+  }
+  // near enough to take hold of him: against a block it is the best answer, and it is a fast way into a fight. In the air he takes
+  // him down into the ground. Out of his own string: after the first hits he goes over into a grab
+  if (foe && f.clone === 0 && foe.clone === 0 && foe.held === 0 && foe.noHold <= 0 && foe.crit === 0 && foe.invuln <= 0 && foe.act !== ACT.DEAD && Math.abs(foe.pos.y - f.pos.y) < 1.3 && (f.prevButtons & BTN.GRAB) === 0) {
+    const same = f.grounded === foe.grounded
+    if (f.act === ACT.NONE && same && dist < (foe.act === ACT.GUARD ? 3.4 : 3) && r < (foe.act === ACT.GUARD ? 0.5 : f.grounded ? 0.4 : 0.08) * skill) return { ...NO_INPUT, yaw, buttons: BTN.GRAB }
+    if (f.act === ACT.ATTACK && f.atkConn && f.grounded && f.strN >= 1 && f.strN <= 3 && dist < 2.6 && r < 0.1 * skill) return { ...NO_INPUT, yaw, buttons: BTN.GRAB }
+  }
   // over the void: no blow is worth that. Back to the island
   if (w.level.nav && !f.grounded && f.act === ACT.NONE && f.state === 'air' && !footing(w, f.pos.x, f.pos.y, f.pos.z)) {
     const q = w.level.nav.isles[navIsle(w.level.nav, f.pos.x, f.pos.z)]!
@@ -209,7 +226,7 @@ export function botIntent(w: World, f: Fighter): Intent {
         // the air launch combo: two hits, launcher, three or four hits in the air, slam
         else if (f.grounded && launchReady(f) && f.act === ACT.ATTACK && plan < 3 && r < 0.35 * skill) buttons |= BTN.HEAVY
         // or straight after the first hit the heavy blow: it throws him across the island and through what stands there
-        else if (f.grounded && f.act === ACT.ATTACK && f.strN === 1 && f.strV === foe!.id && plan >= 2 && !launchReady(f) && r < 0.4 * skill) buttons |= f.prevButtons & BTN.HEAVY ? 0 : BTN.HEAVY
+        else if (f.grounded && f.act === ACT.ATTACK && f.strN === 1 && f.strV === foe!.id && plan >= 1 && !launchReady(f) && r < 0.6 * skill) buttons |= f.prevButtons & BTN.HEAVY ? 0 : BTN.HEAVY
         else if (!f.grounded && foeAir && foe!.juggle >= 4 && plan === 1) buttons |= (f.prevButtons & BTN.HEAVY) !== 0 ? 0 : BTN.HEAVY
         else if (!f.grounded && f.pos.y - foe!.pos.y > 1.2 && ph % 24 < 4) buttons |= BTN.HEAVY // slam
         else if (!f.grounded && foe!.act !== ACT.STAGGER && foe!.state !== 'launched') {
@@ -232,7 +249,7 @@ export function botIntent(w: World, f: Fighter): Intent {
     }
     if (f.act === ACT.GUARD && foe!.act === ACT.LIGHT) buttons |= BTN.GUARD
     // abilities: try one slot now and then when it is ready
-    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && f.mana > 34 + plan * 12 && r < 0.03 + 0.06 * skill) {
+    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && f.mana > 34 + plan * 12 && r < (dist > 7 ? 0.05 : 0.03) + 0.06 * skill) {
       const s0 = Math.floor(next(w.rng) * SLOTS) % SLOTS
       for (let k = 0; k < SLOTS; k++) {
         const s = (s0 + k) % SLOTS
@@ -250,6 +267,28 @@ export function botIntent(w: World, f: Fighter): Intent {
   if (foe && !f.grounded && f.act === ACT.NONE && f.state === 'air' && f.pos.y - foe.pos.y > 2.5 && dist > 1.5 && dist < 11 && r < 0.09 * skill) buttons = BTN.CROUCH
   // an enemy dragon is out: the best answer is the own dragon
   if (f.act === ACT.NONE && f.clone === 0 && f.ch[3]! > 0 && f.mana >= manaCost(3) && w.dragons.some(d => w.fighters[d.owner]!.team !== f.team) && r < 0.25 * skill && (abilityOf(f, 3)?.minForm ?? 0) <= formLevel(f) && abilityOf(f, 3)?.do[0]?.kind === 'dragon' && !w.dragons.some(d => d.owner === f.id)) buttons = SLOT_KEYS[3]!
+  // super against super: he answers while the enemy still winds up his own
+  if (foe && f.act === ACT.NONE && f.clone === 0 && foe.act === ACT.CAST && foe.cast === 3 && foe.castI === -1 && dist > 4 && dist < CLASH.range - 2 && f.ch[2]! > 0 && f.mana >= manaCost(2) && (abilityOf(f, 2)?.minForm ?? 0) <= formLevel(f) && r < 0.4 * skill) return { ...NO_INPUT, yaw, buttons: BTN.ULT }
+  // the enemy winds up a shot from far away: so does he
+  if (foe && f.act === ACT.NONE && f.clone === 0 && dist > 7 && dist < 26 && foe.act === ACT.CAST && (foe.cast === 5 || foe.cast === 6) && foe.castI === -1 && abilityOf(foe, foe.cast - 1)?.do[0]?.kind === 'projectile' && r < 0.55 * skill) {
+    const slot = [4, 5].find(q => abilityOf(f, q)?.do[0]?.kind === 'projectile' && f.ch[q]! > 0 && f.mana >= manaCost(q))
+    if (slot !== undefined) return { ...NO_INPUT, yaw, buttons: SLOT_KEYS[slot]! }
+  }
+  // a strong attack flies at him: his own strong attack meets it in the air
+  if (f.act === ACT.NONE && f.clone === 0 && r < 0.75 * skill) {
+    for (const s of w.shots) {
+      if (w.fighters[s.owner]?.team === f.team || s.hold > 0 || force(s) < CLASH.from) continue
+      const ex = s.x - f.pos.x, ez = s.z - f.pos.z, l = Math.sqrt(ex * ex + ez * ez)
+      if (l < 9 || l > 30 || -(ex * s.dx + ez * s.dz) / l < 0.85) continue
+      const slot = [4, 5].find(q => {
+        const p = abilityOf(f, q)?.do[0]
+        return p?.kind === 'projectile' && !(p.ground && s.ground) && f.ch[q]! > 0 && f.mana >= manaCost(q)
+      })
+      if (slot === undefined) break
+      const at = Math.round((atan2(-ex, -ez) / TWO_PI) * AIM_UNITS) % AIM_UNITS
+      return { buttons: SLOT_KEYS[slot]!, mx: 0, mz: 0, yaw: at < 0 ? at + AIM_UNITS : at, pitch: 0 }
+    }
+  }
   // an attack flies at him: raise a wall in its way (stone or ice)
   if (f.act === ACT.NONE && f.grounded && f.clone === 0 && r < 0.3 * skill) {
     for (const s of w.shots) {

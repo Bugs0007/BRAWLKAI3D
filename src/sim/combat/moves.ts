@@ -18,6 +18,7 @@ import { deal, alive } from './combat'
 import { lockOn } from '../abilities/engine'
 import { punchRocks, thump } from '../abilities/rocks'
 import { blowAway } from './crit'
+import { startGrab } from './grab'
 import { hangUp } from '../physics/launch'
 import { stopTicks, THROW, throwFar } from '../physics/throw'
 
@@ -206,7 +207,7 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
     } else if (!f.grounded) hangUp(f, Math.round(n * 0.6))
   }
   if (m.armor) f.invuln = Math.max(f.invuln, tk(m.armor))
-  w.events.push({ kind: 'swing', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: kind === 'light' ? f.atkI : 3 + f.atkK })
+  w.events.push({ kind: 'swing', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: kind === 'light' ? Math.min(2, f.atkI) : 3 + f.atkK })
 }
 
 /** Two light hits in a row on one enemy open the launcher (one hit for heroes with a two-step string). */
@@ -247,13 +248,20 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
   const kind = MOVE_KINDS[f.atkK]!
   const m = moveOf(ms, kind, f.atkI)
   const hc = heroCombat(f.hero)
+  // a held button keeps the string going
   if (pressed & BTN.LIGHT) f.bufL = MOVES.buffer
+  else if (i.buttons & BTN.LIGHT && f.atkConn && f.actT > 6) f.bufL = Math.max(f.bufL, 2)
   if (pressed & BTN.HEAVY) f.bufH = MOVES.buffer
   if (pressed & BTN.JUMP) f.bufJ = MOVES.buffer
   if (f.bufL > 0) f.bufL -= 1
   if (f.bufH > 0) f.bufH -= 1
   if (f.bufJ > 0) f.bufJ -= 1
   const ts = moveSec(f)
+  // both buttons at once, or the grab button in the first moment of a blow or after it has landed
+  if (!f.clone && (f.actT <= 4 || f.atkConn) && ((pressed & BTN.GRAB) !== 0 || (f.actT <= 4 && (pressed & (BTN.LIGHT | BTN.HEAVY)) !== 0 && (i.buttons & (BTN.LIGHT | BTN.HEAVY)) === (BTN.LIGHT | BTN.HEAVY)))) {
+    startGrab(w, f, yaw)
+    return { mv: 0.3, free: 0 }
+  }
   // --- before the hit: keep the target in front, and do not run through it
   if (m.hits.length > 0 && ts < m.hits[0]!.t0 && kind !== 'counter') {
     const t = lockOn(w, f, f.facing, MOVES.assistRange, 1.1)
@@ -311,6 +319,11 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
       if (f.bufJ > 0 || pressed & BTN.SHIFT) {
         endAttack(f, m)
         return { mv: 1, free }
+      }
+      if (f.bufH > 0 && kind === 'light' && f.atkConn && f.strN === 1 && f.grounded && !f.clone && Math.max(aimPitchRad(i), f.aimPitch) <= MOVES.launcherPitch) {
+        // one hit, then heavy: he takes him
+        startGrab(w, f, yaw)
+        return { mv: 0.3, free: 0 }
       }
       if (f.bufL > 0 || f.bufH > 0) {
         let next: MoveKind | null = null
@@ -434,7 +447,10 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     up = 0
   } else t.hang = 0
   const before = t.hp + t.formHp
-  deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), stopTicks(tk(h.stop ?? 0.06)), !!h.heavy)
+  // inside a string the blows are quick and the freeze is short; it grows from hit to hit until the last one, which is heavy
+  const chain = (m.kind === 'light' || m.kind === 'airLight') && !h.heavy
+  const stop = chain ? Math.min(6, (hc.attack_speed < 1 ? 5 : 3) + (f.atkI >> 1)) : stopTicks(tk(h.stop ?? 0.06))
+  deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), stop, !!h.heavy)
   if (t.act === ACT.DEAD) {
     if (h.down) t.fling[1] = -22 // into the floor, and up again
     emitFx(w, t, f, cx, cy, cz, dmg)

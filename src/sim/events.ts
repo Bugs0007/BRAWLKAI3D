@@ -39,6 +39,10 @@ export type EventKind =
   | 'smash' // last hit of an air combo throws f far. src = attacker
   | 'throw' // a hard hit sends f flying, a = speed. src = attacker
   | 'through' // a thrown body goes through a wall: a = its speed
+  | 'grab' // a = 0 he reaches out, 1 f is caught by src
+  | 'grabhit' // a blow against the held f. a = number of the blow
+  | 'grabbreak' // f is out of the hands of src
+  | 'heave' // the throw begins: a = 0 round and away, 1 over the head
   | 'breakout' // out of a combo with a shock wave. a = 0 paid with power, 1 by himself
   | 'slip' // out of a combo with Shift: a fast step to the side
   | 'gust' // the pulse of a tornado drags at a fighter who can act: a = element
@@ -56,7 +60,8 @@ export type EventKind =
   | 'summon'
   | 'transform'
   | 'denied'
-  | 'clash'
+  | 'clash' // attacks stand against each other. a: 0 small, both are gone; 1 begins, 2 begins (two supers), 3 and 4 the end. f, src: the two
+  | 'boom' // an explosion: a = radius, src = element
   | 'mix' // two elements meet: a = MIX (abilities/elements.ts), f = owner, src = the other fighter
   | 'dragon' // a: 0 called, 1 bite, 2 end
   | 'defend' // a defence skill starts, a = 1 cloak 2 shell 3 stone 4 mirror

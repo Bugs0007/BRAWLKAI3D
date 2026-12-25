@@ -42,7 +42,7 @@ describe('finished hero models', () => {
   })
 
   it('every blow is fully out on the tick the sim can hit, and starts out of the last pose', () => {
-    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) {
+    for (const hero of ['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'] as const) {
       const speed = heroCombat(hero).attack_speed
       for (const { slot, move } of listMoves(heroDef(hero).moves!)) {
         const limb = move.hits[0]!.limb ?? 'rh'
@@ -56,7 +56,7 @@ describe('finished hero models', () => {
         const start = at(0)
         for (let k = 0; k < NP; k++) expect(start[k]! - STANCE[hero][k]!, `${hero} ${slot} start ${k}`).toBeCloseTo(0, 5)
         const hit = at(contact)
-        if (name !== 'shoulder' && name !== 'stomp') expect(reachOf(hit, side, limb.endsWith('f')), `${hero} ${slot} reach`).toBeGreaterThan(0.85)
+        if (name !== 'shoulder' && name !== 'stomp') expect(reachOf(hit, side, limb.endsWith('f')), `${hero} ${slot} reach`).toBeGreaterThan(name === 'elbow' || name === 'knee' ? 0.4 : 0.85)
         // the frozen frame of the hit stop shows the same pose, one tick later too
         const next = at(contact + 1)
         for (let k = 0; k < NP; k++) if (k < AT.R || k > AT.R + 2) expect(Math.abs(next[k]! - hit[k]!), `${hero} ${slot} held ${k}`).toBeLessThan(0.02)
@@ -65,7 +65,7 @@ describe('finished hero models', () => {
   })
 
   it('every skill has its own time line that fits the data, without a jump between its parts', () => {
-    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) {
+    for (const hero of ['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'] as const) {
       const kit = heroDef(hero).kit!
       const skills = [kit.e, kit.f, kit.ult?.[0], kit.q, kit.a1, kit.a2, kit.d1, kit.d2]
       expect(CASTS[hero].length).toBe(8)
@@ -89,7 +89,7 @@ describe('finished hero models', () => {
 
   it('a foot on the ground stands still in the world, at every speed and in every direction', () => {
     const leg = 0.72, toe = 0.18, ankle = 0.13
-    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) for (const v of [1.4, 4, 8.5, 12]) for (const dir of [0, 1.2, 3]) {
+    for (const hero of ['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'] as const) for (const v of [1.4, 4, 8.5, 12]) for (const dir of [0, 1.2, 3]) {
       const L = strideOf(hero, v, leg), D = dutyOf(v)
       const at = (ph: number): [number, number] => {
         const o = gaitPose(new Float64Array(NP), hero, ph, v, dir, leg, toe, ankle, 0)
@@ -102,7 +102,7 @@ describe('finished hero models', () => {
   })
 
   it('the gait has no jump from one frame to the next, over the end of the cycle too', () => {
-    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) for (const v of [1.4, 4, 8.5, 12]) {
+    for (const hero of ['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'] as const) for (const v of [1.4, 4, 8.5, 12]) {
       const n = 200
       let last = gaitPose(new Float64Array(NP), hero, (n - 1) / n, v, 0, 0.72, 0.18, 0.13, 0)
       for (let k = 0; k < n; k++) {
@@ -114,7 +114,7 @@ describe('finished hero models', () => {
   })
 
   it('transformation and held skills: finite, start out of the last pose, no jump between their parts', () => {
-    for (const hero of ['ember', 'tide', 'gale', 'boulder'] as const) {
+    for (const hero of ['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'] as const) {
       const P = (): Float64Array => new Float64Array(NP)
       const start = awakenPose(P(), hero, 0, 0, STANCE[hero], 0)
       const end = awakenPose(P(), hero, 1, 0, STANCE[hero], 0), open = awakenPose(P(), hero, -1, 1e-6, STANCE[hero], 0)

@@ -17,12 +17,14 @@ import { kbd, startPrompts } from './ui/prompts'
 import { shelfList } from './cine/shelf'
 import { controlsHtml, settingsBlock } from './ui/screens'
 
-const ELEMENTALS = ['ember', 'tide', 'boulder', 'gale']
+const ELEMENTALS = ['ember', 'tide', 'boulder', 'gale', 'volt', 'umbra']
 const ROLE: Record<string, { role: string; line: string; diff: number }> = {
   ember: { role: 'PRESSURE', line: 'Fast fire fists. Stays in your face.', diff: 2 },
   tide: { role: 'CONTROL', line: 'Long reach, ice walls, slow pools.', diff: 2 },
   boulder: { role: 'BRUISER', line: 'Heavy hits, armour, stone walls.', diff: 1 },
   gale: { role: 'SPEEDSTER', line: 'Lives in the air. Throws foes around.', diff: 3 },
+  volt: { role: 'TEMPO', line: 'Quick hands, quick steps. Calls the storm.', diff: 2 },
+  umbra: { role: 'TRICKSTER', line: 'Claws and black holes. Never where you strike.', diff: 3 },
 }
 const DIFF = ['', 'EASY', 'MEDIUM', 'HARD']
 const MODES: [string, string, string, string][] = [
@@ -50,18 +52,18 @@ const CSS = `
 #startmenu .tabs{display:flex;gap:8px;align-items:center;margin-bottom:10px}
 #startmenu .tabs .bk-h{flex:1}
 #startmenu .tabs .bk-btn{font-size:12px;letter-spacing:.14em}
-#startmenu .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;height:342px}
+#startmenu .cards{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;height:328px}
 #startmenu .card{position:relative;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;background:var(--panel-tall) 0 0/100% 100% no-repeat;display:flex;flex-direction:column;align-items:center;transition:transform .18s cubic-bezier(.2,1.4,.4,1),filter .18s;animation:bk-in .45s ease-out both}
-#startmenu .card:before{content:'';position:absolute;left:9px;right:12px;top:8px;height:216px;background:linear-gradient(180deg,var(--ac),transparent);opacity:.3;clip-path:polygon(0 3%,100% 0,98% 100%,2% 92%)}
+#startmenu .card:before{content:'';position:absolute;left:9px;right:12px;top:8px;height:166px;background:linear-gradient(180deg,var(--ac),transparent);opacity:.3;clip-path:polygon(0 3%,100% 0,98% 100%,2% 92%)}
 #startmenu .card:hover{transform:translateY(-6px);filter:brightness(1.18)}
 #startmenu .card.on{transform:translateY(-10px)}
 #startmenu .card.on:after{content:'';position:absolute;inset:-4px;border:3px solid var(--gold-l);clip-path:polygon(0 0,34px 0,34px 3px,3px 3px,3px 34px,0 34px,0 100%,34px 100%,34px calc(100% - 3px),3px calc(100% - 3px),3px calc(100% - 34px),100% calc(100% - 34px),100% 100%,calc(100% - 34px) 100%,calc(100% - 34px) 0,100% 0,100% 34px,0 34px);pointer-events:none;box-shadow:inset 0 0 22px var(--ac)}
 #startmenu .card:focus-visible{outline:2px solid #fff}
-#startmenu .card .pt{margin-top:16px;position:relative;filter:drop-shadow(0 8px 10px rgba(0,0,0,.55))}
-#startmenu .card .el{position:absolute;left:14px;top:14px;width:38px;height:38px;border-radius:50%;background:var(--ink);border:2px solid var(--ac);color:var(--ac);display:flex;align-items:center;justify-content:center;--hi:var(--ac-l)}
+#startmenu .card .pt{margin-top:14px;position:relative;filter:drop-shadow(0 8px 10px rgba(0,0,0,.55))}
+#startmenu .card .el{position:absolute;left:8px;top:8px;width:34px;height:34px;border-radius:50%;background:var(--ink);border:2px solid var(--ac);color:var(--ac);display:flex;align-items:center;justify-content:center;--hi:var(--ac-l)}
 #startmenu .card .nm{margin-top:12px;position:relative}
-#startmenu .card .role{margin-top:8px;font-size:12px;font-weight:800;letter-spacing:.24em;color:var(--ac-l)}
-#startmenu .card .line{font-size:12px;color:#d8cbe8;padding:3px 14px 0;text-align:center;line-height:1.25;min-height:34px}
+#startmenu .card .role{margin-top:7px;font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--ac-l)}
+#startmenu .card .line{font-size:12px;color:#d8cbe8;padding:4px 9px 0;text-align:center;line-height:1.25;min-height:64px}
 #startmenu .card .diff{display:flex;gap:6px;align-items:center;margin-top:5px;font-size:10px;letter-spacing:.18em;color:#bfb2d0}
 #startmenu .card .diff i{width:9px;height:9px;transform:rotate(45deg);background:#0d0912;box-shadow:0 0 0 1.2px var(--gold)}
 #startmenu .card .diff i.f{background:var(--gold-l)}
@@ -277,7 +279,7 @@ export function showMenu(host: HTMLElement): void {
     const r = ROLE[id]!
     const b = button(
       'card',
-      `<div class="pt">${portrait(id, 176)}</div><div class="el">${icon(heroIcon(id), 24)}</div><div class="nm">${title(d.name, 24, { fill: 'url(#bk-pale)' })}</div>` +
+      `<div class="pt">${portrait(id, 128)}</div><div class="el">${icon(heroIcon(id), 24)}</div><div class="nm">${title(d.name, 20, { fill: 'url(#bk-pale)' })}</div>` +
         `<div class="role">${r.role}</div><div class="line">${r.line}</div><div class="diff">${[1, 2, 3].map(n => `<i class="${n <= r.diff ? 'f' : ''}"></i>`).join('')} ${DIFF[r.diff]}</div>`,
       cards,
       () => pick(id),

@@ -1,5 +1,8 @@
 // One round. Fixed 60 Hz step, seeded RNG, plain data. The render layer reads
 // this and never writes it.
+import type { Later } from './combat/boom'
+import { pushClash, type Clash } from './combat/clash'
+import { carry, heldTick } from './combat/grab'
 import { createPhys, type Phys } from './physics/phys'
 import { addBox, newStruct, stepPhys } from './physics/chunks'
 import { stepBodies } from './physics/bodies'
@@ -56,6 +59,10 @@ export type World = {
   /** stones that hover after a thump */
   rocks: Rock[]
   dragons: Dragon[]
+  clashes: Clash[]
+  /** from this tick on a blow can send somebody to another island again */
+  skyT: number
+  booms: Later[]
   /** training: no cooldowns */
   free: boolean
   living: Living
@@ -80,7 +87,7 @@ export function createWorld(setup: WorldSetup): World {
   const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, level.spawns[(s.spawn ?? i) % level.spawns.length]!, s.bot ?? 0, s.team ?? i))
   const w0 = { geo: level.geo, level }
   for (const f of fighters) initAbilities(f)
-  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, crit: setup.crit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, crit: setup.crit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], clashes: [], skyT: 0, booms: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
   w.living = makeLiving(w)
   for (const s of level.structures ?? []) {
     const id = newStruct(w, s.name)
@@ -133,6 +140,7 @@ export function step(w: World, intents: readonly Intent[]): void {
   for (let i = 0; i < w.fighters.length; i++) {
     const f = w.fighters[i]!
     const raw = f.bot > 0 ? botIntent(w, f) : (intents[i] ?? NO_INPUT)
+    pushClash(w, f, raw)
     if (f.act === ACT.DEAD) {
       deadTick(w, f)
       if (f.act === ACT.DEAD && f.corpse > 0) {
@@ -156,12 +164,18 @@ export function step(w: World, intents: readonly Intent[]): void {
       f.prevButtons = raw.buttons
       continue
     }
+    if (f.held > 0) {
+      heldTick(w, f, raw.buttons)
+      f.prevButtons = raw.buttons
+      continue
+    }
     const falls = f.falls
     critTick(w, f, raw)
     stepFighter(w, f, combatPre(w, f, chaseTick(w, f, padInput(w, f, raw))))
     f.prevButtons = raw.buttons // combat edges use the unmasked buttons
     combatPost(w, f, falls)
   }
+  carry(w)
   // landing smashes hit everybody near
   for (const f of w.fighters) if (f.dive > 0 && f.state !== 'pound') {
     pursue(w, f)
@@ -190,5 +204,5 @@ export function step(w: World, intents: readonly Intent[]): void {
 
 /** Hash of everything that decides the future of the round. */
 export function snapshotHash(w: World): string {
-  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, rocks: w.rocks, dragons: w.dragons, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
+  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, rocks: w.rocks, dragons: w.dragons, clashes: w.clashes, skyT: w.skyT, booms: w.booms, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
 }

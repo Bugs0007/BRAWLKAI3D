@@ -6,7 +6,9 @@ import { airString, hit, mv, paced, type MoveSet } from './moves'
 // Earth style: slow, heavy stone fists. Two step string, very heavy hits, hard crater finishers.
 const BOULDER_BASE: MoveSet = {
   light: [
-    mv('light', { name: 'STONE FIST', style: 'hook', dur: 0.62, lunge: 1.8, chain: 0.55, cancels: [{ from: 0.36, to: 0.62, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.22, t1: 0.34, from: [0.9, 1.3, 0.5], to: [-0.2, 1.25, 1.8], r: 0.52, damage: 21.1, kb: 5, up: 1.5, stop: 0.08, limb: 'rh' })] }),
+    mv('light', { name: 'STONE FIST', style: 'hook', dur: 0.62, lunge: 1.8, chain: 0.55, cancels: [{ from: 0.25, to: 0.62, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.17, t1: 0.29, from: [0.9, 1.3, 0.5], to: [-0.2, 1.25, 1.8], r: 0.52, damage: 21.1, kb: 5, up: 1.5, stop: 0.08, limb: 'rh' })] }),
+    mv('light', { name: 'GRANITE HOOK', style: 'hook', dur: 0.6, lunge: 2, chain: 0.55, cancels: [{ from: 0.24, to: 0.6, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.16, t1: 0.28, from: [-0.9, 1.3, 0.5], to: [0.2, 1.25, 1.8], r: 0.52, damage: 9, kb: 4.5, up: 1, stop: 0.07, limb: 'lh' })] }),
+    mv('light', { name: 'QUARRY SHOULDER', style: 'dive', dur: 0.6, lunge: 3, chain: 0.55, cancels: [{ from: 0.25, to: 0.6, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.17, t1: 0.29, from: [0.2, 1.1, 0.4], to: [0, 1.1, 1.7], r: 0.6, damage: 9, kb: 4.5, up: 1, stop: 0.07, limb: 'body' })] }),
     mv('light', { name: 'QUAKE SMASH', style: 'overhead', dur: 0.8, lunge: 2.6, hits: [hit({ t0: 0.32, t1: 0.46, from: [0, 2.3, 0.4], to: [0, 0.4, 1.7], r: 0.6, damage: 35.1, kb: 11, up: 4.5, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
   ],
   heavy: mv('heavy', { name: 'MOUNTAIN CRUSH', style: 'overhead', dur: 1.0, lunge: 2.5, move: 0.1, hits: [hit({ t0: 0.5, t1: 0.66, from: [0, 2.4, 0.5], to: [0, 0.3, 1.9], r: 0.65, damage: 45.6, kb: 13, up: 3, stop: 0.12, stun: 0.6, heavy: true, limb: 'rh' })] }),
@@ -25,7 +27,7 @@ export const boulder: HeroDef = {
   shift: { kind: 'element', element: 'earth' },
   rocks: true,
   status: 'ported',
-  stats: { hp: 176, attack_speed: 0.9, damage: 4.1, reach: 1.1, knockback: 1.1, poise: 34 },
+  stats: { hp: 190, attack_speed: 0.9, damage: 4.5, reach: 1.1, knockback: 1.1, poise: 34 },
   moves: BOULDER_MOVES,
   movement: { base: { run_speed: 8.0, sprint_speed: 10.8, jump_vel: 10.0, double_jump_vel: 9.0, air_control: 0.65 }, flow: { ground_pound_shock_radius: 4, wall_kick_up: 13 } },
   kit: {

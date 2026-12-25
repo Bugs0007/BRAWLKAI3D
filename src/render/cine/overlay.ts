@@ -4,7 +4,7 @@ import { HERO_DEFS } from '../../data/heroes'
 import { accentOf } from '../ui/theme'
 import { ACT } from '../../sim/fighter'
 import type { World } from '../../sim/world'
-import { ANNOUNCER, CRITICAL, GameMaster, onScreen } from '../master'
+import { CRITICAL, GameMaster, onScreen } from '../master'
 import { lineOf } from '../entrance'
 import type { Cine } from './cine'
 
@@ -66,7 +66,7 @@ export class Overlay {
     word('VS', w / 2, y + 4 * u, 54, '#fff', 'center', k)
     this.health(g, w, h, bar, u, sat((t - (c.opened > 0 ? 0.3 : 3.2)) / 0.6) * (c.cut?.kind === 'winner' ? 0 : 1), word)
     const l = this.master.now
-    if (ANNOUNCER && l && onScreen(l) && c.cut?.kind !== 'winner') {
+    if (l && onScreen(l) && c.cut?.kind !== 'winner') {
       const s = show(this.master.t, 0, l.hold, 0.14, 0.3), y0 = h * 0.235, big = 1 + 0.35 * (1 - sat(this.master.t / 0.16))
       const shade = g.createLinearGradient(w * 0.2, 0, w * 0.8, 0)
       for (const [at, k] of [[0, 0], [0.25, 0.66], [0.75, 0.66], [1, 0]] as const) shade.addColorStop(at, `rgba(12,8,18,${(k * s).toFixed(3)})`)

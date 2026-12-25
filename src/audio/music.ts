@@ -193,6 +193,25 @@ export class Music {
     if (part === 3 && b8 % 4 === 0 && i === 0) this.note('braam', at, 0.24 * fight * (0.5 + 0.5 * peak), root)
   }
 
+  /** A title comes on the screen: down (a drum and a dark horn), back (it climbs), form (the choir opens). No voice. */
+  sting(kind: 'down' | 'back' | 'form'): void {
+    const t = this.synth.ctx.currentTime + 0.03
+    this.note('taiko', t, 0.85, kind === 'down' ? -7 : -3)
+    if (kind === 'down') {
+      this.note('taiko', t + 0.34, 0.6, -9)
+      for (const [k, q] of [-12, 0, 3].entries()) this.note('brass', t, 0.26, q, 1.7, (k - 1) * 0.3, 1500)
+    } else if (kind === 'back') {
+      for (const [k, q] of [0, 7, 12].entries()) this.note('brass', t + k * 0.13, 0.2, q, 1.2 - k * 0.13, (k - 1) * 0.3, 2600)
+      this.note('taiko', t + 0.26, 0.6, 0)
+    } else {
+      this.note('cymbal', t, 0.2)
+      for (const [k, q] of [0, 3, 7, 12].entries()) {
+        this.note('choir', t, 0.17, q, 2.1, (k - 1.5) * 0.3)
+        if (k < 3) this.note('brass', t, 0.2, q - 12, 1.6, (1 - k) * 0.25, 2200)
+      }
+    }
+  }
+
   /** The end of a round: full chord, won or lost. */
   finale(win: boolean): void {
     const t = this.synth.ctx.currentTime + 0.05

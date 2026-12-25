@@ -353,7 +353,7 @@ export class TrainPanel {
     const row = (key: string, name: string, cd: string, dmg: string, note: string): string =>
       `<div style="display:grid;grid-template-columns:20px 1fr 44px 44px;gap:4px;padding:2px 0;border-bottom:1px solid rgba(233,184,92,.18)"><b>${key}</b><span title="${note.replace(/"/g, "'")}">${name}</span><span>${cd}</span><span style="color:#ffd35a">${dmg}</span></div>`
     let h = row('', '<i>move</i>', '<i>cd</i>', '<i>last</i>', '')
-    h += row('LMB', 'Light string', '', fmt(this.dmg['LIGHT']), '3 hits')
+    h += row('LMB', 'Light string', '', fmt(this.dmg['LIGHT']), 'hold it: the whole string')
     h += row('RMB', 'Charged bolt', '', fmt(this.dmg['HEAVY']), 'tap: heavy melee, aim up: launcher, in the air: slam. Hold: charged bolt')
     h += row('SHIFT', shiftName(me.hero), me.shiftCd > 3 ? (me.shiftCd / 60).toFixed(1) + 's' : 'ready', '', def.shift.kind === 'element' ? 'element move' : `hero move (${def.shift.kind})`)
     for (const s of LIST) {

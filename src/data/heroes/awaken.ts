@@ -77,3 +77,39 @@ export const BOULDER_FORMS: Awaken = {
     { slot: 5, from: 3, ability: { name: 'MAGMA LINE', cd: 9, windup: 0.3, recover: 0.35, anim: 'spin_kick', tint: { main: 0xff6a1f, accent: 0xffd35a }, do: [{ kind: 'projectile', count: 3, spread: 18, speed: 19, damage: 19, radius: 1.3, life: 1.4, knockback: 4, up: 13, stun: 0.6, pierce: 8, ground: true, burn: 2, elem: 'earth', shape: 'spikes', size: 1.7 }], note: 'Three lines of burning rock.', status: 'ported' } },
   ],
 }
+
+export const VOLT_FORMS: Awaken = {
+  forms: [
+    { name: 'CHARGED', speed: 1.1, damage: 1.14, tint: { main: 0xf0b41a, accent: 0xfff3a0 }, note: 'Arcs run over his arms.' },
+    { name: 'OVERLOAD', speed: 1.18, damage: 1.27, dodge: 0.06, tint: { main: 0xffd23a, accent: 0xffffff }, note: 'Coils on the shoulders, eyes full of light.' },
+    { name: 'THUNDERBIRD', speed: 1.26, damage: 1.4, dodge: 0.1, fly: true, tint: { main: 0xffc21a, accent: 0xdff6ff }, note: 'Wings of lightning. Jump again in the air to fly.' },
+    { name: 'STORM GOD', speed: 1.34, damage: 1.54, dodge: 0.14, regen: 1.4, fly: true, scale: 1.05, tint: { main: 0xffc83a, accent: 0xffffff }, note: 'Golden thunder and a ring of drums.' },
+  ],
+  ult: [
+    { ...R, name: 'RAILGUN', windup: 0.75, tint: { main: 0xffd23a, accent: 0xffffff }, do: [{ kind: 'beam', range: 48, width: 0.9, widthMax: 1.7, damage: 58, damageMax: 84, charge: 1, time: 1.1, every: 0.11, knockback: 5, knockbackMax: 17, stun: 0.35 }], note: 'A straight line of light. Hold to charge.' },
+    { ...R, name: 'THOUSAND BOLTS', windup: 0.9, tint: { main: 0xffc21a, accent: 0xdff6ff }, do: [{ kind: 'projectile', count: 10, delay: 0.09, speed: 38, damage: 12, radius: 0.9, life: 1.6, homing: 0.4, knockback: 6, up: 3, stun: 0.3, explode: 2.6, sky: true, elem: 'lightning', shape: 'bolt', size: 1.8, crater: 0.4 }], note: 'Ten bolts out of the sky, one after the other.' },
+    { ...R, name: 'JUDGEMENT', windup: 1.1, tint: { main: 0xffc83a, accent: 0xffffff }, do: [{ kind: 'blast', at: 'foe', range: 20, radius: 10, damage: 6, pulses: 8, every: 0.16, pull: 7, stun: 0.35, elem: 'lightning', fall: false }, { kind: 'blast', at: 'foe', range: 20, radius: 13, damage: 52, knockback: 23, up: 12, stun: 0.9, elem: 'lightning', crater: 2.2 }], note: 'The storm holds its breath, and then it falls.' },
+  ],
+  evo: [
+    { slot: 4, from: 2, ability: { name: 'BALL STORM', cd: 6, windup: 0.2, recover: 0.2, anim: 'kick', tint: { main: 0xffd23a, accent: 0xffffff }, do: [{ kind: 'projectile', count: 6, delay: 0.06, speed: 38, damage: 5.6, radius: 0.55, life: 1.5, homing: 0.36, knockback: 5, up: 1.5, stun: 0.3, explode: 1.8, elem: 'lightning', shape: 'orb', size: 1.35 }], note: 'Six balls of lightning.', status: 'ported' } },
+    { slot: 5, from: 3, ability: { name: 'LIGHT SPEED', cd: 8, windup: 0.1, recover: 0.22, anim: 'spin_kick', tint: { main: 0xffc21a, accent: 0xdff6ff }, do: [{ kind: 'dash', speed: 42, time: 0.28, damage: 17, radius: 1.3, knockback: 7, up: 8, stun: 0.5, arcs: 3, arcRange: 9 }, { kind: 'blast', radius: 4, damage: 10, knockback: 7, up: 8, stun: 0.4, elem: 'lightning', crater: 0.5 }], note: 'One line of light across the island.', status: 'ported' } },
+  ],
+}
+
+export const UMBRA_FORMS: Awaken = {
+  forms: [
+    { name: 'DUSK', speed: 1.06, damage: 1.14, regen: 0.8, tint: { main: 0x6a2fc8, accent: 0xff5fa8 }, note: 'Shadow rises from her like smoke.' },
+    { name: 'NIGHTSHADE', speed: 1.12, damage: 1.27, regen: 1.2, dodge: 0.05, tint: { main: 0x8a2fd0, accent: 0xff7ac0 }, note: 'Claws and thorns of shadow.' },
+    { name: 'MOONWING', speed: 1.18, damage: 1.4, regen: 1.6, dodge: 0.08, fly: true, tint: { main: 0x5a3ae0, accent: 0xffd98a }, note: 'Raven wings. Jump again in the air to fly.' },
+    { name: 'ECLIPSE QUEEN', speed: 1.24, damage: 1.55, regen: 2.4, reduce: 0.12, fly: true, scale: 1.06, tint: { main: 0x2a1050, accent: 0xffc85a }, note: 'A black sun stands behind her.' },
+  ],
+  ult: [
+    { ...R, name: 'CRIMSON MOON', windup: 0.85, tint: { main: 0xc0285a, accent: 0xffb0c8 }, do: [{ kind: 'projectile', speed: 19, damage: 66, radius: 1.8, life: 2.6, homing: 0.3, knockback: 16, up: 8, stun: 0.7, explode: 7, elem: 'shadow', shape: 'orb', size: 2.4, crater: 1 }], note: 'A red moon that follows the enemy.' },
+    { ...R, name: 'RAVEN SWARM', windup: 0.8, tint: { main: 0x5a3ae0, accent: 0xffd98a }, do: [{ kind: 'projectile', count: 12, delay: 0.06, spread: 7, speed: 26, damage: 9.5, radius: 0.7, life: 2.2, homing: 0.6, knockback: 4, up: 2, stun: 0.25, pierce: 2, slow: 1, elem: 'shadow', shape: 'crescent', size: 1.7 }], note: 'Twelve wings of shadow.' },
+    { ...R, name: 'BLACK SUN', windup: 1.1, tint: { main: 0x2a1050, accent: 0xffc85a }, do: [{ kind: 'blast', at: 'foe', range: 20, radius: 12, damage: 6, pulses: 9, every: 0.18, pull: 12, stun: 0.35, elem: 'shadow', fall: false }, { kind: 'blast', at: 'foe', range: 20, radius: 13, damage: 48, knockback: 24, up: 12, stun: 0.9, elem: 'shadow', crater: 2.2 }], note: 'It pulls the whole island together, and lets go.' },
+  ],
+  evo: [
+    { slot: 4, from: 2, ability: { name: 'NIGHT GARDEN', cd: 6, windup: 0.2, recover: 0.22, anim: 'kick', tint: { main: 0x8a2fd0, accent: 0xff7ac0 }, do: [{ kind: 'projectile', count: 7, spread: 11, speed: 27, damage: 5, radius: 0.6, life: 1.6, homing: 0.45, knockback: 4, up: 1.5, stun: 0.25, pierce: 1, slow: 1, elem: 'shadow', shape: 'crescent', size: 1.4 }], note: 'Seven crescents.', status: 'ported' } },
+    { slot: 5, from: 3, ability: { name: 'SOUL REAPER', cd: 9, windup: 0.14, recover: 0.28, anim: 'spin_kick', tint: { main: 0x5a3ae0, accent: 0xffd98a }, do: [{ kind: 'dash', speed: 32, time: 0.3, damage: 13, radius: 1.4, knockback: 1, up: 4, stun: 0.6 }, { kind: 'blast', radius: 5, damage: 17, knockback: 12, up: 10, stun: 0.5, elem: 'shadow', crater: 0.6 }], note: 'Through him, and the night falls shut.', status: 'ported' } },
+  ],
+}

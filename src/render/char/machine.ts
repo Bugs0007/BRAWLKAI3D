@@ -11,6 +11,7 @@ export const ANIM_STATES = [
   'light1', 'light2', 'light3', 'attack', 'attack_b', 'charge', 'release',
   'guard_in', 'guard', 'guard_break', 'stagger', 'knock_fly', 'knocked_down', 'getup', 'ko', 'respawn', 'victory',
   'cast_wind', 'cast', 'cast_recover',
+  'grab', 'held',
 ] as const
 export type AnimState = (typeof ANIM_STATES)[number]
 
@@ -54,9 +55,11 @@ export type AnimIn = {
   reactDir?: number // last hit: 0 front 1 right 2 back 3 left
   reactH?: number // 0 low 1 mid 2 high
   reactT?: number // ticks since the last hit
+  /** a grab: the part (HOLD.* of combat/grab.ts), how far it is (0..1), ticks in it, blows so far, and if he is the one who is held */
+  grab?: { m: number; u: number; t: number; n: number; held: boolean; /** hero of the holder */ by?: string }
 }
 
-export const ACTN = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7, ATTACK: 8 } as const
+export const ACTN = { NONE: 0, LIGHT: 1, CHARGE: 2, RELEASE: 3, GUARD: 4, STAGGER: 5, DEAD: 6, CAST: 7, ATTACK: 8, GRAB: 9 } as const
 
 export type Tuning = { walk: number; run: number; sprint: number } // natural speeds m/s (from clipMeta)
 export const DEFAULT_SPEEDS: Tuning = { walk: 1.5, run: 4.5, sprint: 7.5 }
@@ -64,9 +67,11 @@ export const DEFAULT_SPEEDS: Tuning = { walk: 1.5, run: 4.5, sprint: 7.5 }
 /** Seconds a state holds before it may end (one-shots). 0 = no fixed length. */
 export const HOLD: Partial<Record<AnimState, number>> = {
   crouch_enter: 0.18, crouch_exit: 0.2, slide_in: 0.14, slide_out: 0.22, jump2: 0.4, land_soft: 0.16, land_hard: 0.42, land_roll: 0.5,
-  pound_start: 0.18, pound_impact: 0.42, wall_kick: 0.38, fly_stop: 0.3, fly_land: 0.32, knocked_down: 0.5, getup: 0.85, respawn: 0.7,
+  pound_start: 0.18, pound_impact: 0.42, wall_kick: 0.38, fly_stop: 0.3, fly_land: 0.32, knocked_down: 0.5, getup: 0.62, respawn: 0.7,
 }
 
+/** seconds in the air below which a blow is only a hop */
+const HOP = 0.36
 const LOCO = new Set<AnimState>(['idle', 'walk', 'run', 'sprint', 'flowsprint'])
 
 export class Machine {
@@ -128,6 +133,10 @@ export class Machine {
       if (i.move !== 'pound') return 'respawn' // he dives back into the fight
     }
     if (cur === 'respawn' && this.sticky('respawn')) return 'respawn'
+    if (i.grab) {
+      this.launched = false
+      return i.grab.held ? 'held' : 'grab'
+    }
     // --- sticky one-shots that nothing may cut short (but a hit or an attack)
     const busy = i.act !== ACTN.NONE
     if (!busy) {
@@ -144,6 +153,11 @@ export class Machine {
         }
         if (this.guardBroke && i.guardHp <= 1) return 'guard_break'
         this.guardBroke = false
+        // a short hop from a blow in a string: he stumbles on his feet, he does not fall flat
+        if (cur === 'knock_fly' && i.grounded && this.t < HOP) {
+          this.launched = false
+          return 'stagger'
+        }
         // on the floor after the flight: he lies, he does not stand up to stagger
         if (this.launched && i.grounded && i.vy < 1 && (cur === 'knock_fly' || cur === 'knocked_down')) return 'knocked_down'
         if (i.kbT > 0 && Math.hypot(i.vx, i.vz, i.vy) > 6 && (!i.grounded || i.vy > 1)) {
@@ -173,6 +187,10 @@ export class Machine {
         return 'cast'
     }
     this.guardBroke = false
+    if (cur === 'knock_fly' && i.grounded && this.t < HOP) {
+      this.launched = false
+      return 'stagger'
+    }
     // after a knock fly: lie, then get up
     if (this.launched && i.grounded && (cur === 'knock_fly' || cur === 'stagger')) {
       this.launched = false

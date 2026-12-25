@@ -3,7 +3,7 @@ import { AT, lerpParams, pose, type Key, type Params } from './actor-rig'
 import { smooth, STANCE, type HeroId } from './actor-poses'
 
 /** seconds to get up (sim: CRIT.rise in combat/crit.ts) */
-export const RISE_T = 0.88
+export const RISE_T = 0.64
 const BACK: Key = { p: [0, -1.02, 0], pr: [0, 0, 0], R: [-1.5, 0, 0], s: [0, 0, 0], h: [0.1, 0.2, 0], hr: [0.72, -0.50, 0.02], hl: [-0.62, -0.62, 0.05], er: [0.3, -0.2, -1], el: [-0.3, -0.2, -1], g: [-0.2, -0.2], ar: 1, al: 1, fr: [0.17, 0.05, 0.08], fl: [-0.14, 0.22, 0.24], tr: [0.6, 0], tl: [0.5, 0] }
 /** [part of the time, pose]. R turns the whole body: -90 degrees lies on the back, +90 on the belly. */
 const UP: Record<'back' | 'belly' | 'kip', [number, Key][]> = {

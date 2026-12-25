@@ -85,6 +85,26 @@ export const ICON: Record<string, string> = {
   'thunder-piercer': `<path ${F} d="M47 1L34 38l-7-13L14 18z"/><path ${HI} d="M47 1L29 23l-6-2z"/><path ${F} d="M22 27L8 35l6 1-9 10 16-9-6-1z"/><path ${SH} d="M13 25c-6 0-10-2-11-6M27 37c0 5 2 8 5 9"/>`,
   barrage: `<path ${F} d="M30 2l11 1 6 9-4 10-11 3-8-8 1-10zM12 15l8 1 4 7-3 8-9 1-6-6 1-8zM29 29l9 1 4 7-4 8-9 1-6-7 2-7z"/><path ${HI} d="M30 2l11 1-6 8-10-4zM12 15l8 1-5 6-8-4zM29 29l9 1-5 6-8-3z" opacity=".75"/><path ${SH} d="M2 9l12-5M1 38l12-4M4 45l13-4"/>`,
   'magma-line': `<path ${F} d="M1 45l8-16 7 16zM12 45l11-29 10 29zM29 45l9-22 9 22z"/><path ${HI} d="M23 16l-3 11 4 3-3 15h5l2-13-3-4zM9 29l-1 16h3zM38 23l-1 22h4z"/><path ${SH} d="M12 14l3 4M33 9l-3 5M23 4v5"/>`,
+  // VOLT
+  ball: `<circle ${F} cx="24" cy="24" r="11"/><path ${HI} d="M26 15l-8 10h6l-3 8 9-11h-6z"/><path ${SH} d="M24 2l-3 6 5 3M46 24l-6-3-3 5M24 46l3-6-5-3M2 24l6 3 3-5"/>`,
+  'chain-rush': `<path ${F} d="M46 6L28 20l7 2L12 42l11-18-7-2L30 6z"/><path ${SH} d="M2 14h12M1 23h9M3 32h8"/>`,
+  'thunder-call': `<path ${F} d="M6 16a9 9 0 0 1 12-9 10 10 0 0 1 18 3 7 7 0 0 1 4 13H11a6 6 0 0 1-5-7z"/><path ${HI} d="M27 22l-9 13h6l-4 12 13-16h-7l5-9z"/>`,
+  tesla: `<path ${F} d="M18 46l3-24h6l3 24z"/><circle ${HI} cx="24" cy="14" r="7"/><path ${SH} d="M31 12l6-5 1 6 8-4M17 12l-6-5-1 6-8-4M30 19l7 4-2 4 7 5M18 19l-7 4 2 4-7 5"/>`,
+  'heaven-fall': `<path ${F} d="M27 1L16 22h7l-6 24 17-29h-8l7-16z"/><path ${HI} d="M10 4L4 17h4L4 31l9-17H9l4-10zM42 10l-6 12h4l-4 13 9-16h-4l4-9z"/>`,
+  railgun: `<path ${F} d="M2 20h28l16 4-16 4H2z"/><path ${HI} d="M6 23h36v2H6z"/><path ${SH} d="M8 14h20M8 34h20M34 12l4 6M34 36l4-6"/>`,
+  thousand: `<path ${F} d="M10 2L4 16h4L3 30l11-18h-5l5-10zM26 8l-6 14h4l-5 16 12-20h-5l5-10zM43 12l-6 14h4l-5 18 11-21h-5l5-11z"/>`,
+  rod: `<path ${F} d="M22 18h4v28h-4zM16 42h16v4H16z"/><circle ${HI} cx="24" cy="15" r="4"/><path ${SH} d="M24 1v6M12 6l5 5M36 6l-5 5M8 17h7M40 17h-7"/>`,
+  grounded: `<path ${F} d="M16 4h12l-3 17 11 13v6H12l2-18z"/><path ${HI} d="M23 8l-5 11h4l-2 9 7-12h-4l3-8z"/><path ${SH} d="M4 44h12M22 44h8M36 44h8"/>`,
+  // UMBRA
+  eclipse: `<path ${SH} d="M24 0v6M24 42v6M0 24h6M42 24h6M7 7l4 4M37 37l4 4M41 7l-4 4M11 37l-4 4"/><circle ${HI} cx="24" cy="24" r="16"/><circle cx="26" cy="23" r="13.5" fill="#160d26"/>`,
+  'night-blades': `<path ${F} d="M4 30C6 14 18 5 34 4 22 10 15 17 13 31zM17 42c0-14 9-23 27-25-12 6-18 13-18 25z"/><path ${HI} d="M7 25C11 14 20 8 30 6 20 12 14 18 12 27z" opacity=".7"/>`,
+  devour: `<path ${F} d="M4 12c12-8 28-8 40 0l-5 9-5-5-5 7-5-7-5 7-5-7-5 5zM4 36c12 8 28 8 40 0l-5-9-5 5-5-7-5 7-5-7-5 7-5-5z"/>`,
+  reaper: `<path ${F} d="M6 8C22-2 42 6 46 26 36 14 24 12 12 18z"/><path ${SH} d="M12 12l22 34"/>`,
+  grasp: `<path ${F} d="M12 46c-6-10-8-20-7-32l5 12 2-20 6 19 5-23 3 23 8-18-2 21 9-9c-1 12-5 20-11 27z"/>`,
+  singular: `<circle cx="24" cy="24" r="8" fill="#160d26"/><path ${SH} d="M24 12a12 12 0 1 1-12 12M24 5a19 19 0 0 0-19 19M43 24a19 19 0 0 1-19 19M38 9l6-5M4 44l6-5"/><circle ${SH} cx="24" cy="24" r="8.5"/>`,
+  moon: `<path ${F} d="M32 3a21 21 0 1 0 13 30A18 18 0 0 1 32 3z"/><path ${HI} d="M40 9l2 5 5 1-4 4 1 5-4-3-5 3 2-5-4-4 5-1z"/>`,
+  raven: `<path ${F} d="M24 14l5 4C36 10 42 7 47 8c-2 8-7 13-12 16l3 5-9-1-3 13-4-13-9 1 3-5C11 21 4 16 1 8c6-1 12 2 18 10z"/>`,
+  fade: `<path ${F} d="M22 6a6 6 0 1 1 1 12c9 1 12 8 13 26H24z"/><path ${SH} d="M15 20c-3 5-4 13-4 24M8 24c-2 5-3 12-3 20"/>`,
 }
 
 export function icon(name: string, size: number): string {
@@ -98,7 +118,7 @@ function patternIcon(p: Pattern): string {
     case 'object':
       return p.what
     case 'blast':
-      return p.elem === 'lightning' ? 'bolt' : p.elem === 'air' ? 'air' : p.elem === 'water' ? 'water' : p.elem === 'earth' ? 'earth' : 'burst'
+      return p.elem === 'lightning' ? 'bolt' : p.elem === 'shadow' ? 'eclipse' : p.elem === 'air' ? 'air' : p.elem === 'water' ? 'water' : p.elem === 'earth' ? 'earth' : 'burst'
     case 'strikes':
       return 'slash'
     default:
@@ -108,6 +128,28 @@ function patternIcon(p: Pattern): string {
 
 /** The pattern that says what a move is: an object or shot before a plain dash or buff. */
 const BY_NAME: Record<string, string> = {
+  'CHAIN RUSH': 'chain-rush',
+  'THUNDER CALL': 'thunder-call',
+  'TESLA FIELD': 'tesla',
+  'HEAVEN FALL': 'heaven-fall',
+  RAILGUN: 'railgun',
+  'THOUSAND BOLTS': 'thousand',
+  JUDGEMENT: 'heaven-fall',
+  'BALL LIGHTNING': 'ball',
+  'BALL STORM': 'ball',
+  'LIGHTNING ROD': 'rod',
+  GROUNDED: 'grounded',
+  'NIGHT BLADES': 'night-blades',
+  'NIGHT GARDEN': 'night-blades',
+  DEVOUR: 'devour',
+  'SOUL REAPER': 'reaper',
+  GRASP: 'grasp',
+  SINGULARITY: 'singular',
+  'TOTAL ECLIPSE': 'eclipse',
+  'BLACK SUN': 'eclipse',
+  'CRIMSON MOON': 'moon',
+  'RAVEN SWARM': 'raven',
+  FADE: 'fade',
   PROPEL: 'burst', // not the Shift flame, so the two wheels differ
   'PHOENIX VOLLEY': 'firebird',
   'COMET DIVE': 'comet',
@@ -147,7 +189,7 @@ export function abilityIcon(ab: Ability): string {
   const named = BY_NAME[ab.name]
   if (named) return named
   for (const p of ab.do) {
-    if (p.kind === 'dragon') return `dragon-${p.elem === 'lightning' ? 'air' : p.elem}`
+    if (p.kind === 'dragon') return `dragon-${p.elem === 'lightning' ? 'air' : p.elem === 'shadow' ? 'fire' : p.elem}`
     if (p.kind === 'defend') return DEFEND_ICON[p.what]
     if (p.kind === 'counter') return p.elem === 'water' ? 'icemirror' : 'rune'
   }

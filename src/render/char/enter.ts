@@ -1,9 +1,10 @@
 // The entrance of each hero before a fight: a short play of his own that ends in his stance. Times in seconds.
 import { AT, lerpParams, pose, type Key, type Params } from './actor-rig'
 import { smooth, snap, STANCE, type HeroId } from './actor-poses'
+import { PLAYS_OF } from './poses-more'
 
 /** the moment at which his element bursts out (see FighterFx.flourish) */
-export const BEAT: Record<string, number> = { ember: 1.22, tide: 1.25, gale: 0.92, boulder: 0.98 }
+export const BEAT: Record<string, number> = { ember: 1.22, tide: 1.25, gale: 0.92, boulder: 0.98, volt: 0.86, umbra: 1.2 }
 
 /** [time, pose, fast?]: fast = the pose is hit like a blow */
 type Beat = [number, Key, 1?]
@@ -43,6 +44,7 @@ const PLAY: Partial<Record<HeroId, Beat[]>> = {
     [1.54, { p: [0, -0.16, 0], pr: [0, 0, 0], s: [0.10, 0, 0], h: [0.02, 0, 0], hr: [-0.24, -0.16, 0.46], hl: [0.24, -0.16, 0.46], er: [1, 0, -0.1], el: [-1, 0, -0.1], g: [1, 1], fl: [-0.36, 0, -0.02], tl: [0, 0.45], fr: [0.38, 0, 0.10], tr: [0, -0.45], kr: 0.4, kl: 0.4 }, 1],
     [1.90, { p: [0, -0.16, 0], pr: [0, 0, 0], s: [0.06, 0, 0], h: [0, 0, 0], hr: [-0.24, -0.14, 0.46], hl: [0.24, -0.14, 0.46], er: [1, 0, -0.1], el: [-1, 0, -0.1], g: [1, 1], fl: [-0.36, 0, -0.02], tl: [0, 0.45], fr: [0.38, 0, 0.10], tr: [0, -0.45], kr: 0.4, kl: 0.4 }],
   ],
+  ...PLAYS_OF,
 }
 const END = 2.25
 const books = new Map<string, [number, Params, 1?][]>()

@@ -16,6 +16,7 @@ import type { Hub } from './hub'
 import { TILE } from './noise'
 import { AIR, BY_ELEM, DIRT, DUST, elementPal, energyPal, GOLD, ICE, STEAM, STORM, WATER, type Pal, type RGB } from './palette'
 import { FUNNEL, SHELL } from './volumes'
+import { elemOf } from '../elem'
 
 const R = Math.random
 const S = (): number => R() * 2 - 1
@@ -200,6 +201,26 @@ export class Awaken {
         if (emitN(dt * 22 * live)) v.leaves(x + S() * 2, y + 0.2, z + S() * 2, 1, 3)
         if (lv >= 2 && emitN(dt * (3 + lv * 3) * live)) this.zap(x, y + 1.1, z, 1.4 + R() * 0.8)
         break
+      case 'lightning':
+        // the sky answers: bolts come down around him, arcs climb up
+        if (emitN(dt * (12 + lv * 7) * live)) this.zap(x, y + 0.4 + R() * 1.4, z, 1.2 + R() * 1.1)
+        if (emitN(dt * (2 + lv * 1.4) * live * (0.3 + grow))) {
+          const a = R() * 6.283, d = 1.6 + R() * (1.4 + lv * 0.5), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, g = h.groundAt(px, pz, y)
+          v.bolt(px + S() * 2, g + 13, pz + S() * 2, px, g, pz, pal, 0.09 + lv * 0.02, 0.18)
+          v.sparks(px, g + 0.1, pz, 8, 5, pal)
+          h.flash(px, g + 1, pz, pal.light, 60, 12, 0.14)
+        }
+        if (emitN(dt * 30 * live)) v.sparks(x + S(), y + 0.1, z + S(), 1, 4, pal)
+        break
+      case 'shadow':
+        // the light is drawn into her
+        for (let b = 0; b < 2 + Math.min(2, lv); b++) h.strips.lineNow(spiral(x, y, z, t * 3.4 + b * (6.283 / (2 + Math.min(2, lv))), 3.2 - grow * 0.8, 2.2 + lv * 0.2, live), 16, (0.12 + lv * 0.03) * (0.4 + grow), pal, f.id + b, 1, 0.3, 0.9 * live, 0.5)
+        if (emitN(dt * (26 + lv * 8) * live)) v.wisps(x + S() * 1.7, y + 0.1, z + S() * 1.7, 2, 2)
+        if (emitN(dt * (14 + lv * 5) * live)) {
+          const a = R() * 6.283, d = 1.2 + R() * 1.2
+          h.blobs.add(x + Math.cos(a) * d, y + 0.1, z + Math.sin(a) * d, { pal, r0: 0.24, r1: 0.04, life: 0.6, vx: -Math.cos(a) * 1.6, vy: 1.6 + R() * 1.4, vz: -Math.sin(a) * 1.6, amp: 0.5, flow: 1.2, stretch: 0.6 })
+        }
+        break
       default:
         if (emitN(dt * 26 * live)) {
           const a = R() * 6.283, d = 0.5 + R() * 1.2
@@ -292,6 +313,17 @@ export class Awaken {
           const a = R() * 6.283, d = 2 + R() * 3
           v.bolt(x + Math.cos(a) * 0.3, y + 2 + R() * 2, z + Math.sin(a) * 0.3, x + Math.cos(a) * d, g + 0.05, z + Math.sin(a) * d, BY_ELEM[5]!, 0.09 + lv * 0.015, 0.22)
         }
+        break
+      case 'lightning':
+        v.energyBlast(x, y + 1, z, 2.2 + lv * 0.5, pal)
+        for (let k = 0; k < 3 + lv * 2; k++) {
+          const a = (k / (3 + lv * 2)) * 6.283 + R() * 0.5, d = 2.4 + R() * (1.5 + lv), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d
+          v.bolt(px * 0.6 + x * 0.4, y + 12 + R() * 4, pz * 0.6 + z * 0.4, px, h.groundAt(px, pz, y) + 0.05, pz, pal, 0.13 + lv * 0.025, 0.2 + R() * 0.14)
+        }
+        break
+      case 'shadow':
+        v.energyBlast(x, y + 1, z, 2.2 + lv * 0.5, pal)
+        v.wisps(x, y + 1, z, 24 + lv * 10, 4)
         break
       default:
         v.pieces(x, y + 1, z, 1, pal)
@@ -430,7 +462,7 @@ export class PowerMoment {
       const k = this.near(w, f) * (own ? 0.95 : 0.5) * (0.6 * smooth(0, 0.5, u) + 0.4 * smooth(HUSH - 0.1, HUSH + 0.06, u))
       if (k > want) {
         want = k
-        const c = formPal(f.hero, nextLevel(f), elementPal(f.element) ?? GOLD).edge
+        const c = formPal(f.hero, nextLevel(f), elementPal(elemOf(f)) ?? GOLD).edge
         const m = Math.max(c[0], c[1], c[2], 0.01)
         this.tint = [0.35 + (0.65 * c[0]) / m, 0.35 + (0.65 * c[1]) / m, 0.35 + (0.65 * c[2]) / m]
       }
@@ -476,4 +508,16 @@ export class PowerMoment {
       return t
     }
   }
+}
+
+const COIL = new Float32Array(16 * 3)
+/** A line that runs around a body, from far and low to near and high. */
+function spiral(x: number, y: number, z: number, a0: number, far: number, tall: number, live: number): Float32Array {
+  for (let i = 0; i < 16; i++) {
+    const u = i / 15, a = a0 + u * 4.2, d = 0.35 + (far - 0.35) * (1 - u) ** 1.4 * live
+    COIL[i * 3] = x + Math.cos(a) * d
+    COIL[i * 3 + 1] = y + 0.12 + u * u * tall
+    COIL[i * 3 + 2] = z + Math.sin(a) * d
+  }
+  return COIL
 }

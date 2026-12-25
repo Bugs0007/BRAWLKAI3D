@@ -66,6 +66,29 @@ export class Spirit {
           v.puff(q.x, q.y, q.z, S() * 0.7, S() * 0.7, 0.24, DUST)
         }
         break
+      case 'lightning':
+        // he comes apart into arcs
+        for (let n = emitN(dt * 34 * live); n > 0; n--) {
+          const q = at(), w = at()
+          v.bolt(q.x, q.y, q.z, w.x + S() * 0.5, w.y + S() * 0.5, w.z + S() * 0.5, pal, 0.04, 0.1)
+        }
+        for (let n = emitN(dt * 60 * live); n > 0; n--) {
+          const q = at()
+          v.sparks(q.x, q.y, q.z, 2, 3, pal)
+        }
+        if (emitN(dt * 8 * live)) v.bolt(p.x, p.y, p.z, p.x + S() * 1.5, p.y + 4 + R() * 4, p.z + S() * 1.5, pal, 0.08, 0.14)
+        break
+      case 'shadow':
+        // she sinks away: smoke of the night and rose points
+        for (let n = emitN(dt * 80 * live); n > 0; n--) {
+          const q = at()
+          h.blobs.add(q.x, q.y, q.z, { pal, r0: 0.17 + R() * 0.13, r1: 0.03, life: 0.45 + R() * 0.35, vx: S() * 0.7, vy: 0.5 + R() * 1.1, vz: S() * 0.7, g: -1.2, amp: 0.55, flow: 1.3 })
+        }
+        for (let n = emitN(dt * 40 * live); n > 0; n--) {
+          const q = at()
+          v.wisps(q.x, q.y, q.z, 3, 1.6)
+        }
+        break
       default: // air
         for (let n = emitN(dt * 26 * live); n > 0; n--) {
           const q = at()
@@ -89,7 +112,11 @@ export class Spirit {
     else if (pal.kind === 'earth') {
       v.dust(x, y, z, 0.8)
       v.pebbles(x, y + 0.2, z, 12, 1.8, 0.1, h.groundAt(x, z, y))
-    } else {
+    } else if (pal.kind === 'lightning') {
+      v.bolt(x, y, z, x + S() * 2, y + 14, z + S() * 2, pal, 0.2, 0.22)
+      v.pieces(x, y + 0.5, z, 1, pal)
+    } else if (pal.kind === 'shadow') v.wisps(x, y + 0.3, z, 26, 2.4)
+    else {
       v.windBurst(x, y + 0.2, z, 0.9)
       v.leaves(x, y + 0.3, z, 8, 4)
     }
@@ -150,6 +177,19 @@ export class Spirit {
         if (emitN(dt * 26)) v.puff(x + S() * ball, cy + S(), z + S() * ball, S(), S(), 0.3, DIRT)
         break
       }
+      case 'lightning':
+      case 'shadow': {
+        const dark = pal.kind === 'shadow'
+        h.blobs.now(x, cy, z, ball * 0.75, pal, seed, dark ? 0.5 : 0.22, 1.7, dark ? 0.05 : 0.2, 0, 1, 0, dark ? 0.5 : 0, 0.05, 0.1 + 0.6 * smooth(0.62, 1, k))
+        for (const q of [0.4, -0.6]) h.cards.ring.now(x, cy, z, ball * 3.1, ball * 3.1, MODE.FLAT, Math.sin(t * 5) * q, 1, Math.cos(t * 5) * q, t * 4, 0.5, seed + q, pal.core, pal.edge, 0.6, 0.85)
+        if (dark) {
+          if (emitN(dt * 50)) v.wisps(x + S() * ball, cy + S() * ball, z + S() * ball, 3, 1.5)
+        } else for (let n = emitN(dt * 46); n > 0; n--) {
+          const a = R() * 6.283, e = S(), r = ball * (1.3 + R())
+          v.bolt(x + Math.cos(a) * 0.3 * ball, cy, z + Math.sin(a) * 0.3 * ball, x + Math.cos(a) * r, cy + e * r, z + Math.sin(a) * r, pal, 0.05, 0.09)
+        }
+        break
+      }
       default:
         h.shells.now(SHELL.WIND, x, cy, z, ball * 1.15, AIR, 0.95 * (1 - smooth(0.75, 1, k) * 0.6), 0, seed)
         h.funnels.now(FUNNEL.TORNADO, x, cy - 1.7 * ball, z, 0.95 * ball, 3.4 * ball, STORM, seed, 0.6 * (1 - smooth(0.7, 1, k)), 2, 1.4, 0.2, 0.1)
@@ -180,7 +220,8 @@ export class Spirit {
     else if (pal.kind === 'earth') {
       v.pebbles(x, cy, z, 22, 7, 0.17, h.groundAt(x, z, y))
       v.dust(x, cy, z, 1.6, DIRT)
-    } else {
+    } else if (pal.kind === 'lightning' || pal.kind === 'shadow') v.energyBlast(x, cy, z, 2.2, pal)
+    else {
       v.windBurst(x, cy, z, 2)
       v.leaves(x, cy, z, 16, 7)
     }
@@ -198,6 +239,11 @@ export class Spirit {
     else if (pal.kind === 'earth') for (let k = 1; k < 9; k++) {
       const a = k * 2.4 + s * 9, r = 0.35 + (k % 3) * 0.2, q = 0.5 + k * 0.55, w = 0.34 - k * 0.025
       h.solid[k % 2 ? 'rock0' : 'rock1'].now(x - dx * q + Math.cos(a) * r, cy - dy * q, z - dz * q + Math.sin(a) * r, a, k, a * 0.5, w, w, w, 0.5, 0.38, 0.27)
+    } else if (pal.kind === 'lightning' || pal.kind === 'shadow') {
+      for (let k = 0; k < 6; k++) h.blobs.now(x - dx * k * 0.7, cy - dy * k * 0.7, z - dz * k * 0.7, 0.62 - k * 0.075, pal, s + k, 0.45, 1.7, 0.12 - k * 0.05, -dx, -dy, -dz, 1.6, 0, 0.36 + k * 0.05)
+      if (pal.kind === 'shadow') {
+        if (emitN(dt * 40)) v.wisps(x - dx, cy - dy, z - dz, 2, 1)
+      } else for (let k = emitN(dt * 40); k > 0; k--) v.bolt(x, cy, z, x - dx * 3 + S() * 1.4, cy - dy * 3 + S() * 1.4, z - dz * 3 + S() * 1.4, pal, 0.05, 0.09)
     } else {
       h.shells.now(SHELL.WIND, x, cy, z, 1.25, AIR, 0.9, 0, s, dx, dy, dz)
       for (let k = emitN(dt * 40); k > 0; k--) v.swirl(x - dx * R() * 2, cy - dy * R() * 2, z - dz * R() * 2, 0.8 + R() * 0.7, AIR, 0.3, false, 0.08)

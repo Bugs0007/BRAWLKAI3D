@@ -21,74 +21,121 @@ Cancels: a press during a cancel window (8 tick buffer) starts the next move. A 
 
 ## EMBER (ember)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x3.2, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
-| light1 | FIRE JAB | jab | 5 | 4 | 11 | 20 | 7 | 3 | light/launcher/heavy@10-20 |
-| light2 | FIRE CROSS | jab | 5 | 4 | 11 | 20 | 7 | 3.5 | light/launcher/heavy@10-20 |
-| light3 | EMBER HOOK KICK | kickRound | 5 | 6 | 12 | 23 | 8 | 4.5 | light/launcher/heavy@12-23 |
-| light4 | FLAME AXE KICK | kickAxe | 10 | 6 | 14 | 30 | 13 | 9 |  |
-| heavy | BLAZING FIST | hook | 17 | 7 | 18 | 42 | 20 | 10 |  |
-| airLight | FIRE FLURRY | flurry | 5 | 5 | 9 | 19 | 7 | 3.5 | airLight/slam@9-19 hit |
-| dashAtk | COMET FIST | jab | 5 | 8 | 17 | 30 | 12 | 8 |  |
-| launcher | RISING FLAME KICK | uppercut | 7 | 6 | 17 | 30 | 10 | 2.5 | airLight@13-25 hit |
-| slam | METEOR HEEL | kickAxe | 7 | 7 | 16 | 30 | 13 | 5.5 |  |
-| counter | FIRE BURST FIST | uppercut | 8 | 8 | 20 | 36 | 16 | 10 |  |
+| light1 | FIRE JAB | jab | 6 | 4 | 13 | 23 | 9 | 3 | light/launcher/heavy@10-23 |
+| light2 | FIRE CROSS | jab | 6 | 4 | 13 | 23 | 9 | 3.5 | light/launcher/heavy@10-23 |
+| light3 | EMBER HOOK KICK | kickRound | 7 | 5 | 14 | 26 | 11 | 4.5 | light/launcher/heavy@11-26 |
+| light4 | RIB BURNER | jab | 6 | 4 | 13 | 23 | 4 | 3.5 | light/launcher/heavy@10-23 |
+| light5 | FLARE ELBOW | jab | 6 | 5 | 14 | 25 | 5 | 3.5 | light/launcher/heavy@10-25 |
+| light6 | FLAME AXE KICK | kickAxe | 14 | 6 | 16 | 36 | 17 | 9 |  |
+| heavy | BLAZING FIST | hook | 24 | 7 | 20 | 51 | 26 | 10 |  |
+| airLight | FIRE FLURRY | flurry | 6 | 6 | 11 | 23 | 9 | 3.5 | airLight/slam@11-23 hit |
+| dashAtk | COMET FIST | jab | 6 | 8 | 19 | 33 | 13 | 8 |  |
+| launcher | RISING FLAME KICK | uppercut | 11 | 6 | 18 | 35 | 12 | 2.5 | airLight@17-31 hit |
+| slam | METEOR HEEL | kickAxe | 11 | 8 | 17 | 36 | 16 | 5.5 |  |
+| counter | FIRE BURST FIST | uppercut | 10 | 7 | 23 | 40 | 17 | 10 |  |
 
 ## TIDE (tide)
 
-attack speed 1.15, damage x1.35, reach x1.3, knockback x1.1
+attack speed 1.15, damage x4.7, reach x1.3, knockback x1.1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
-| light1 | WATER WHIP | hook | 8 | 8 | 14 | 30 | 9 | 3.5 | light/launcher/heavy@17-30 |
-| light2 | TIDAL LASH | hook | 8 | 8 | 14 | 30 | 9 | 4 | light/launcher/heavy@17-30 |
-| light3 | FLOW SWEEP | kickSweep | 9 | 9 | 13 | 31 | 10 | 4.5 | light/launcher/heavy@18-31 |
-| light4 | CRASHING WAVE | overhead | 14 | 9 | 17 | 40 | 15 | 9.5 |  |
-| heavy | TSUNAMI ARM | overhead | 24 | 10 | 20 | 54 | 20 | 11 |  |
-| airLight | DRIFT WHIP | hook | 7 | 7 | 12 | 26 | 7 | 3.5 | airLight/slam@13-26 hit |
-| dashAtk | RIPTIDE LASH | hook | 6 | 12 | 19 | 37 | 11 | 8 |  |
-| launcher | GEYSER RISE | uppercut | 12 | 8 | 17 | 37 | 9 | 3 | airLight@20-33 hit |
-| slam | WATERFALL DROP | overhead | 11 | 9 | 16 | 36 | 12 | 6 |  |
-| counter | RETURNING TIDE | spin | 12 | 11 | 23 | 46 | 14 | 10 |  |
+| light1 | WATER WHIP | hook | 8 | 7 | 18 | 33 | 10 | 3.5 | light/launcher/heavy@12-33 |
+| light2 | TIDAL LASH | hook | 8 | 7 | 18 | 33 | 10 | 4 | light/launcher/heavy@12-33 |
+| light3 | FLOW SWEEP | kickSweep | 8 | 9 | 17 | 34 | 11 | 4.5 | light/launcher/heavy@13-34 |
+| light4 | RIPTIDE | hook | 8 | 7 | 18 | 33 | 4 | 3.5 | light/launcher/heavy@12-33 |
+| light5 | WHIRLPOOL | spin | 8 | 9 | 17 | 34 | 5 | 4 | light/launcher/heavy@13-34 |
+| light6 | CRASHING WAVE | overhead | 18 | 8 | 19 | 45 | 19 | 9.5 |  |
+| heavy | TSUNAMI ARM | overhead | 29 | 10 | 22 | 61 | 23 | 11 |  |
+| airLight | DRIFT WHIP | hook | 8 | 8 | 13 | 29 | 8 | 3.5 | airLight/slam@14-29 hit |
+| dashAtk | RIPTIDE LASH | hook | 7 | 12 | 21 | 40 | 12 | 8 |  |
+| launcher | GEYSER RISE | uppercut | 15 | 8 | 19 | 42 | 11 | 3 | airLight@23-38 hit |
+| slam | WATERFALL DROP | overhead | 14 | 10 | 17 | 41 | 14 | 6 |  |
+| counter | RETURNING TIDE | spin | 13 | 11 | 25 | 49 | 15 | 10 |  |
 
 ## BOULDER (boulder)
 
-attack speed 0.9, damage x1.4, reach x1, knockback x1.1
+attack speed 0.9, damage x4.5, reach x1.1, knockback x1.1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
-| light1 | STONE FIST | hook | 13 | 7 | 17 | 37 | 21 | 5 | light/launcher/heavy@22-37 |
-| light2 | QUAKE SMASH | overhead | 19 | 9 | 20 | 48 | 35 | 11 |  |
-| heavy | MOUNTAIN CRUSH | overhead | 30 | 10 | 20 | 60 | 46 | 13 |  |
-| airLight | BOULDER DROP | hook | 10 | 7 | 13 | 30 | 16 | 4 | airLight/slam@16-30 hit |
-| dashAtk | AVALANCHE SHOULDER | dive | 7 | 12 | 23 | 42 | 23 | 10 |  |
-| launcher | ROCK UPPERCUT | uppercut | 13 | 9 | 21 | 43 | 19 | 4 | airLight@22-37 hit |
-| slam | METEOR FIST | overhead | 12 | 10 | 20 | 42 | 26 | 7 |  |
-| counter | STONE SKIN SMASH | hook | 13 | 9 | 26 | 48 | 28 | 12 |  |
+| light1 | STONE FIST | hook | 11 | 7 | 22 | 40 | 23 | 5 | light/launcher/heavy@16-40 |
+| light2 | GRANITE HOOK | hook | 10 | 7 | 21 | 38 | 10 | 4.5 | light/launcher/heavy@15-38 |
+| light3 | QUARRY SHOULDER | dive | 11 | 7 | 20 | 38 | 10 | 4.5 | light/launcher/heavy@16-38 |
+| light4 | QUAKE SMASH | overhead | 22 | 8 | 22 | 52 | 39 | 11 |  |
+| heavy | MOUNTAIN CRUSH | overhead | 34 | 10 | 22 | 66 | 51 | 13 |  |
+| airLight | BOULDER DROP | hook | 11 | 7 | 15 | 33 | 18 | 4 | airLight/slam@17-33 hit |
+| dashAtk | AVALANCHE SHOULDER | dive | 8 | 12 | 24 | 44 | 24 | 10 |  |
+| launcher | ROCK UPPERCUT | uppercut | 15 | 9 | 23 | 47 | 22 | 4 | airLight@24-41 hit |
+| slam | METEOR FIST | overhead | 14 | 10 | 22 | 46 | 29 | 7 |  |
+| counter | STONE SKIN SMASH | hook | 14 | 9 | 28 | 51 | 30 | 12 |  |
 
 ## GALE (gale)
 
-attack speed 1.2, damage x1.5, reach x1.1, knockback x1.4
+attack speed 1.2, damage x5.3, reach x1.1, knockback x1.4
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
-| light1 | WIND PALM | palm | 5 | 5 | 10 | 20 | 6 | 3.5 | light/launcher/heavy@11-20 |
-| light2 | GUST PALM | palm | 5 | 4 | 11 | 20 | 6 | 3.5 | light/launcher/heavy@11-20 |
-| light3 | BREEZE SPIN KICK | kickRound | 6 | 6 | 10 | 22 | 7 | 4.5 | light/launcher/heavy@12-22 |
-| light4 | ZEPHYR PALM | palm | 5 | 5 | 10 | 20 | 6 | 4 | light/launcher/heavy@11-20 |
-| light5 | CYCLONE KICK | spin | 10 | 8 | 12 | 30 | 10 | 11 |  |
-| heavy | HURRICANE PALM | kiBlast | 18 | 8 | 19 | 45 | 16 | 14 |  |
-| airLight | AIR PALM | palm | 5 | 5 | 9 | 19 | 6 | 4 | airLight/slam@9-19 hit |
-| dashAtk | SLIPSTREAM KICK | dive | 4 | 8 | 19 | 31 | 9 | 9 |  |
-| launcher | UPDRAFT KICK | uppercut | 7 | 6 | 18 | 31 | 8 | 2 | airLight@13-25 hit |
-| slam | DOWNBURST | stomp | 8 | 8 | 17 | 33 | 10 | 5 |  |
-| counter | WIND SHELL BLAST | kiBlast | 8 | 8 | 21 | 37 | 12 | 12 |  |
+| light1 | WIND PALM | palm | 6 | 4 | 13 | 23 | 8 | 3.5 | light/launcher/heavy@10-23 |
+| light2 | GUST PALM | palm | 6 | 4 | 13 | 23 | 8 | 3.5 | light/launcher/heavy@9-23 |
+| light3 | BREEZE SPIN KICK | kickRound | 7 | 6 | 12 | 25 | 9 | 4.5 | light/launcher/heavy@11-25 |
+| light4 | ZEPHYR PALM | palm | 6 | 4 | 13 | 23 | 8 | 4 | light/launcher/heavy@10-23 |
+| light5 | BACK DRAFT KICK | kickRound | 7 | 6 | 12 | 25 | 4 | 4 | light/launcher/heavy@11-25 |
+| light6 | CRANE RISE | uppercut | 6 | 5 | 14 | 25 | 4 | 3.5 | light/launcher/heavy@10-25 |
+| light7 | CYCLONE KICK | spin | 14 | 9 | 13 | 36 | 13 | 11 |  |
+| heavy | HURRICANE PALM | kiBlast | 25 | 9 | 20 | 54 | 20 | 14 |  |
+| airLight | AIR PALM | palm | 6 | 6 | 11 | 23 | 8 | 4 | airLight/slam@11-23 hit |
+| dashAtk | SLIPSTREAM KICK | dive | 5 | 8 | 21 | 34 | 10 | 9 |  |
+| launcher | UPDRAFT KICK | uppercut | 11 | 6 | 20 | 37 | 10 | 2 | airLight@17-31 hit |
+| slam | DOWNBURST | stomp | 12 | 8 | 19 | 39 | 12 | 5 |  |
+| counter | WIND SHELL BLAST | kiBlast | 10 | 7 | 24 | 41 | 13 | 12 |  |
+
+## VOLT (volt)
+
+attack speed 1.25, damage x4.15, reach x1.05, knockback x1.1
+
+| slot | name | style | start | active | recover | total | damage | launch | cancels |
+|---|---|---|---|---|---|---|---|---|---|
+| light1 | SPARK JAB | jab | 5 | 5 | 12 | 22 | 8 | 3 | light/launcher/heavy@9-22 |
+| light2 | SPARK CROSS | jab | 5 | 5 | 12 | 22 | 8 | 3 | light/launcher/heavy@9-22 |
+| light3 | SHORT CIRCUIT | kickFront | 6 | 5 | 12 | 23 | 9 | 3 | light/launcher/heavy@10-23 |
+| light4 | STATIC HOOK | hook | 5 | 5 | 12 | 22 | 8 | 3.5 | light/launcher/heavy@9-22 |
+| light5 | LIVE WIRE KICK | kickRound | 7 | 5 | 13 | 25 | 5 | 4 | light/launcher/heavy@11-25 |
+| light6 | RISING AMP | uppercut | 6 | 5 | 14 | 25 | 4 | 3.5 | light/launcher/heavy@10-25 |
+| light7 | OVERCHARGE | jab | 13 | 7 | 16 | 36 | 13 | 11 |  |
+| heavy | THUNDERCLAP | hook | 24 | 8 | 20 | 52 | 20 | 14 |  |
+| airLight | ARC FIST | jab | 6 | 5 | 11 | 22 | 8 | 4 | airLight/slam@10-22 hit |
+| dashAtk | BOLT TACKLE | dive | 5 | 8 | 20 | 33 | 10 | 9 |  |
+| launcher | GROUND FAULT | uppercut | 10 | 6 | 19 | 35 | 10 | 2 | airLight@16-31 hit |
+| slam | STRIKE DOWN | kickAxe | 12 | 8 | 18 | 38 | 12 | 5 |  |
+| counter | KICKBACK | jab | 10 | 7 | 23 | 40 | 13 | 12 |  |
+
+## UMBRA (umbra)
+
+attack speed 1.05, damage x4.25, reach x1.2, knockback x1.1
+
+| slot | name | style | start | active | recover | total | damage | launch | cancels |
+|---|---|---|---|---|---|---|---|---|---|
+| light1 | NIGHT CLAW | palm | 7 | 4 | 15 | 26 | 9 | 3 | light/launcher/heavy@11-26 |
+| light2 | BACK CLAW | palm | 7 | 4 | 15 | 26 | 9 | 3 | light/launcher/heavy@11-26 |
+| light3 | CRESCENT HEEL | kickRound | 7 | 6 | 14 | 27 | 10 | 4 | light/launcher/heavy@13-27 |
+| light4 | VEIL TURN | spin | 7 | 6 | 14 | 27 | 6 | 3.5 | light/launcher/heavy@13-27 |
+| light5 | GRAVE LIFT | uppercut | 7 | 6 | 14 | 27 | 5 | 3 | light/launcher/heavy@12-27 |
+| light6 | TWIN MOONS | palm | 15 | 8 | 16 | 39 | 15 | 11 |  |
+| heavy | ECLIPSE PALM | kiBlast | 26 | 9 | 22 | 57 | 22 | 13 |  |
+| airLight | RAVEN CLAW | palm | 7 | 5 | 13 | 25 | 9 | 4 | airLight/slam@12-25 hit |
+| dashAtk | NIGHTFALL KICK | dive | 6 | 8 | 21 | 35 | 11 | 9 |  |
+| launcher | MOONRISE | uppercut | 11 | 6 | 21 | 38 | 11 | 2 | airLight@17-32 hit |
+| slam | NEW MOON | kickAxe | 13 | 7 | 20 | 40 | 13 | 5 |  |
+| counter | SHADE ANSWER | kiBlast | 11 | 7 | 24 | 42 | 14 | 12 |  |
 
 ## ASH KETCHUM (ash)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x2.34, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -104,7 +151,7 @@ attack speed 1.2, damage x1.1, reach x1, knockback x1
 
 ## ASTA (asta)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x2.15, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -119,7 +166,7 @@ attack speed 1.2, damage x1.1, reach x1, knockback x1
 
 ## BYAKUYA (byakuya)
 
-attack speed 1.2, damage x1.26, reach x1, knockback x1
+attack speed 1.2, damage x1.76, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -136,7 +183,7 @@ attack speed 1.2, damage x1.26, reach x1, knockback x1
 
 ## GOKU (goku)
 
-attack speed 1.2, damage x1.35, reach x1, knockback x1
+attack speed 1.2, damage x2.26, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -153,7 +200,7 @@ attack speed 1.2, damage x1.35, reach x1, knockback x1
 
 ## ICHIGO (ichigo)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x1.9, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -169,7 +216,7 @@ attack speed 1.2, damage x1.1, reach x1, knockback x1
 
 ## JIREN (jiren)
 
-attack speed 1.2, damage x2.2, reach x1, knockback x1
+attack speed 1.2, damage x4.53, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -184,7 +231,7 @@ attack speed 1.2, damage x2.2, reach x1, knockback x1
 
 ## TRAFALGAR LAW (law)
 
-attack speed 1.2, damage x1.3, reach x1, knockback x1
+attack speed 1.2, damage x2.1, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -201,7 +248,7 @@ attack speed 1.2, damage x1.3, reach x1, knockback x1
 
 ## LUFFY (luffy)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x1.11, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -217,7 +264,7 @@ attack speed 1.2, damage x1.1, reach x1, knockback x1
 
 ## NARUTO (naruto)
 
-attack speed 1.2, damage x1.4, reach x1, knockback x1
+attack speed 1.2, damage x1.75, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -234,7 +281,7 @@ attack speed 1.2, damage x1.4, reach x1, knockback x1
 
 ## RUKIA (rukia)
 
-attack speed 1.2, damage x1.2, reach x1, knockback x1
+attack speed 1.2, damage x2.01, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -252,7 +299,7 @@ attack speed 1.2, damage x1.2, reach x1, knockback x1
 
 ## SANJI (sanji)
 
-attack speed 1.2, damage x1.25, reach x1, knockback x1
+attack speed 1.2, damage x2.37, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -270,7 +317,7 @@ attack speed 1.2, damage x1.25, reach x1, knockback x1
 
 ## SASUKE (sasuke)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x1.41, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -287,7 +334,7 @@ attack speed 1.2, damage x1.1, reach x1, knockback x1
 
 ## VEGETA (vegeta)
 
-attack speed 1.2, damage x1.5, reach x1, knockback x1
+attack speed 1.2, damage x2.65, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -303,7 +350,7 @@ attack speed 1.2, damage x1.5, reach x1, knockback x1
 
 ## YAMI SUKEHIRO (yami)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x1.87, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -319,7 +366,7 @@ attack speed 1.2, damage x1.1, reach x1, knockback x1
 
 ## YUNO (yuno)
 
-attack speed 1.2, damage x1.1, reach x1, knockback x1
+attack speed 1.2, damage x1.69, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -336,7 +383,7 @@ attack speed 1.2, damage x1.1, reach x1, knockback x1
 
 ## RORONOA ZORO (zoro)
 
-attack speed 1.2, damage x1.5, reach x1, knockback x1
+attack speed 1.2, damage x2.65, reach x1, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|

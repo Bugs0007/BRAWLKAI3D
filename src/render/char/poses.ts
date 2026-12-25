@@ -266,6 +266,8 @@ export const DEFS: Record<AnimState, Def> = {
     clip: 'idle', blend: 0.05, dur: 0.12, status: 'done', note: 'Fists up fast.', layers: p => guard(ease(sat(p.t / 0.12))),
   }),
   guard: D({ clip: 'idle', loop, blend: 0.05, status: 'done', note: 'Crouched stance, fists up in front of the face, slight sway.', layers: p => [...guard(1), fwd('spine_01', 0.02 * Math.sin(p.clock * 3))] }),
+  grab: D({ clip: 'idle', loop, blend: 0.08, status: 'approximated', note: 'Both arms out to somebody. Heroes with a finished model: grab-poses.ts.', layers: () => [swing('upperarm_l', 1.4), swing('upperarm_r', 1.4), fwd('spine_01', 0.2)] }),
+  held: D({ clip: 'idle', loop, blend: 0.08, status: 'approximated', note: 'Hangs in the hands of another one.', layers: p => [out('upperarm_l', 0.8), out('upperarm_r', 0.8), fwd('spine_01', 0.1 * Math.sin(p.clock * 9)), fwd('head', -0.3)] }),
   guard_break: D({
     clip: 'hit', alt: 'land', blend: 0.03, status: 'done', note: 'Arms flung open, body thrown back.', time: p => 0.05 + Math.min(0.3, p.t * 0.5),
     layers: p => [fwd('pelvis', -0.15), fwd('spine_01', -0.5 * bump(p.t / 0.6 + 0.3)), out('upperarm_l', 1.2), out('upperarm_r', 1.2), fwd('head', -0.3)],

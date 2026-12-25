@@ -14,6 +14,7 @@ import { accentOf, el, injectTheme } from './ui/theme'
 type Clear = (o: THREE.Vector3, d: THREE.Vector3, max: number) => number
 const LINES: Record<string, string> = {
   ember: 'FISTS OF FIRE', tide: 'CALM WATER, COLD ICE', gale: 'NOBODY CATCHES THE WIND', boulder: 'THE MOUNTAIN STANDS',
+  volt: 'BLINK AND YOU MISS IT', umbra: 'THE LIGHT GOES OUT',
 }
 export const lineOf = (hero: string): string => LINES[hero] ?? ''
 const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))

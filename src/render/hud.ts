@@ -107,7 +107,7 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-hint{position:absolute;left:calc(126px * var(--ui));bottom:calc(168px * var(--ui));transform:scale(var(--ui));transform-origin:left bottom;max-width:330px;padding:9px 16px;font-size:14px;font-weight:700;line-height:1.35;background:var(--panel) 0 0/100% 100% no-repeat;opacity:0;transition:opacity .25s}
 .bk-hint.on{opacity:1}
 .bk-hint kbd{margin:0 3px}
-.bk-brk{position:fixed;left:50%;top:78%;transform:translate(-50%,0) skewX(-8deg);padding:7px 18px;font-size:19px;font-weight:900;letter-spacing:.1em;color:#1a0f08;background:linear-gradient(#fff6c8,#ffc23a);box-shadow:0 0 22px rgba(255,190,60,.7);opacity:0;transition:opacity .08s;pointer-events:none}
+.bk-brk{position:fixed;left:50%;top:71%;transform:translate(-50%,0) skewX(-8deg);padding:7px 18px;font-size:19px;font-weight:900;letter-spacing:.1em;color:#1a0f08;background:linear-gradient(#fff6c8,#ffc23a);box-shadow:0 0 22px rgba(255,190,60,.7);opacity:0;transition:opacity .08s;pointer-events:none}
 .bk-brk.on{opacity:1;animation:bk-brk .22s ease-in-out infinite alternate}
 @keyframes bk-brk{to{transform:translate(-50%,0) skewX(-8deg) scale(1.07)}}
 .bk-mana{position:absolute;left:104px;bottom:calc(100% - 2px);width:206px;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.1em;color:#bfe0ff;text-shadow:0 1px 3px #000}
@@ -308,7 +308,7 @@ export class PlayHud {
     const q = (s: string): HTMLElement => plate.querySelector(s)!
     this.me = { plate, emblem: q('.emblem'), name: q('.nm'), form: q('.form-name'), hp: q('.bk-hp'), fill: q('.fill'), trail: q('.trail'), seg: q('.seg'), text: q('#chtext'), guard: q('.bk-guard i'), charms: q('.bk-charms'), elem: q('.elem') }
 
-    this.brk.innerHTML = `<span class="b">${kbd('CAPS')} BREAK FREE</span><span class="s"> ${kbd('SHIFT')} SLIP</span>`
+    this.brk.innerHTML = `<span class="p">${kbd('LMB')} PUSH!</span><span class="b">${kbd('CAPS')} BREAK FREE</span><span class="s"> ${kbd('SHIFT')} SLIP</span>`
     this.root.appendChild(this.brk)
     this.mana = { root: q('.bk-mana'), bar: q('.bk-mana i'), num: q('.bk-mana em'), no: 0 }
     this.pow = { root: q('.bk-pow'), bar: q('.bk-pow .tr i'), call: q('.bk-call'), line: q('.bk-call small'), name: q('.bk-call b') }
@@ -661,6 +661,7 @@ export class PlayHud {
     }
     this.light = add(top, 'LMB', 'fist', 'Light string', -1, 'sm')
     this.heavy = add(top, 'RMB', 'smash', 'Heavy', -1, 'sm')
+    add(top, 'Z', 'fist', 'Grab', -1, 'sm')
     el('i', 'bk-sep', '', top)
     skill(top, 4)
     skill(top, 5)
@@ -728,9 +729,10 @@ export class PlayHud {
       this.me.hp.classList.toggle('low', Number(v) < 0.3)
     })
     this.put('low', String(f.act !== ACT.DEAD && hp < 0.3), v => this.vig.classList.toggle('low', v === 'true'))
-    this.put('brk', `${canBreak(f)}|${canSlip(f)}`, v => {
-      const [b, s] = v.split('|').map(q => q === 'true')
-      this.brk.classList.toggle('on', !!b || !!s)
+    this.put('brk', `${canBreak(f)}|${canSlip(f)}|${f.duel > 0}`, v => {
+      const [b, s, p] = v.split('|').map(q => q === 'true')
+      this.brk.classList.toggle('on', !!b || !!s || !!p)
+      ;(this.brk.querySelector('.p') as HTMLElement).style.display = p ? '' : 'none'
       ;(this.brk.querySelector('.b') as HTMLElement).style.display = b ? '' : 'none'
       ;(this.brk.querySelector('.s') as HTMLElement).style.display = s ? '' : 'none'
     })

@@ -6,7 +6,7 @@ export const BTN = {
   JUMP: 1,
   CROUCH: 2, // slide on the ground, ground pound in the air, drop from a ledge
   SHIFT: 4, // element movement
-  // 8 is free (it was the air dash)
+  GRAB: 8, // grab (light and heavy together do the same)
   LIGHT: 16,
   HEAVY: 32,
   GUARD: 64,

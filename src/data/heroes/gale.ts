@@ -6,10 +6,12 @@ import { airString, hit, mv, paced, type MoveSet } from './moves'
 // Air style: wind palms and spin kicks. Five fast, light steps and a strong wind finisher.
 const GALE_BASE: MoveSet = {
   light: [
-    mv('light', { name: 'WIND PALM', style: 'palm', dur: 0.34, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.19, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.16, from: [0.2, 1.3, 0.8], to: [0.1, 1.3, 1.85], r: 0.38, damage: 6, kb: 3.5, up: 1, limb: 'rh' })] }),
-    mv('light', { name: 'GUST PALM', style: 'palm', dur: 0.33, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.18, to: 0.33, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [-0.2, 1.25, 0.8], to: [-0.1, 1.3, 1.9], r: 0.38, damage: 6, kb: 3.5, up: 1, limb: 'lh' })] }),
-    mv('light', { name: 'BREEZE SPIN KICK', style: 'kickRound', dur: 0.36, lunge: 3, chain: 0.38, cancels: [{ from: 0.2, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.1, t1: 0.2, from: [1.0, 1.1, 0.4], to: [-0.8, 1.15, 1.7], base: [0.2, 0.9, 0], r: 0.42, damage: 7, kb: 4.5, up: 1.5, limb: 'rf' })] }),
-    mv('light', { name: 'ZEPHYR PALM', style: 'palm', dur: 0.34, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.19, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.16, from: [0.0, 1.5, 0.8], to: [0.05, 1.4, 1.9], r: 0.38, damage: 6, kb: 4, up: 1.5, limb: 'rh' })] }),
+    mv('light', { name: 'WIND PALM', style: 'palm', dur: 0.34, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.14, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [0.2, 1.3, 0.8], to: [0.1, 1.3, 1.85], r: 0.38, damage: 6, kb: 3.5, up: 1, limb: 'rh' })] }),
+    mv('light', { name: 'GUST PALM', style: 'palm', dur: 0.33, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.135, to: 0.33, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.075, t1: 0.145, from: [-0.2, 1.25, 0.8], to: [-0.1, 1.3, 1.9], r: 0.38, damage: 6, kb: 3.5, up: 1, limb: 'lh' })] }),
+    mv('light', { name: 'BREEZE SPIN KICK', style: 'kickRound', dur: 0.36, lunge: 3, chain: 0.38, cancels: [{ from: 0.16, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.19, from: [1.0, 1.1, 0.4], to: [-0.8, 1.15, 1.7], base: [0.2, 0.9, 0], r: 0.42, damage: 7, kb: 4.5, up: 1.5, limb: 'rf' })] }),
+    mv('light', { name: 'ZEPHYR PALM', style: 'palm', dur: 0.34, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.14, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [0.0, 1.5, 0.8], to: [0.05, 1.4, 1.9], r: 0.38, damage: 6, kb: 4, up: 1.5, limb: 'rh' })] }),
+    mv('light', { name: 'BACK DRAFT KICK', style: 'kickRound', dur: 0.36, lunge: 3, chain: 0.38, cancels: [{ from: 0.16, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.19, from: [-1.0, 1.1, 0.4], to: [0.8, 1.15, 1.7], base: [-0.2, 0.9, 0], r: 0.42, damage: 3, kb: 4, up: 1.5, limb: 'lf' })] }),
+    mv('light', { name: 'CRANE RISE', style: 'uppercut', dur: 0.36, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.15, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.085, t1: 0.165, from: [0.1, 0.9, 0.8], to: [0.05, 1.7, 1.8], r: 0.4, damage: 3, kb: 3.5, up: 1.5, limb: 'rh' })] }),
     mv('light', { name: 'CYCLONE KICK', style: 'spin', dur: 0.5, lunge: 3.2, hits: [hit({ t0: 0.16, t1: 0.3, from: [1.6, 1.1, 0.6], to: [-1.6, 1.1, 0.9], base: [0, 1.0, 0], r: 0.5, damage: 10, kb: 11, up: 4, stop: 0.09, stun: 0.45, heavy: true, limb: 'lf' })] }),
   ],
   heavy: mv('heavy', { name: 'HURRICANE PALM', style: 'kiBlast', dur: 0.75, lunge: 3, move: 0.15, hits: [hit({ t0: 0.3, t1: 0.44, from: [0.3, 1.3, 0.9], to: [0, 1.3, 2.3], r: 0.6, damage: 16, kb: 14, up: 3.5, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
@@ -27,7 +29,7 @@ export const gale: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'air' },
   status: 'ported',
-  stats: { hp: 185, attack_speed: 1.2, damage: 5.1, reach: 1.1, knockback: 1.4, poise: 0 },
+  stats: { hp: 190, attack_speed: 1.2, damage: 5.3, reach: 1.1, knockback: 1.4, poise: 0 },
   moves: GALE_MOVES,
   movement: { base: { run_speed: 9.0, sprint_speed: 12.2, air_control: 1.0, double_jump_vel: 10.0 } },
   kit: {

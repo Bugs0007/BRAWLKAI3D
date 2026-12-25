@@ -6,7 +6,8 @@ Units: 1 px = 0.1 m. Damage = 2D damage x 0.6. Seconds stay seconds. Keys: E mov
 
 ## Summary
 
-- Heroes: 20 (ported 4, approximated 16, todo 0). A hero is "ported" when every 2D move has a 3D move. Ash is a Charmander-line approximation.
+- New in 3D only (25 Dec 2026): VOLT (lightning, tempo) and UMBRA (shadow, trickster). They are not in the 2D game. Their moves: docs/MOVESETS.md and src/data/heroes/volt.ts, umbra.ts.
+- Heroes from the 2D game: 20 (ported 4, approximated 16, todo 0). A hero is "ported" when every 2D move has a 3D move. Ash is a Charmander-line approximation.
 - Mechanics M1-M88: ported 24, approximated 19, todo 45.
 - Map hazards H1-H47: ported 22, approximated 5, todo 20. Only one map is built (Test Arena).
 

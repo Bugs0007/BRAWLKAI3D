@@ -28,7 +28,7 @@ describe('game master', () => {
     a!.kills = 1
     m.update(1)
     m.onEvents([ev('ko', 1)], w)
-    expect(l[1]!.text).toBe('FIRST KNOCK-OUT')
+    expect(l[1]!.text).toBe('TIDE IS DOWN')
     expect(l[1]!.sub).toBe('EMBER  1 : 0  TIDE')
     for (let k = 0; k < 40; k++) m.update(0.1)
     expect(l[2]!.text).toBe('MATCH POINT: EMBER')
@@ -48,7 +48,7 @@ describe('game master', () => {
 
   it('says nothing about small things, and rests between two lines that are not a matter of life and death', () => {
     const w = duel(), m = new GameMaster(), l = heard(m)
-    m.onEvents([ev('crit', 1, 40, 0), ev('through', 1), ev('cast', 0, 2), ev('gather', 1), ev('dragon', 0, 4)], w)
+    m.onEvents([ev('crit', 1, 40, 0), ev('through', 1), ev('cast', 0, 2), ev('dragon', 0, 4)], w)
     for (let k = 0; k < 20; k++) m.onEvents([ev('hitfx', 1, 5, 0)], w)
     expect(l.length).toBe(0)
     m.onEvents([ev('sky', 1, 0, 0)], w)
@@ -69,6 +69,18 @@ describe('game master', () => {
     expect(onScreen(m.now!)).toBe(true)
   })
 
+  it('down, back, transformed: a big title every time', () => {
+    const w = duel(), m = new GameMaster(), l = heard(m)
+    w.fighters[1]!.formHp = 200
+    for (const k of ['ko', 'gather', 'transform'] as const) {
+      m.onEvents([ev(k, 1)], w)
+      for (let q = 0; q < 40; q++) m.update(0.1)
+    }
+    const big = l.filter(q => onScreen(q) && !q.text.startsWith('MATCH'))
+    expect(big.map(q => q.sting)).toEqual(['down', 'back', 'form'])
+    expect(big[2]!.sub).toBe('TIDE TRANSFORMS')
+  })
+
   it('a whole bot fight: he speaks, but most of the time he is silent', () => {
     const w = duel({ killLimit: 5 }), m = new GameMaster(), l = heard(m)
     let on = 0
@@ -82,7 +94,7 @@ describe('game master', () => {
     expect(l.length).toBeGreaterThan(3)
     expect(l.length).toBeLessThan(20)
     expect(on / n).toBeLessThan(0.35)
-    expect(l.every(q => q.text === q.text.toUpperCase() && q.clip.length > 2)).toBe(true)
+    expect(l.every(q => q.text === q.text.toUpperCase() && (q.clip.length > 2 || q.sting !== undefined))).toBe(true)
     void killFighter
   }, 30000)
 })

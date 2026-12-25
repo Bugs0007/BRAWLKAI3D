@@ -20,6 +20,8 @@ import { coiled } from '../abilities/dragon'
 import { SHIFT_STATES } from '../movement/flow'
 import { comboDmg, comboStun, comboTick } from './breakout'
 import { THROW, WEIGHT, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/throw'
+import { flare } from './boom'
+import { grabTick, startGrab } from './grab'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
 
@@ -63,6 +65,9 @@ function endAct(f: Fighter): void {
   f.act = ACT.NONE
   f.actT = 0
 }
+
+/** The grab button, or light and heavy together. */
+const wantsGrab = (f: Fighter, i: Intent, pressed: number): boolean => f.held === 0 && ((pressed & BTN.GRAB) !== 0 || ((pressed & ATTACKS) !== 0 && (i.buttons & ATTACKS) === ATTACKS))
 
 /** Combat part of one fighter's tick, before movement. Returns the intent movement should see. */
 /** Idle fighters turn toward the nearest living enemy, so a front hit reads as a front hit. */
@@ -134,6 +139,11 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   if (maxPoise > 0 && f.poise < maxPoise && f.act !== ACT.STAGGER) f.poise = Math.min(maxPoise, f.poise + C.poise_regen / 60)
   if (f.act !== ACT.GUARD && f.guardHp < C.guard.max) f.guardHp = Math.min(C.guard.max, f.guardHp + C.guard.regen / 60)
 
+  if (f.act === ACT.GRAB) {
+    // the hands are full: no jump, no Shift, no skill
+    const k = grabTick(w, f, i, pressed, yaw)
+    return { buttons: 0, mx: Math.round(i.mx * k), mz: Math.round(i.mz * k), yaw: i.yaw, pitch: i.pitch }
+  }
   const canAct = (f.state === 'ground' || f.state === 'air') && f.act !== ACT.STAGGER && !f.follow
   let mv = 1
   let mask = i.buttons
@@ -144,6 +154,10 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
         f.act = ACT.GUARD
         f.actT = 0
       } else if (hasMoves) {
+        if (wantsGrab(f, i, pressed)) {
+          startGrab(w, f, yaw)
+          break
+        }
         if (startFromFree(w, f, i, pressed, yaw)) break
         if (i.buttons & BTN.HEAVY) {
           f.act = ACT.CHARGE
@@ -189,6 +203,10 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
     }
     case ACT.CHARGE: {
       mv = C.move_scale_charge
+      if (hasMoves && f.charge < 7 && wantsGrab(f, i, pressed)) {
+        startGrab(w, f, yaw)
+        break
+      }
       if (!f.grounded && f.hangN < MOVES.airHold) {
         hangUp(f, 2)
         f.hangN += 1
@@ -467,6 +485,15 @@ function applyDamage(w: World, a: Fighter, t: Fighter, dmg: number): void {
   if (t.hp <= 0) ko(w, t, false)
 }
 
+/** Damage of a blow in a grab: no push, no stagger, no critical hit. */
+export function hurtBy(w: World, a: Fighter, t: Fighter, dmg: number): void {
+  dmg *= comboDmg(t) * (1 - (t.dfT > 0 ? t.dfReduce : 0)) * (1 - (formDef(t)?.reduce ?? 0)) * (t.bT > 0 && t.bReduce > 0 ? 1 - t.bReduce : 1)
+  t.lastHitBy = a.id
+  applyDamage(w, a, t, dmg)
+  emit(w, 'hit', t, dmg)
+  w.events.push({ kind: 'hitfx', f: t.id, x: (t.pos.x + a.pos.x) / 2, y: t.pos.y + 1.15, z: (t.pos.z + a.pos.z) / 2, a: dmg, src: a.id })
+}
+
 export const killFighter = (w: World, t: Fighter): void => ko(w, t, false)
 
 function ko(w: World, t: Fighter, ringout: boolean): void {
@@ -645,7 +672,10 @@ export function stepWorldCombat(w: World): void {
         }
       }
     }
-    if (dead) w.projs.splice(k, 1)
+    if (dead) {
+      if (p.charge > 0.55) flare(w, p.owner, p.x, p.y, p.z, 1 + p.charge * 1.6, Math.max(0, ['', 'fire', 'water', 'earth', 'air'].indexOf(o.element)))
+      w.projs.splice(k, 1)
+    }
     else k++
   }
 

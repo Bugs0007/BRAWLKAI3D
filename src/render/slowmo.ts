@@ -52,6 +52,16 @@ export class SlowMo {
           if (mine && e.a > 45) this.ask({ to: 0.18, sec: 0.5, gap: 1 })
           else if (mine && e.a > 26) this.ask({ to: 0.3, sec: 0.24, gap: 3.5 })
           break
+        case 'clash':
+          if ((e.a === 1 || e.a === 2) && mine) this.ask({ to: 0.32, sec: 0.3, gap: 1 })
+          else if (e.a > 2 && (mine || near < 25)) this.ask({ to: e.a === 4 ? 0.14 : 0.24, sec: e.a === 4 ? 0.9 : 0.4, gap: 0 })
+          break
+        case 'grab':
+          if (e.a === 1 && mine) this.ask({ to: 0.3, sec: 0.16, gap: 2 })
+          break
+        case 'boom':
+          if (e.a > 6.5 && near < 24) this.ask({ to: 0.3, sec: 0.28, gap: 4 })
+          break
         case 'dragon':
           if (e.a === 4 && near < 45) this.ask({ to: 0.16, sec: 0.8, gap: 0 })
           else if (e.a === 0 && e.f === me) this.ask({ to: 0.35, sec: 0.5, gap: 2 })

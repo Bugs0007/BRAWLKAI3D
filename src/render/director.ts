@@ -1,15 +1,18 @@
 // The film director of the watch mode. It reads the fight and moves one camera like a film crew:
-// it picks a shot that really sees the fighters, keeps moving inside the shot, stays on one side of
-// the fight line, and cuts on big moments (transformation, super, smash, knock-out) with slow motion.
+// most of the fight is one long calm picture that goes with the fighters (dolly.ts). Big moments get their own shot, always:
+// a knock-out, a return, a transformation, super against super, two dragons. Other loud moments get one only now and then
+// (BREATH), so the eye has time to take in what it saw.
 // Render only: it never writes to the sim. It asks for slow motion with `time`.
 import * as THREE from 'three/webgpu'
+import type { Hand } from './steady'
 import { bodyScale } from '../sim/abilities/forms'
 import type { SimEvent } from '../sim/events'
 import { ACT, type Fighter } from '../sim/fighter'
+import { Dolly } from './dolly'
 import { vantage } from './vantage'
 import type { World } from '../sim/world'
 
-export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel' | 'rush' | 'sky' | 'track' | 'close' | 'catch' | 'fall' | 'return' | 'wide'
+export type ShotKind = 'calm' | 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel' | 'rush' | 'sky' | 'track' | 'close' | 'catch' | 'fall' | 'return' | 'wide'
 /** play: behind one fighter as if you play him. eyes: what he sees (both: pov.ts) */
 export type CamMode = 'director' | 'orbit' | 'a' | 'b' | 'play' | 'eyes' | 'free'
 type P3 = { x: number; y: number; z: number }
@@ -44,6 +47,12 @@ const CHEST = 1.15
 const MIN_CUT = 4.5
 /** a big moment may come sooner */
 const MIN_BIG = 3
+/** seconds of calm after a loud shot, before the next one that is not a big moment */
+const BREATH = 15
+/** from here on a shot is a big moment: it always comes */
+const BIG = 9
+/** big moments of one fighter: the calm camera walks up to him */
+const ONE: ReadonlySet<ShotKind> = new Set(['reveal', 'ko'])
 /** metres between the two from which the picture stays with one of them: two dots far away are no picture */
 const FAR = 18
 const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
@@ -62,6 +71,14 @@ export class Director {
   /** centre of interest, for light, grass and culling */
   readonly focus = V()
   slowMo = true
+  /** the long calm picture between the loud ones */
+  private readonly dolly = new Dolly()
+  /** clock at which the last loud shot, the last small slow motion and the last change of the pair were over */
+  private loud = -6
+  private lastSlow = -9
+  private paired = -9
+  /** big moments that wait for their turn: the shot, and until when it is still news */
+  private readonly queue: { s: Partial<Shot> & { kind: ShotKind; a: number; prio: number; dur: number }; until: number }[] = []
   /** feet of the two fighters of the shot */
   readonly feet = [V(), V()]
   shakeK = 0.5
@@ -128,18 +145,16 @@ export class Director {
           this.shake((0.1 + Math.min(0.35, e.a / 40)) * (0.4 + k))
           if (e.a > 9) this.kick = Math.min(1, this.kick + e.a / 34)
           if (e.a > 45) this.slow(0.14, 0.7)
-          else if (e.a > 24) this.slow(0.24, 0.32)
-          else if (e.a > 15) this.slow(0.4, 0.12)
           break
         case 'transform':
           this.shake(0.6)
-          this.slow(0.28, 0.8)
+          this.slow(0.28, 0.8, true)
           break
         case 'sky':
           // the island comes nearer: the end of the flight through the eyes of the one who flies, or of the one who comes after him
           if (src >= 0) this.peek(this.rnd() < 0.5 ? e.f : src, e.a / 60 + 1, 0.45, 0.2)
           // over the void: along with him, and then with the one who comes after him
-          if (src >= 0) this.call({ kind: 'chase', a: e.f, b: src, prio: 9, dur: e.a / 60 + 1.5 })
+          if (src >= 0) this.call({ kind: 'chase', a: e.f, b: src, prio: 7, dur: e.a / 60 + 1.5 })
           break
         case 'crash':
           if (e.a > 1) {
@@ -172,7 +187,7 @@ export class Director {
           break
         case 'ko':
           this.call({ kind: 'ko', a: e.f, b: src, prio: 10, dur: 4.5 })
-          this.slow(0.13, 1.7)
+          this.slow(0.13, 1.7, true)
           this.shake(0.8)
           break
         case 'gather': {
@@ -194,17 +209,17 @@ export class Director {
           this.call({ kind: 'winner', a: e.f, b: e.f, prio: 9, dur: 1e9 }, true)
           break
         case 'dragon':
-          if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 8, dur: 6 })
+          if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 9, dur: 6 })
           if (e.a === 5) {
             this.slow(0.3, 0.3)
             this.shake(0.7 * k)
             this.kick = 1
           }
-          // the last blow throws both fighters away: from far enough to see all of it
-          if (e.a === 4 && this.shot.kind !== 'wide') this.call({ kind: 'wide', a: e.f, b: src >= 0 ? src : w.fighters.find(q => q.team !== w.fighters[e.f]!.team)?.id ?? e.f, prio: 9, dur: 4 })
+          // the last blow throws both fighters away: the calm camera goes with them
+          if (e.a === 4 && this.shot.kind === 'duel') this.shot.dur = Math.min(this.shot.dur, this.shot.t + 1.2)
           if (e.a === 4) {
             this.spot.set(e.x, e.y, e.z)
-            this.slow(0.14, 1.1)
+            this.slow(0.14, 1.1, true)
             this.shake(1)
           }
           if (e.a === 0) this.slow(0.4, 0.6)
@@ -212,6 +227,19 @@ export class Director {
           if (e.a === 0) this.call({ kind: 'crane', a: e.f, prio: 6, dur: 4.5 })
           if (e.a === 1) this.warm(e.f, 1.5)
           this.shake((e.a === 1 ? 0.3 : 0.5) * k)
+          break
+        case 'clash':
+          // two attacks stand against each other: both fighters and the ball between them
+          if (e.a === 1 || e.a === 2) {
+            this.call({ kind: 'side', a: e.f, b: src, prio: e.a === 2 ? 9 : 6, dur: e.a === 2 ? 4.5 : 3 })
+            this.slow(0.35, 0.4, e.a === 2)
+          } else if (e.a > 2) this.slow(e.a === 4 ? 0.15 : 0.26, e.a === 4 ? 1 : 0.5, e.a === 4)
+          break
+        case 'grab':
+          if (e.a === 1) {
+            this.warm(e.f, 1.4)
+            this.slow(0.4, 0.25)
+          }
           break
         case 'mix':
           if (e.a === 1) this.call({ kind: 'side', a: e.f, b: src, prio: 5, dur: 4 })
@@ -297,16 +325,24 @@ export class Director {
   }
 
   /** Slow motion: factor, real seconds. */
-  private slow(to: number, sec: number): void {
+  private slow(to: number, sec: number, big = false): void {
     if (!this.slowMo) return
+    // time that stops every second is no rhythm
+    if (!big && this.slowT <= 0 && this.clock - this.lastSlow < 7) return
+    this.lastSlow = this.clock
     this.slowTo = Math.min(to, this.slowT > 0 ? this.slowTo : 1)
     this.slowT = Math.max(this.slowT, sec)
   }
 
   /** Ask for a shot of a big moment. later: wait until the running one is over. */
   private call(s: Partial<Shot> & { kind: ShotKind; a: number; prio: number; dur: number }, later = false): void {
-    if (!later && this.pending && this.pending.prio > s.prio) return
-    if (!later && this.shot.prio >= s.prio && this.shot.t < this.shot.dur) return
+    // only a big moment may break the calm at any time
+    if (s.prio < BIG && (this.clock - this.loud < BREATH || this.shot.kind !== 'calm' || this.pending)) return
+    if (!later && ((this.pending && this.pending.prio >= s.prio) || (this.shot.prio >= s.prio && this.shot.t < this.shot.dur && this.shot.kind !== s.kind) || (this.shot.kind === s.kind && this.shot.a !== s.a && this.shot.t < this.shot.dur))) {
+      // two of them at the same time: one after the other
+      if (s.prio >= BIG) this.queue.push({ s, until: this.clock + 3.5 })
+      return
+    }
     if (later) this.after = s
     else this.pending = s
   }
@@ -319,7 +355,7 @@ export class Director {
   private lastLook = -9
   /** first person comes `chance` of the time */
   private peek(who: number, dur: number, chance: number, wait = 0): void {
-    if (this.mode === 'director' && this.rnd() < chance) this.cues.push({ at: this.clock + wait, who, dur })
+    if (this.mode === 'director' && this.clock - this.loud > BREATH && this.rnd() < chance * 0.6) this.cues.push({ at: this.clock + wait, who, dur })
   }
   /** what this shot shows if it is not a fighter: the place where two dragons fight */
   sight(w: World): THREE.Vector3 | null {
@@ -334,10 +370,10 @@ export class Director {
     const l = this.look1
     if (l) {
       l.t += dt
-      const big = this.pending !== null && this.pending.prio >= 8 && l.t > 3.2
+      const big = this.pending !== null && this.pending.prio >= BIG && l.t > 1
       if (l.t < l.dur && can(l.who) && !big) return true
       this.look1 = null
-      this.lastLook = this.clock
+      this.lastLook = this.loud = this.clock
       this.shot.t = this.shot.dur // the next picture is a new shot
       this.shot.prio = 0
       this.sinceCut = MIN_CUT + 1
@@ -357,7 +393,7 @@ export class Director {
     return true
   }
   /** what stops the camera itself. Props that turn see-through do not. */
-  private hard: Clear = () => 1e9
+  protected hard: Clear = () => 1e9
   private through = false
 
   // ---------------------------------------------------------------- free camera
@@ -443,6 +479,12 @@ export class Director {
   /** An everyday shot ends, somebody dives or runs at his enemy: a good time for his eyes. */
   private wishes(w: World): void {
     if (this.look1 || this.cues.length > 0) return
+    // a long calm time: one look through the eyes of one of them, when they are near each other
+    if (this.shot.kind === 'calm' && this.clock - this.loud > 32) {
+      const f = w.fighters[this.shot.a]!, o = w.fighters[this.shot.b]!, d = Math.hypot(f.pos.x - o.pos.x, f.pos.z - o.pos.z)
+      if (d > 2.5 && d < 11 && f.grounded && o.grounded && f.state !== 'launched') this.cues.push({ at: this.clock, who: f.id, dur: 5 })
+      return
+    }
     for (const f of w.fighters) if (f.clone === 0 && f.state === 'pound' && f.st === 2 && f.hitstop <= 0) this.peek(f.id, 3.6, 0.35)
     const s = this.shot
     const over = s.t >= s.dur || ((this.blocked > (this.through ? 0.6 : 0.4) || this.lost) && this.sinceCut > 3.4)
@@ -451,7 +493,7 @@ export class Director {
       const fa = w.fighters[a], fb = w.fighters[b]
       if (!fa || !fb) return
       const d = Math.hypot(fa.pos.x - fb.pos.x, fa.pos.z - fb.pos.z)
-      if (d < 26) this.peek(this.rnd() < 0.5 ? a : b, 5 + 2 * this.rnd(), 0.6)
+      if (d < 26) this.peek(this.rnd() < 0.5 ? a : b, 5 + 2 * this.rnd(), 0.3)
     }
   }
 
@@ -461,7 +503,7 @@ export class Director {
     if (this.mode === 'director') {
       for (const f of w.fighters) {
         if (f.clone > 0 || f.act !== ACT.CAST || f.castT > 3) continue
-        if (f.cast === 9) this.call({ kind: 'reveal', a: f.id, prio: 8, dur: 4 })
+        if (f.cast === 9 && !(this.shot.kind === 'reveal' && this.shot.a === f.id)) this.call({ kind: 'reveal', a: f.id, prio: 10, dur: 4.4 })
         else if (f.cast === 3) this.call({ kind: 'crane', a: f.id, prio: 6, dur: 5 })
       }
     }
@@ -469,15 +511,23 @@ export class Director {
     const over = s0.t >= s0.dur
     let cut = !this.started
     if (this.mode === 'director') {
-      if (this.pending && (this.sinceCut > MIN_CUT || (this.pending.prio >= 7 && this.sinceCut > MIN_BIG) || this.pending.prio >= 10)) {
+      while (this.queue.length > 0 && this.queue[0]!.until < this.clock && !(s0.prio >= BIG && !over)) this.queue.shift()
+      if (!this.pending && this.queue.length > 0 && (over || s0.prio < BIG)) this.pending = this.queue.shift()!.s
+      if (s0.kind !== 'calm') this.loud = this.clock
+      if (this.pending && ONE.has(this.pending.kind)) {
+        // a big moment of one fighter: the calm camera walks up to him. No cut
+        const q = this.pending
+        this.pending = null
+        this.begin({ ...this.shot, kind: q.kind, a: q.a, b: q.b !== undefined && q.b >= 0 ? q.b : q.a, t: 0, dur: q.dur, prio: q.prio })
+      } else if (this.pending && (this.pending.prio >= BIG || this.sinceCut > MIN_CUT || (this.pending.prio >= 7 && this.sinceCut > MIN_BIG) || this.pending.prio >= 10)) {
         this.take(w, at, aspect, clear, this.pending)
         this.pending = null
         cut = true
-      } else if (over || ((this.blocked > (this.through ? 0.6 : 0.4) || this.lost) && this.sinceCut > 3.4 && s0.prio < 9)) {
+      } else if (over || (s0.kind !== 'calm' && (this.blocked > (this.through ? 0.6 : 0.4) || this.lost) && this.sinceCut > 2.4 && s0.prio < 9)) {
         if (this.after) {
           this.take(w, at, aspect, clear, this.after)
           this.after = null
-        } else this.take(w, at, aspect, clear, null)
+        } else this.rest(w)
         cut = true
       }
     } else if (over || cut) {
@@ -486,6 +536,10 @@ export class Director {
       const kind: ShotKind = this.mode === 'orbit' ? 'orbit' : 'shoulder'
       this.take(w, at, aspect, clear, { kind, a: id, b: id === a ? b : a, prio: 0, dur: 1e9 })
       cut = true
+    }
+    if (this.shot.kind === 'calm' || (ONE.has(this.shot.kind) && this.mode === 'director')) {
+      this.calm(w, at, dt, clear, ground, cut)
+      return
     }
     const s = this.shot
     if (w.dragons.length > 1) {
@@ -579,7 +633,146 @@ export class Director {
     this.lastWant.copy(this.want)
     this.lastFocus.copy(this.focus)
     const lean = s.kind === 'chase' ? 0.13 * s.side : s.kind === 'low' ? 0.07 * s.side : s.kind === 'crane' ? -0.05 * s.side : s.kind === 'track' ? 0.09 * s.side : s.kind === 'sky' ? 0.16 * s.side * Math.sin(s.t * 0.8) : s.kind === 'close' ? -0.06 * s.side : 0
-    this.roll = cut ? lean : this.roll + (lean - this.roll) * damp(0.3, dt)
+    this.roll = cut ? lean * 0.4 : this.roll + (lean * 0.4 - this.roll) * damp(0.3, dt)
+  }
+
+  /** Back to the long calm picture. It begins where the lens is now, so nothing jumps. */
+  private rest(w: World): void {
+    const [a, b] = this.pair(w)
+    this.paired = this.clock
+    this.begin({ kind: 'calm', a, b, t: 0, dur: 1e9, prio: 0, az: 0, turn: 0, side: 1, elev: 0.16, fov: 40 })
+  }
+
+  /** The next picture may begin anywhere. */
+  protected anew(): void {
+    this.started = false
+    this.shot.kind = 'intro'
+  }
+  /** the lens is here now (another crew holds it) */
+  protected stands(p: THREE.Vector3): void {
+    this.pos.copy(p)
+    this.started = true
+  }
+
+  /** The next picture is made by the calm camera. After another shot it starts from where the lens is. */
+  protected begin(s: Shot): void {
+    if (this.shot.kind !== 'calm' && !ONE.has(this.shot.kind)) {
+      this.dolly.adopt(this.started ? this.pos : null)
+      this.cuts++
+    }
+    this.last2 = this.last
+    this.last = s.kind
+    this.shot = s
+  }
+
+  /** this frame is a cut of the calm camera: do not travel to it */
+  snap = false
+  private gone = 0
+  private rush = 0
+  /** who is thrown now: the picture goes with him. It stays with him for a moment after he stops */
+  private lead: 0 | 1 | 2 = 0
+  private leadT = 0
+
+  protected calm(w: World, at: (i: number, out: THREE.Vector3) => THREE.Vector3, dt: number, clear: Clear, ground: (x: number, z: number) => number, cut: boolean): void {
+    const s = this.shot
+    const there = (f: Fighter | undefined): boolean => !!f && f.act !== ACT.DEAD
+    const one = s.kind !== 'calm'
+    // the pair: in a fight of teams the camera does not jump from one to the other
+    if (one) this.paired = this.clock
+    else if (!there(w.fighters[s.a]) || !there(w.fighters[s.b]) || this.clock - this.paired > 9) {
+      const [a, b] = this.pair(w)
+      this.paired = this.clock
+      const same = (a === s.a && b === s.b) || (a === s.b && b === s.a)
+      if (!same) {
+        s.a = a
+        s.b = b
+      }
+    }
+    let fa = w.fighters[s.a]!, fb = w.fighters[s.b] ?? fa
+    if (!one) {
+      if (!there(fa) && there(fb)) fa = fb
+      if (!there(fb)) fb = fa
+    }
+    at(fa.id, this.feet[0]!)
+    at(fb.id, this.feet[1]!)
+    const quick = (f: Fighter): boolean => f.state === 'launched' && Math.hypot(f.vel.x, f.vel.z) > 8
+    const now = quick(fa) ? 1 : quick(fb) ? 2 : 0
+    this.leadT -= dt
+    if (now !== 0) {
+      this.lead = now
+      this.leadT = 1.4
+    } else if (this.leadT <= 0) this.lead = 0
+    const a = this.pa.copy(this.feet[0]!), b = this.pb.copy(this.feet[1]!)
+    a.y += CHEST * bodyScale(fa)
+    b.y += CHEST * bodyScale(fb)
+    // he flies: the camera knows where to
+    if (now !== 0) {
+      const f = now === 1 ? fa : fb, k = f.hitstop > 0 ? 0 : 0.22 * this.time
+      ;(now === 1 ? a : b).add(this.tmp.set(f.vel.x * k, 0, f.vel.z * k))
+    }
+    // he fell off the world: there is no body to look at, so the picture goes back to the other one soon
+    if (s.kind === 'ko' && fa.act === ACT.DEAD && fa.corpse === 0 && fa.born === 0) s.dur = Math.min(s.dur, s.t + 0.5)
+    if (one) this.dolly.update(a, a, 0, dt, clear, this.hard, ground, (s.kind === 'ko' ? mix(8.5, 6.4, ease(s.t / 3)) : mix(5.6, 7, ease(s.t / s.dur))) * bodyScale(fa) * (1 + 0.9 * this.rush))
+    // one of them holds the other: nearer, so that one sees the hands
+    else if (fa.hold > 0 || fb.hold > 0) this.dolly.update(a, b, 0, dt, clear, this.hard, ground, 7)
+    else this.dolly.update(a, b, this.lead, dt, clear, this.hard, ground)
+    // he flies away in his own picture: a step back
+    this.rush += (Math.min(1, now === 1 ? Math.hypot(fa.vel.x, fa.vel.z) / 26 : 0) - this.rush) * damp(now === 1 ? 0.25 : 1.2, dt)
+    // nobody to see for most of a second: one clean cut to a free place, and from there it goes on
+    this.snap = false
+    const shows = (p: THREE.Vector3): boolean => {
+      const D = this.dolly, x = this.tmp.copy(p).sub(D.pos), l = x.length()
+      if (l > 34 || x.dot(this.dir.copy(D.look).sub(D.pos).normalize()) < l * 0.8) return false
+      return clear(p, x.divideScalar(-l), l) >= l - 0.6
+    }
+    this.gone = shows(this.pa) || (!one && shows(this.pb)) ? 0 : this.gone + dt
+    if (one && s.t < 0.1 && this.dolly.look.distanceTo(this.pa) > 8) this.gone = 9 // he is somewhere else: go there at once
+    if (this.gone > (one ? 0.35 : 0.6)) {
+      // the next try only after a while, so that two cuts never follow each other fast
+      this.gone = one ? -0.2 : -0.3
+      const pts = [a.clone()]
+      if (!one && a.distanceTo(b) < 20) pts.push(b.clone())
+      // the first distance from which one of them is really to see
+      for (const q of [1, 0.6, 1.5, 0.35]) {
+        this.dolly.adopt(vantage(q < 1 ? pts.slice(0, 1) : pts, (one ? 7 : 11) * q, this.pos, null, clear, ground).at, true)
+        this.dolly.update(a, one ? a : b, this.lead, dt, clear, this.hard, ground, one ? 7 : 0)
+        if (shows(this.pa) || (!one && shows(this.pb))) break
+      }
+      this.cuts++
+      this.snap = true
+    }
+    this.pos.copy(this.dolly.pos)
+    this.look.copy(this.dolly.look)
+    this.focus.copy(this.look)
+    this.fov = this.dolly.fov
+    this.roll *= Math.exp(-dt * 3)
+    this.posV.set(0, 0, 0)
+    this.lookV.set(0, 0, 0)
+    this.was[0]!.copy(this.feet[0]!)
+    this.was[1]!.copy(this.feet[1]!)
+    this.lastWant.copy(this.pos)
+    this.lastFocus.copy(this.look)
+    this.blocked = 0
+    this.lost = false
+    if (cut) {
+      this.sinceCut = 0
+      this.started = true
+    }
+  }
+
+  /** nobody has to hurry: the calm camera finds its own way around a wall */
+  get patient(): boolean {
+    return this.mode === 'director' && !this.pov && (this.shot.kind === 'calm' || ONE.has(this.shot.kind))
+  }
+
+  /** the one that must stay in the frame: the one who is thrown, or nobody special (the middle) */
+  middle(out: THREE.Vector3): THREE.Vector3 | null {
+    if (this.mode !== 'director' || this.pov || (this.shot.kind !== 'calm' && this.shot.kind !== 'return')) return null
+    if (this.shot.kind === 'return') return out.copy(this.focus)
+    if (ONE.has(this.shot.kind) || this.lead === 1) return out.copy(this.pa)
+    if (this.lead === 2) return out.copy(this.pb)
+    // both: the one that is nearer to the middle must stay, then the other one has room to run
+    return out.copy(this.pa.distanceToSquared(this.look) <= this.pb.distanceToSquared(this.look) ? this.pa : this.pb)
   }
 
   /** A steady point on a fighter. It has his speed, so it does not hang behind a flight of 30 m/s. */
@@ -745,9 +938,9 @@ export class Director {
         case 'chase': s.fov = 58; break
         case 'catch': s.fov = 36; break
         case 'fall': s.elev = 0.05; s.fov = 56; s.turn = side * 0.12; break
-        case 'reveal': s.elev = -0.05; s.fov = 46; s.turn = side * 0.55; break
+        case 'reveal': s.elev = 0.02; s.fov = 44; s.turn = side * 0.2; break
         case 'crane': s.elev = 0.05; s.fov = 52; s.turn = side * 0.16; break
-        case 'ko': s.elev = 0.14; s.fov = 40; s.turn = side * 0.35; break
+        case 'ko': s.elev = 0.16; s.fov = 42; s.turn = side * 0.16; break
         case 'duel': s.elev = 0.02; s.fov = 54; s.turn = side * 0.16; break
         case 'winner': s.elev = 0.02; s.fov = 40; s.turn = 0.22; break
         case 'wide': s.fov = 50; s.turn = 0; break
@@ -768,7 +961,13 @@ export class Director {
           case 'orbit': case 'crane': case 'intro': case 'sky': for (const o of [0, 0.7, -0.7, 1.2]) tries.push(base(k, q + o, side)); break
           case 'track': for (const o of [0.55, 0.9]) tries.push(base(k, line + side * o, side)); break
           case 'low': for (const o of [0.75, 1.05]) tries.push(base(k, line + side * o, side)); break
-          case 'reveal': case 'winner': for (const o of [0.5, 1, 0.15]) tries.push(base(k, f.facing + Math.PI + side * o, side)); break
+          case 'reveal': case 'ko': {
+            // straight in from where the lens is now: a push in, no race around him
+            const now = this.started ? Math.atan2(this.pos.x - pa.x, this.pos.z - pa.z) : f.facing + Math.PI + side * 0.5
+            for (const o of [0, 0.35, 0.8, 1.3]) tries.push(base(k, now + side * o, side))
+            break
+          }
+          case 'winner': for (const o of [0.5, 1, 0.15]) tries.push(base(k, f.facing + Math.PI + side * o, side)); break
           case 'wide': {
             // the start of his flight, the middle and the end as far as one can know it, and the one who hit him
             if (side !== both[0]) break
@@ -780,7 +979,7 @@ export class Director {
             tries.push({ ...base(k, 0, side), hx: p.at.x, hy: p.at.y, hz: p.at.z })
             break
           }
-          case 'return': for (const o of [2.3, 3.6, 1.2]) tries.push({ ...base(k, 0, side), hx: f.mkx, hy: f.mky, hz: f.mkz, elev: o }); break
+          case 'return': for (const o of [1.2, 0.6, 1.8]) tries.push({ ...base(k, 0, side), hx: f.mkx, hy: f.mky, hz: f.mkz, elev: o }); break
           case 'catch': {
             // stand where he will go, beside the line of his flight
             const v = Math.hypot(f.vel.x, f.vel.z)
@@ -812,6 +1011,11 @@ export class Director {
       if (s.kind === this.last) v -= 2.2 // variety
       else if (s.kind === this.last2) v -= 1.1
       if (this.fireBetween(w, this.want)) v -= 1.8
+      // a short way for the lens: a calm move, not a race around them
+      if (this.started && s.kind !== 'intro') {
+        const now = Math.atan2(this.pos.x - this.focus.x, this.pos.z - this.focus.z), then = Math.atan2(this.want.x - this.focus.x, this.want.z - this.focus.z)
+        v -= 1.5 * Math.abs(Math.atan2(Math.sin(then - now), Math.cos(then - now)))
+      }
       if (s.side === this.lineSide) v += 0.7 // do not jump over the fight line
       if (!what) {
         if (s.kind === 'low') v += sep < 4 ? 0.5 : -1.2
@@ -913,18 +1117,18 @@ export class Director {
         return
       }
       case 'return': {
-        // behind the enemy, low: he stands in the picture, and above him the sky opens
-        const x = b.x - (s.hx ?? a.x), z = b.z - (s.hz ?? a.z), l = Math.hypot(x, z) || 1
-        const ex = x / l, ez = z / l
-        W.set(b.x + ex * 4.4 * kb - ez * s.elev * s.side, b.y + 0.15, b.z + ez * 4.4 * kb + ex * s.elev * s.side)
-        // the middle between the two directions
-        const ta = this.dir.copy(a).sub(W).normalize()
-        F.copy(b).sub(W).normalize().multiplyScalar(0.42).addScaledVector(ta, 0.58).normalize().multiplyScalar(9).add(W)
+        // one still picture from the side: the place in the sky where he comes together, the enemy under it, and the way between
+        const top = this.dir.set(s.hx ?? a.x, s.hy ?? a.y, s.hz ?? a.z), x = b.x - top.x, z = b.z - top.z, l = Math.hypot(x, z)
+        const ex = l > 1 ? x / l : Math.sin(s.az), ez = l > 1 ? z / l : Math.cos(s.az), tv = Math.tan((s.fov * Math.PI) / 360)
+        F.copy(top).add(b).multiplyScalar(0.5)
+        const need = Math.min(24, Math.max(7.5, (Math.abs(top.y - b.y) / 2 + 2.2) / tv, (l / 2 + 2.2) / (tv * aspect)))
+        const c = Math.cos(s.elev - 1.2), q = Math.sin(s.elev - 1.2), sx = ez * s.side, sz = -ex * s.side
+        W.set(F.x + (sx * c + ex * q) * need, Math.min(F.y, b.y + 1.5), F.z + (sz * c + ez * q) * need)
         return
       }
       case 'reveal': case 'winner': case 'ko': {
         const k = ease(s.t / s.dur)
-        const d = (s.kind === 'reveal' ? mix(3.4, 5.4, k) : s.kind === 'ko' ? mix(6.6, 4.6, k) : 4.6) * ka
+        const d = (s.kind === 'reveal' ? mix(5, 6.6, k) : s.kind === 'ko' ? mix(8.4, 6, k) : 4.6) * ka
         const el = s.elev + (s.kind === 'reveal' ? 0.3 * k : s.kind === 'ko' ? 0.35 * k : 0.12)
         F.copy(a)
         W.set(a.x + Math.sin(az) * Math.cos(el) * d, a.y + Math.sin(el) * d, a.z + Math.cos(az) * Math.cos(el) * d)
@@ -1033,27 +1237,22 @@ export class Director {
     this.roll *= Math.exp(-dt * 6)
   }
 
-  private apply(cam: THREE.PerspectiveCamera): void {
-    const t = this.clock
-    // a hand on the camera: slow drift, and a short shake on heavy hits
-    const n = (f: number, o: number): number => Math.sin(t * f + o) * 0.6 + Math.sin(t * f * 1.73 + o * 2.1) * 0.4
-    const free = this.mode === 'free'
-    const sh = this.trauma * this.trauma * this.shakeK
-    const q = this.tremor * this.tremor * this.shakeK * 2
-    const h = free ? 0 : 0.0065 + this.trauma * 0.004
+  protected apply(cam: THREE.PerspectiveCamera): void {
     cam.position.copy(this.pos)
-    cam.position.y += q * 0.11 * n(18, 1)
-    cam.position.x += q * 0.05 * n(13, 3)
     cam.up.copy(UP)
     cam.lookAt(this.look)
-    cam.rotateY(h * n(0.9, 1) + sh * 0.034 * n(36, 2))
-    cam.rotateX(h * n(1.1, 4) + sh * 0.042 * n(40, 0) + q * 0.01 * n(15, 2))
-    cam.rotateZ(this.roll + h * 0.7 * n(0.7, 2.5) + sh * 0.03 * n(31, 4) + q * 0.013 * n(9, 5))
-    const fov = free ? this.fov : this.fov * (1 - 0.13 * this.kick)
-    if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov = fov
+    cam.rotateZ(this.roll)
+    if (Math.abs(cam.fov - this.fov) > 0.01) {
+      cam.fov = this.fov
       cam.updateProjectionMatrix()
     }
     cam.updateMatrixWorld()
+  }
+
+  /** What the fight does to the hand that holds the camera. The stabilizer adds it at the very end (steady.ts), so it stays sharp. */
+  feels(): Hand {
+    // a film, not a fist in the face: small blows are not felt at all, big ones softly
+    const t = Math.max(0, this.trauma - 0.42) / 0.58
+    return { hit: t * t * this.shakeK * 0.55, rumble: this.tremor * this.tremor * this.shakeK * 0.9, kick: Math.max(0, this.kick - 0.55) * 0.5 }
   }
 }

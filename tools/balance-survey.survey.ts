@@ -4,20 +4,25 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { it } from 'vitest'
 import { NO_INPUT } from '../src/sim/input'
-import { HERO_IDS, type HeroId } from '../src/sim/movement/tuning'
+import type { HeroId } from '../src/sim/movement/tuning'
+import { PLAYABLE } from '../src/data/heroes'
 import { createWorld, step } from '../src/sim/world'
 import { moveCfg } from '../src/sim/combat/moves'
 
 if (process.env.NOMOVES) moveCfg.on = false // the 'before' run: old shared light string
 
+/** the heroes that players see; HEROES=ember,volt for a few of them */
+const HERO_IDS = (process.env.HEROES?.split(',') ?? PLAYABLE) as HeroId[]
 const SEEDS = Number(process.env.SEEDS ?? 16)
 const SKILL = 90
-const MAX = 90 * 60
+const MAX = Number(process.env.SEC ?? 90) * 60
+/** the map of a real match; MAP=test for the flat one */
+const MAP = process.env.MAP ?? 'sky-temple'
 
 let timeouts = 0
 let matches = 0
 function match(a: HeroId, b: HeroId, seed: number): 0 | 1 | 2 {
-  const w = createWorld({ seed, fighters: [{ hero: a, bot: SKILL }, { hero: b, bot: SKILL }] })
+  const w = createWorld({ seed, ...(MAP === 'test' ? {} : { map: MAP }), fighters: [{ hero: a, bot: SKILL, team: 0, spawn: 0 }, { hero: b, bot: SKILL, team: 1, spawn: 4 }] } as never)
   const idle = [NO_INPUT, NO_INPUT]
   for (let t = 0; t < MAX; t++) {
     step(w, idle)

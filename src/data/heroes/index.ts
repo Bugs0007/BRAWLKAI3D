@@ -12,8 +12,8 @@ for (const path of Object.keys(mods).sort()) {
   }
 }
 
-/** Ids in a stable order: the four Elementalists first, then A to Z. */
-const FIRST = ['ember', 'tide', 'boulder', 'gale']
+/** Ids in a stable order: the Elementalists first, then A to Z. */
+const FIRST = ['ember', 'tide', 'boulder', 'gale', 'volt', 'umbra']
 export const HERO_IDS: string[] = [...FIRST.filter(i => HERO_DEFS[i]), ...Object.keys(HERO_DEFS).filter(i => !FIRST.includes(i)).sort()]
 
 /**

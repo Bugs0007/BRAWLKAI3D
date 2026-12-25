@@ -25,6 +25,8 @@ export type LiveNature = { map: GroundMap; zones: Zones; plants: Plant[]; waves:
 /** element numbers of the sim (1 fire 2 water 3 earth 4 air 5 lightning), and 6 for ice */
 const E = { NONE: 0, FIRE: 1, WATER: 2, EARTH: 3, AIR: 4, BOLT: 5, ICE: 6 } as const
 const NAMES: Record<string, number> = { fire: E.FIRE, water: E.WATER, earth: E.EARTH, air: E.AIR, lightning: E.BOLT }
+/** The sim counts shadow as 6. Here 6 is ice: shadow only pushes things. */
+const seen = (n: number): number => (n === 6 ? E.NONE : n || E.NONE)
 const LANCE = SHAPES.indexOf('icelance')
 const R = Math.random
 /** how much larger the world is than the map units used here */
@@ -79,10 +81,10 @@ export class Reactor {
   /** Which element made this blast: the shot that burst here, the zone, or the move of the caster. */
   private elemOf(w: World, e: SimEvent): number {
     for (const s of this.shots.values()) if (s.boom && s.owner === e.f && Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) < 3) return s.e
-    for (const z of w.zones) if (z.owner === e.f && Math.abs(z.x - e.x) < 0.1 && Math.abs(z.z - e.z) < 0.1) return z.elem || E.NONE
+    for (const z of w.zones) if (z.owner === e.f && Math.abs(z.x - e.x) < 0.1 && Math.abs(z.z - e.z) < 0.1) return seen(z.elem)
     const f = w.fighters[e.f]
     if (!f) return E.FIRE // barrels
-    for (const d of w.dragons) if (d.owner === e.f && Math.hypot(d.x - e.x, d.z - e.z) < 4) return d.elem
+    for (const d of w.dragons) if (d.owner === e.f && Math.hypot(d.x - e.x, d.z - e.z) < 4) return seen(d.elem)
     if (f.act === ACT.CAST && f.cast > 0) {
       const ab = abilityOf(f, f.cast - 1)
       for (const p of ab?.do ?? []) {
@@ -96,7 +98,7 @@ export class Reactor {
     return f.element === 'none' ? E.NONE : NAMES[f.element] ?? E.NONE
   }
   private shotElem(s: Shot): number {
-    return s.shape === LANCE ? E.ICE : s.elem || (s.burn > 0 ? E.FIRE : E.NONE)
+    return s.shape === LANCE ? E.ICE : seen(s.elem) || (s.burn > 0 ? E.FIRE : E.NONE)
   }
 
   // --- the reactions ------------------------------------------------------------------------

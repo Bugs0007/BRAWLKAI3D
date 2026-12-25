@@ -15,12 +15,12 @@ body.bk-phone #startmenu .cards,body.bk-phone #startmenu .grid{height:272px}
 body.bk-phone #startmenu .grid{gap:6px}
 body.bk-phone #startmenu .mini{height:133px;font-size:14px}
 body.bk-phone #startmenu .mini small{display:none}
-body.bk-phone #startmenu .card:before{height:176px}
+body.bk-phone #startmenu .card:before{height:152px}
 body.bk-phone #startmenu .card .pt{margin-top:10px}
-body.bk-phone #startmenu .card .pt svg{width:150px;height:150px}
+body.bk-phone #startmenu .card .pt svg{width:126px;height:126px}
 body.bk-phone #startmenu .card .line{display:none}
-body.bk-phone #startmenu .card .role{font-size:16px}
-body.bk-phone #startmenu .card .diff{font-size:14px;margin-top:8px}
+body.bk-phone #startmenu .card .role{font-size:14px;letter-spacing:.06em}
+body.bk-phone #startmenu .card .diff{font-size:12px;margin-top:8px}
 body.bk-phone #startmenu .modes{top:414px}
 body.bk-phone #startmenu .tiles{margin-top:6px}
 body.bk-phone #startmenu .tiles .bk-btn{font-size:19px;height:70px}

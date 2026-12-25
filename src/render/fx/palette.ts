@@ -1,7 +1,7 @@
 // Colours of the effects. Values are linear light. Over 1.0 they glow (bloom in post.ts).
 import * as THREE from 'three/webgpu'
 
-export type Kind = 'fire' | 'water' | 'earth' | 'air' | 'lightning' | 'energy'
+export type Kind = 'fire' | 'water' | 'earth' | 'air' | 'lightning' | 'shadow' | 'energy'
 export type RGB = [number, number, number]
 /** Four toon bands, hot to dark, and the light colour. */
 export type Pal = { kind: Kind; core: RGB; mid: RGB; edge: RGB; light: number }
@@ -19,7 +19,10 @@ export const EARTH = pal('earth', 0xf0dcb4, 0.95, 0xc49c68, 0.85, 0x86603f, 0.8,
 export const AIR = pal('air', 0xffffff, 1.1, 0xd6f3f6, 0.95, 0x8fcfdc, 0.85, 0xc8f0ff)
 /** the body of a tornado: darker than the wind lines, so it reads against a bright sky */
 export const STORM = pal('air', 0xffffff, 0.98, 0xd5e8ec, 0.9, 0x86a9b8, 0.8, 0xc8f0ff)
-export const LIGHTNING = pal('lightning', 0xffffff, 2.0, 0xa8d8ff, 1.6, 0x4a7cff, 1.4, 0x8ab4ff)
+/** yellow, so that nobody takes it for water */
+export const LIGHTNING = pal('lightning', 0xffffff, 2.0, 0xffee58, 1.45, 0xf2c200, 1.08, 0xffe98a)
+/** the night: a dark violet body with a hot rose rim. It must read against a bright sky and against a dark roof */
+export const SHADOW = pal('shadow', 0xffd0ee, 1.5, 0x8a3ae8, 1.2, 0x2a0e5c, 1.0, 0xb060ff)
 export const GOLD = pal('energy', 0xfffbe0, 1.8, 0xffd858, 1.45, 0xff9a1e, 1.15, 0xffd070)
 export const HIT = pal('energy', 0xffffff, 1.6, 0xffe27a, 1.4, 0xff8a1e, 1.3, 0xffc060)
 export const GUARD = pal('energy', 0xffffff, 1.4, 0x9adcff, 1.2, 0x3a90ff, 1.1, 0x80c0ff)
@@ -30,9 +33,9 @@ export const DIRT = pal('earth', 0xcfae80, 0.85, 0x9c7a54, 0.8, 0x5e4a50, 0.75, 
 export const SMOKE = pal('earth', 0x9a8f9e, 0.8, 0x857a8c, 0.78, 0x6d637a, 0.75, 0xffffff)
 export const STEAM = pal('water', 0xffffff, 0.95, 0xe6f2fa, 0.9, 0xb8cbe4, 0.84, 0xffffff)
 
-const ELEMENT: Record<string, Pal> = { fire: FIRE, water: WATER, earth: EARTH, air: AIR, lightning: LIGHTNING }
+const ELEMENT: Record<string, Pal> = { fire: FIRE, water: WATER, earth: EARTH, air: AIR, lightning: LIGHTNING, shadow: SHADOW }
 /** by the sim's element number (engine.ts ELEM) */
-export const BY_ELEM: (Pal | null)[] = [null, FIRE, WATER, EARTH, AIR, LIGHTNING]
+export const BY_ELEM: (Pal | null)[] = [null, FIRE, WATER, EARTH, AIR, LIGHTNING, SHADOW]
 export const elementPal = (e: string): Pal | undefined => ELEMENT[e]
 
 const cache = new Map<number, Pal>()

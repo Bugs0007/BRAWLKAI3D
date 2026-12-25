@@ -22,7 +22,7 @@ type Flight = { gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode 
 /** A loop that sounds as long as something lasts: a form, or a skill that grows while its key is held. */
 type Loop = { gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode; low: OscillatorNode; high: OscillatorNode; highGain: GainNode; noiseGain: GainNode; beat: OscillatorNode; depth: GainNode }
 const ROCK = SHAPES.indexOf('rock')
-const ELEMENTS: ElementSound[] = ['spark', 'fire', 'water', 'earth', 'air']
+const ELEMENTS: ElementSound[] = ['spark', 'fire', 'water', 'earth', 'air', 'bolt', 'shadow']
 const PANS = [-0.8, -0.45, -0.15, 0.15, 0.45, 0.8]
 const DIST = [1, 0.55, 0.28, 0.13]
 
@@ -482,6 +482,11 @@ class Sound {
     else sfx.fanfare(s, this.ui, win)
   }
 
+  /** A big title comes on the screen (master.ts). */
+  title(kind: 'down' | 'back' | 'form'): void {
+    if (this.ready()) this.music?.sting(kind)
+  }
+
   /**
    * The game master says a recorded line (audio/voice.ts). A weaker line stays silent while he talks, a stronger one cuts him off.
    * crowd: 0..1, how loud the arena answers.
@@ -604,6 +609,8 @@ class Sound {
     const f = w.fighters[id]
     if (!f) return 'spark'
     if (f.element !== 'none') return f.element
+    if (f.hero === 'volt') return 'bolt'
+    if (f.hero === 'umbra') return 'shadow'
     const style = heroDef(f.hero).moves?.light?.[0]?.style ?? ''
     return style.startsWith('slash') || style === 'thrust' ? 'blade' : 'spark'
   }
@@ -615,6 +622,7 @@ class Sound {
     this.stones(s, w)
     if (events.length === 0) return
     let debris = 0
+    let booms = 0
     let hits = 0
     for (const e of events) {
       const mine = !this.watch && (e.f === 0 || e.src === 0)
@@ -663,6 +671,20 @@ class Sound {
           sfx.crumble(s, o, 1)
           this.room(0.3)
           break
+        case 'grab':
+          sfx.whoosh(s, o, e.a === 1 ? 0.3 : 0.6)
+          if (e.a === 1) {
+            sfx.thud(s, o, 0.7)
+            sfx.block(s, o)
+          }
+          break
+        case 'heave':
+          sfx.whoosh(s, o, 1)
+          break
+        case 'grabbreak':
+          sfx.block(s, o)
+          sfx.whoosh(s, o, 0.8)
+          break
         case 'breakout':
         case 'guardbreak':
           sfx.shatter(s, o, 1)
@@ -679,8 +701,28 @@ class Sound {
           else if (hits++ < 3) sfx.steam(s, o)
           break
         case 'clash':
-          sfx.block(s, o)
-          sfx.punch(s, o, 0.7)
+          if (e.a === 0) {
+            sfx.block(s, o)
+            sfx.punch(s, o, 0.7)
+          } else if (e.a < 3) {
+            // two powers press against each other: a tone that climbs until it breaks
+            const sec = e.a === 2 ? 1.45 : 0.75
+            sfx.smash(s, o, 0.8)
+            s.tone(o, { f: 55, to: 190, dur: sec, gain: 0.3, type: 'sawtooth', lp: 900, attack: 0.08 })
+            s.tone(o, { f: 82, to: 300, dur: sec, gain: 0.16, type: 'square', lp: 1400, attack: 0.2 })
+            sfx.charge(s, o, this.element(w, e.f), e.a === 2 ? 3 : 1)
+            this.room(sec, 0.4)
+          }
+          break
+        case 'boom':
+          if (booms++ < 2) {
+            sfx.explosion(s, o, Math.min(1, 0.3 + e.a / 9))
+            if (e.a > 3) s.tone(o, { f: 92, to: 26, dur: 0.5 + e.a * 0.07, gain: Math.min(0.6, 0.2 + e.a * 0.05), type: 'sine', attack: 0.004 })
+            if (e.a > 5) {
+              sfx.crumble(s, o, 0.8)
+              this.room(0.5, 0.35)
+            }
+          }
           break
         case 'charge':
           s.tone(o, { f: 42, to: 78, dur: 0.5, gain: 0.22, type: 'sawtooth', lp: 500, attack: 0.3 })

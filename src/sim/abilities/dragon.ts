@@ -4,6 +4,7 @@
 //   he casts   -> it lifts its head over his shoulder and breathes its element
 // At the end it dives into the enemy and explodes. Two enemy dragons serve for a while, then they fight each other.
 // Pure and deterministic. The renderer draws the body along `trail`.
+import { chain, flare } from '../combat/boom'
 import { cos, sin } from '../dmath'
 import type { Fighter } from '../fighter'
 import { ACT } from '../fighter'
@@ -132,6 +133,10 @@ function crash(w: World, blast: Blast): void {
       blast(w, w.fighters[d.owner]!, x, y, z, d.explode * DUEL.wide, d.boom * DUEL.blast, d.kb * 2.2, d.up + 4, d.stun + 0.3, d.burn, d.elem, d.crater * 1.3)
       w.events.push({ kind: 'dragon', f: d.owner, x, y, z, a: 4 })
     }
+    flare(w, a.owner, x, y, z, 9, a.elem)
+    flare(w, b.owner, x, y + 1.5, z, 7, b.elem)
+    chain(w, w.fighters[a.owner]!, x, y, z, 9, a.elem, 6)
+    chain(w, w.fighters[b.owner]!, x, y, z, 7, b.elem, 5)
     shove(w, x, z)
     return
   }
@@ -362,6 +367,12 @@ export function stepDragons(w: World, blast: Blast, hurt: Hurt): void {
     if (d.t >= d.life) {
       blast(w, o, d.x, d.y, d.z, d.explode, d.boom, d.kb * 1.6, d.up + 3, d.stun + 0.2, d.burn, d.elem, d.crater)
       w.events.push({ kind: 'dragon', f: o.id, x: d.x, y: d.y, z: d.z, a: 2 })
+      // the head blows up, then the body, from the neck to the tail
+      flare(w, o.id, d.x, d.y, d.z, 6.5, d.elem)
+      for (let q = 1; q <= 6; q++) {
+        const i = q * 9
+        if (i + 2 < d.trail.length) w.booms.push({ at: w.tick + 3 + q * 4, owner: o.id, x: d.trail[i]!, y: d.trail[i + 1]!, z: d.trail[i + 2]!, r: 3 - q * 0.2, dmg: 4, elem: d.elem })
+      }
       w.dragons.splice(k, 1)
     } else k++
   }

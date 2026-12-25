@@ -39,6 +39,8 @@ import { boulderForm } from './form-boulder'
 import { emberForm } from './form-ember'
 import { galeForm } from './form-gale'
 import { tideForm } from './form-tide'
+import { umbraForm } from './form-umbra'
+import { voltForm } from './form-volt'
 
 export type V = readonly [number, number, number]
 export type Kind = 'toon' | 'glow' | 'fire' | 'glass'
@@ -1072,4 +1074,4 @@ const jq0 = new THREE.Quaternion()
 const back = new THREE.Matrix4()
 
 /** Hero -> parts. A hero without an entry keeps his normal look. */
-const BUILDERS: Record<string, FormBuilder> = { ember: emberForm, gale: galeForm, tide: tideForm, boulder: boulderForm }
+const BUILDERS: Record<string, FormBuilder> = { ember: emberForm, gale: galeForm, tide: tideForm, boulder: boulderForm, volt: voltForm, umbra: umbraForm }

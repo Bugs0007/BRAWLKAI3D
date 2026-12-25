@@ -57,13 +57,16 @@ export class CameraRig {
   }
 
   /** Big hit or explosion. 0.2 light, 0.5 heavy, 1 huge. */
-  shake(a: number): void {
+  shake(size: number): void {
+    // Bhagath, 25 Dec 2026: "the camera is shaking too much". Small hits hardly move the view now, big ones 40 % less
+    const a = size * (0.35 + 0.25 * Math.min(1, size))
     // hits in a row do not add up: a new one only lifts the shake to its own size and a little more
     this.trauma = Math.min(1, Math.max(this.trauma, a) + Math.min(this.trauma, a) * 0.15)
   }
 
   /** Tons reach the ground: slow and deep, 0..1. */
-  quake(a: number): void {
+  quake(size: number): void {
+    const a = size * 0.6
     this.tremor = Math.min(1, Math.max(this.tremor, a) + Math.min(this.tremor, a) * 0.3)
   }
   private tremor = 0

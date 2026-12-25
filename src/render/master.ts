@@ -1,3 +1,5 @@
+// The big titles of a film (watch mode and replays): who is down, who comes back, who transforms, match point, the end. The voice is
+// switched off for now (audio/voice.ts): a short sting of drums and horns comes with a title.
 // The game master. He is quiet until something serious happens: a knock-out, match point, critical health, a blow to another island,
 // an awakening, dragon against dragon, a landmark that falls, the end. No small talk: critical hits, walls, houses, supers and long
 // combos speak for themselves. One line at a time, and silence between them (REST). GameMaster is the pure part (tested); MasterBar draws a line on the page (the
@@ -5,7 +7,7 @@
 import { HERO_DEFS } from '../data/heroes'
 import { TEAMS } from '../data/teams'
 import { sound } from '../audio/sound'
-import { nth, take } from '../audio/voice'
+import { ANNOUNCER, nth, take } from '../audio/voice'
 import { formDef } from '../sim/abilities/forms'
 import type { SimEvent } from '../sim/events'
 import { ACT, type Fighter } from '../sim/fighter'
@@ -13,8 +15,8 @@ import type { World } from '../sim/world'
 import { title } from './ui/glyphs'
 import { accentOf, el, injectTheme } from './ui/theme'
 
-export type Line = { text: string; sub?: string; color: string; /** 9 = the end of the fight ... 1 = nice to know */ prio: number; hold: number; /** the recorded line: audio/voice.json. '' = he only shows it */ clip: string }
-/** Only these come on the screen: a knock-out, match point, the end. The others he only says. */
+export type Line = { text: string; sub?: string; color: string; /** 9 = the end of the fight ... 1 = nice to know */ prio: number; hold: number; /** the recorded line: audio/voice.json. '' = he only shows it */ clip: string; /** the sound of the title */ sting?: 'down' | 'back' | 'form' }
+/** Only these come on the screen: a knock-out, a return, a transformation, match point, the end. The others he only says. */
 export const onScreen = (l: Line): boolean => l.prio >= 8 || l.clip.startsWith('point-')
 const RED = '#ff6a55', GOLD = '#ffd34d', STONE = '#e2c9a0', SKY = '#8fe9ff'
 /** share of the health at which it gets serious */
@@ -60,10 +62,10 @@ export class GameMaster {
     return nth(id, n)
   }
 
-  private tell(text: string, clip: string, color: string, prio: number, hold = 2, sub?: string): void {
+  private tell(text: string, clip: string, color: string, prio: number, hold = 2, sub?: string, sting?: Line['sting']): void {
     // not serious enough to break the silence: it is dropped, not kept for later
     if (prio < 7 && this.clock < this.end + REST) return
-    const l = this.make({ text, clip, color, prio, hold, ...(sub ? { sub } : {}) })
+    const l = this.make({ text, clip, color, prio, hold, ...(sub ? { sub } : {}), ...(sting ? { sting } : {}) })
     if (!this.now || (prio > this.now.prio && this.t > 0.45) || prio >= this.now.prio + 3) this.show(l)
     else {
       this.queue.push({ l, until: this.clock + (prio >= 6 ? 4.5 : 2.4) })
@@ -73,7 +75,7 @@ export class GameMaster {
   }
   /** the words stay as long as he talks */
   private make(l: Line): Line {
-    return { ...l, hold: Math.max(l.hold, (take(l.clip)?.[2] ?? 0) + 0.25) }
+    return { ...l, hold: ANNOUNCER ? Math.max(l.hold, (take(l.clip)?.[2] ?? 0) + 0.25) : l.hold }
   }
   private show(l: Line): void {
     this.now = l
@@ -105,12 +107,12 @@ export class GameMaster {
           const inTeams = duel.length > 2 && this.me < 0
           const score = inTeams ? [...new Set(duel.map(q => q.team))].map(t => `${TEAMS[t % 4]!.id.toUpperCase()} ${sum(t)}`).join('   ') : duel.length === 2 ? `${HERO_DEFS[duel[0]!.hero]!.name.toUpperCase()}  ${duel[0]!.kills} : ${duel[1]!.kills}  ${HERO_DEFS[duel[1]!.hero]!.name.toUpperCase()}` : k ? `${this.name(k)}: ${k.kills}` : undefined
           const K = this.name(k)
-          const said: [string, string] = me ? ['YOU ARE DOWN', 'down-you']
+          const said: [string, string] = !ANNOUNCER && !me ? [`${n} IS DOWN`, `down-${who}`] : me ? ['YOU ARE DOWN', 'down-you']
             : !k ? [`${n} FALLS`, `falls-${who}`]
               : this.kos === 1 ? ['FIRST KNOCK-OUT', `first-${who}`]
                 : k.hp < k.maxHp * 0.15 ? [`${K} ${K === 'YOU' ? 'TURN' : 'TURNS'} IT AROUND`, `turn-${this.key(k)}`]
                   : ([[`DOWN GOES ${n}`, `down-${who}`], [`${n} IS KNOCKED OUT`, `down-${who}-2`], [`${n} IS FINISHED`, `down-${who}-3`]] as [string, string][])[this.kos % 3]!
-          this.tell(said[0], said[1], RED, 8, 2.6, score)
+          this.tell(said[0], said[1], RED, 8, 2.6, score, 'down')
           if (k && w.killLimit > 1 && w.winner < 0 && sum(k.team) === w.killLimit - 1 && this.point !== k.team) {
             this.point = k.team
             const T = TEAMS[k.team % 4]!
@@ -121,13 +123,14 @@ export class GameMaster {
         }
         case 'gather':
           if (f) this.low[f.id] = false
+          if (f && !quiet && !me && w.winner < 0) this.tell(`${n} RETURNS`, '', accentOf(f.hero).light, 8, 2.2, undefined, 'back')
           break
         case 'sky':
           if (f && by && !quiet) this.tell(`${n} ${me ? 'LEAVE' : 'LEAVES'} THE ISLAND`, this.line(`sky-${who}`), SKY, 6, 2.4)
           break
         case 'transform': {
           const d = f && formDef(f)
-          if (f && d && !quiet && !me) this.tell(d.name.toUpperCase(), this.line(`awaken-${who}`), accentOf(f.hero).light, 6, 2.2, `${n} AWAKENS`)
+          if (f && d && !quiet && !me) this.tell(d.name.toUpperCase(), this.line(`awaken-${who}`), accentOf(f.hero).light, 8, 2.4, `${n} TRANSFORMS`, 'form')
           break
         }
         case 'dragon':
@@ -177,6 +180,10 @@ export class GameMaster {
 // ---- the voice -------------------------------------------------------------------------------
 export { ANNOUNCER, rememberVoice, storedVoice } from '../audio/voice'
 export function speak(l: Line): void {
+  if (!ANNOUNCER) {
+    if (l.sting) sound.title(l.sting)
+    return
+  }
   if (l.clip) sound.say(l.clip, l.prio, l.prio >= 8 ? 0.9 : 0)
 }
 

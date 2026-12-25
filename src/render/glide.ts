@@ -16,6 +16,8 @@ const UP = new THREE.Vector3(0, 1, 0)
 export class Glide {
   /** on the way to another place */
   moving = false
+  /** this frame is a cut: steady.ts must not follow it */
+  cut = false
   private t = 0
   private key = ''
   private readonly x = new Float64Array(N)
@@ -57,6 +59,7 @@ export class Glide {
    */
   apply(cam: THREE.PerspectiveCamera, mid: THREE.Vector3, key: string, dt: number, hard: Clear, floor: (x: number, z: number) => number, snap = false): void {
     const g = this.goal, x = this.x, v = this.v
+    this.cut = false
     this.read(cam, mid, g)
     const step = this.started ? this.f.copy(mid).sub(this.mid) : this.f.set(0, 0, 0)
     // somebody came back to life far away: the world does not move, only the middle
@@ -68,6 +71,7 @@ export class Glide {
     this.mid.copy(mid)
     if (!this.started || dt > 0.4 || snap) {
       this.started = true
+      this.cut = true
       this.moving = false
       this.key = key
       x.set(g)
@@ -81,6 +85,7 @@ export class Glide {
       this.key = key
       const far = Math.hypot(g[0]! + Math.sin(g[3]!) * Math.exp(g[5]!) - x[0]! - Math.sin(x[3]!) * Math.exp(x[5]!), g[1]! - x[1]!, g[2]! + Math.cos(g[3]!) * Math.exp(g[5]!) - x[2]! - Math.cos(x[3]!) * Math.exp(x[5]!))
       if (far > FAR) {
+        this.cut = true
         x.set(g)
         v.fill(0)
         this.last.set(g)

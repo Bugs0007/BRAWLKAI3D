@@ -4,6 +4,8 @@
 import { heroDef } from '../../data/heroes'
 import { callDragon, DRAGON_STAY, stepDragons } from './dragon'
 import type { Ability, AreaBlast, Beam, Blink, Buff, Counter, DashStrike, Elem, Flurry, Guardian, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
+import { chain, flare, stepBooms, type BlastFn } from '../combat/boom'
+import { attract, lock, stepClashes, superClash } from '../combat/clash'
 import { douse, feedWinds, meet, MIX, press } from './elements'
 import { addFire, crater, growObject, hurtWorld, OBJ, spawnObject } from '../level/living'
 import { atan2, cos, sin } from '../dmath'
@@ -51,9 +53,9 @@ export type Shot = {
   hold: number // ticks that a wave still presses against a wall
   wall: number // the box of that wall, -1 = none
 }
-export type Zone = { owner: number; x: number; y: number; z: number; r: number; dmg: number; kb: number; up: number; stun: number; t: number; left: number; every: number; pull: number; burn: number; fall: boolean; shape: number; tint: number; hit: number[]; solo: boolean; elem: number; crater: number; /** what the wind took up: 1 fire, 2 water */ took: number }
+export type Zone = { /** damage of the burst at the end of a super that is a storm, 0 = none */ fin: number; owner: number; x: number; y: number; z: number; r: number; dmg: number; kb: number; up: number; stun: number; t: number; left: number; every: number; pull: number; burn: number; fall: boolean; shape: number; tint: number; hit: number[]; solo: boolean; elem: number; crater: number; /** what the wind took up: 1 fire, 2 water */ took: number }
 
-const ELEM: Record<Elem, number> = { fire: 1, water: 2, earth: 3, air: 4, lightning: 5 }
+const ELEM: Record<Elem, number> = { fire: 1, water: 2, earth: 3, air: 4, lightning: 5, shadow: 6 }
 export const SHAPES = ['orb', 'crescent', 'spear', 'arrow', 'shuriken', 'leaf', 'bolt', 'giantfist', 'firebird', 'icelance', 'wave', 'rock', 'spikes', 'windblade'] as const
 /** how much wider than its core a shot hits, by shape: as wide as it looks */
 const SHOT_WIDE = SHAPES.map(s => (s === 'wave' ? 1.3 : s === 'spikes' ? 0.8 : s === 'orb' ? 0.2 : 0.25))
@@ -399,6 +401,7 @@ export function blastAt(w: World, a: Fighter, x: number, y: number, z: number, r
 /** The landing smash: more damage and a wider ring from high up. fall: metres. */
 export function smashDown(w: World, f: Fighter, fall: number): void {
   const r = 3 + Math.min(3, Math.max(0, fall - 2) * 0.3)
+  if (fall > 6) flare(w, f.id, f.pos.x, f.pos.y + 0.6, f.pos.z, r * 0.75, f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0))
   const el = f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0)
   blastAt(w, f, f.pos.x, f.pos.y + 0.6, f.pos.z, r, (9 + Math.min(17, fall * 1.3)) * dmgMul(f), 9 + Math.min(9, fall * 0.6), 6, 0.45, true, 0, 0, undefined, el, fall > 5 ? 0.5 : 0)
 }
@@ -634,6 +637,11 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
         const z = at === 'self' ? f.pos.z : f.mkz
         const y = at === 'self' ? f.pos.y + 0.9 : f.mky
         blastAt(w, f, x, y, z, r, (p.damage + (p.dpf ?? 0) * form) * artMul(f), p.knockback ?? 8, p.up ?? 4, p.stun ?? 0.35, p.fall !== false, p.burn ?? 0, p.pull ?? 0, undefined, p.elem ? ELEM[p.elem] : 0, p.crater ?? 0)
+        const big = p.damage >= 10 && r >= 3.5
+        if (big && f.cast === 3) {
+          flare(w, f.id, x, y, z, Math.min(11, r), superElem(f))
+          chain(w, f, x, y, z, Math.min(11, r), superElem(f), 7)
+        } else if (big && f.cast >= 5) flare(w, f.id, x, y, z, Math.min(5, r * 0.8), p.elem ? ELEM[p.elem] : 0)
         return true
       }
       const at = p.at ?? 'self'
@@ -657,6 +665,7 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
         tint: ab.tint.main,
         hit: [],
         solo: false,
+        fin: f.cast === 3 && pulses >= 5 && ab.do[ab.do.length - 1] === p ? 12 * artMul(f) : 0,
         elem: p.elem ? ELEM[p.elem] : 0,
         crater: p.crater ?? 0,
       })
@@ -1110,6 +1119,12 @@ function doTransform(w: World, f: Fighter, p: Transform): void {
 /** Patterns that move the caster themselves: no air hold. */
 const ownMotion = (p: Pattern | undefined): boolean => p !== undefined && (p.kind === 'dash' || p.kind === 'blink' || (p.kind === 'blast' && p.onLand === true))
 
+/** The element of the super that he throws now. */
+function superElem(f: Fighter): number {
+  for (const p of abilityOf(f, 2)?.do ?? []) if ('elem' in p && p.elem) return ELEM[p.elem as Elem]
+  return f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0)
+}
+
 /** Combat tick while casting. Returns the movement scale. In the air the caster is held up until the cast ends. */
 export function castTick(w: World, f: Fighter, i: Intent): number {
   const slot = f.cast - 1
@@ -1118,6 +1133,14 @@ export function castTick(w: World, f: Fighter, i: Intent): number {
   if (!ab || f.act !== ACT.CAST) {
     f.cast = 0
     return 1
+  }
+  if (f.duel > 0) {
+    // his super stands against another one: he holds it with both hands
+    f.castT += 1
+    f.actT = f.castT
+    f.invuln = Math.max(f.invuln, 2)
+    if (!f.grounded) hangUp(f, 3)
+    return 0
   }
   const key = SLOT_KEYS[slot]!
   const held = (i.buttons & key) !== 0
@@ -1136,6 +1159,7 @@ export function castTick(w: World, f: Fighter, i: Intent): number {
     if (f.castT - f.castK < wind) return ab.guarded ? 0.2 : slot < 3 || slot === S_POWER ? 0.2 : 0.5
     f.castI = 0
     if (wind > 14) emit(w, 'castgo', f, slot)
+    if (slot === 2 && superClash(w, f, superElem, q => q.castT < 999)) return 0
     begin(w, f, ab, ab.do[0]!)
   }
   let mv = 0.3
@@ -1169,14 +1193,20 @@ export function cancelCast(f: Fighter): void {
   f.cast = 0
   f.castT = 0
   f.castI = -1
+  f.duel = 0
   f.pyT = 0
   f.pyHit = false
 }
 
+const BOOMS: BlastFn = (w, a, x, y, z, r, dmg, kb, up, stun, burn, elem, dig) => void blastAt(w, a, x, y, z, r, dmg, kb, up, stun, true, burn, 0, undefined, elem, dig)
+
 // --- world step: shots, zones, burn, clones, buffs -----------------------------
 export function stepAbilitiesWorld(w: World): void {
   poolBite(w)
+  attract(w)
   stepShots(w)
+  stepClashes(w, BOOMS)
+  stepBooms(w, BOOMS)
   stepZones(w)
   stepDragons(w, (ww, a, x, y, z, r, dmg, kb, up, stun, burn, elem, dig) => void blastAt(ww, a, x, y, z, r, dmg, kb, up, stun, true, burn, 0, undefined, elem, dig), hurt)
   for (const f of w.fighters) {
@@ -1250,6 +1280,13 @@ function stepShots(w: World): void {
       const B = w.shots[b]
       if (!B || w.fighters[A.owner]?.team === w.fighters[B.owner]?.team) continue
       if (sq(A.x - B.x) + sq(A.y - B.y) + sq(A.z - B.z) > sq(A.r + B.r + 0.6)) continue
+      if (lock(w, A, B)) {
+        // strong against strong: they stand and push
+        w.shots.splice(b, 1)
+        w.shots.splice(a, 1)
+        a--
+        break
+      }
       const m = meet(w, A, B)
       if (m) {
         if (!m.b) w.shots.splice(b--, 1)
@@ -1382,7 +1419,11 @@ function stepShots(w: World): void {
       }
     }
     if (dead) {
-      if (s.explode > 0) blastAt(w, o, s.x, s.y, s.z, s.explode, s.dmg * 0.85, s.kb, s.up, s.stun, true, s.burn, 0, s.hit, s.elem, s.crater)
+      if (s.explode > 0) {
+        blastAt(w, o, s.x, s.y, s.z, s.explode, s.dmg * 0.85, s.kb, s.up, s.stun, true, s.burn, 0, s.hit, s.elem, s.crater)
+        flare(w, o.id, s.x, s.y, s.z, s.explode, s.elem)
+        if (s.explode > 5) chain(w, o, s.x, s.y, s.z, s.explode, s.elem, 5)
+      } else if (s.dmg >= 10) flare(w, o.id, s.x, s.y, s.z, Math.min(2.6, 1.1 + s.r), s.elem)
       else hurtWorld(w, s.x, s.y, s.z, 1.3 + s.r, s.dmg * 1.6, s.burn > 0 && s.elem === 0 ? 1 : s.elem)
       w.shots.splice(k, 1)
     } else k++
@@ -1432,7 +1473,15 @@ function stepZones(w: World): void {
       z.left -= 1
       z.t = z.every
     } else z.t -= 1
-    if (z.left <= 0) w.zones.splice(k, 1)
+    if (z.left <= 0) {
+      if (z.fin > 0) {
+        // the end of a super that was a storm: it bursts
+        blastAt(w, o, z.x, z.y, z.z, z.r, z.fin, 15, 7, 0.5, true, z.burn, 0, undefined, z.elem, 0.8)
+        flare(w, o.id, z.x, z.y, z.z, Math.min(9, z.r), z.elem)
+        chain(w, o, z.x, z.y, z.z, Math.min(9, z.r), z.elem, 5)
+      }
+      w.zones.splice(k, 1)
+    }
     else k++
   }
 }

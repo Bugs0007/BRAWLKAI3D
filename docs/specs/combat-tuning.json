@@ -1,7 +1,7 @@
 {
   "_note": "Combat numbers. Seconds unless named. Damage in HP. Speeds in m/s. One source of truth: the sim reads this file; hero blocks only scale it. Buffs only (CLAUDE.md rule 1).",
   "hp": 100,
-  "hp_scale": 3.5,
+  "hp_scale": 4,
   "form_layer_hp": 30,
   "max_forms": 4,
   "form_damage_bonus": 0.12,
@@ -53,7 +53,7 @@
     ]
   },
   "heroes": {
-    "ember": { "attack_speed": 1.2, "damage": 1.1, "reach": 1, "knockback": 1, "poise": 0 },
+    "ember": { "attack_speed": 1.2, "damage": 1.15, "reach": 1, "knockback": 1, "poise": 0 },
     "tide": { "attack_speed": 1.15, "damage": 1.12, "reach": 1.3, "knockback": 1.1, "poise": 0 },
     "boulder": { "attack_speed": 0.9, "damage": 1.2, "reach": 1, "knockback": 1.1, "poise": 10 },
     "gale": { "attack_speed": 1.2, "damage": 1.18, "reach": 1.1, "knockback": 1.4, "poise": 0 }

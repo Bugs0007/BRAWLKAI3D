@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu'
 import type { SimEvent } from '../../sim/events'
 import { vantage } from '../vantage'
+import type { Hand } from '../steady'
 import type { World } from '../../sim/world'
 import { Director } from '../director'
 import type { Cut, Script } from './script'
@@ -16,6 +17,9 @@ const sat = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x)
 const ease = (x: number): number => { const t = sat(x); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
 const CHEST = 1.15
+
+/** ticks of a jump that one picture may cost */
+const PORTION = 50
 
 export class Cine extends Director {
   /** 0 = picture, 1 = black */
@@ -39,9 +43,9 @@ export class Cine extends Director {
   private unseen = 0
   private hand: 1 | -1 = 1
   private jolt = 0
+  /** film time at which this picture began */
+  private since = 0
   private punch = 0
-  private wob = 0
-  private leaving = -1
 
   constructor(readonly tape: Tape, readonly script: Script) {
     super(() => 0.5)
@@ -61,6 +65,7 @@ export class Cine extends Director {
         case 'hitfx': this.jolt = Math.min(1, this.jolt + (0.10 + Math.min(0.4, e.a / 110)) * near); if (e.a > 40) this.punch = 1; break
         case 'smash': case 'throw': case 'crit': this.jolt = Math.min(1, this.jolt + 0.6 * near); this.punch = 1; break
         case 'through': case 'splat': case 'crash': this.jolt = Math.min(1.1, this.jolt + 0.9 * near); break
+        case 'clash': if (e.a > 1) this.punch = 1; break
         case 'solid': this.jolt = Math.min(1, this.jolt + 0.2 * near); break
         case 'demolish': case 'transform': this.jolt = Math.min(1.1, this.jolt + 0.8 * near); break
         case 'pound': case 'dragon': case 'blast': this.jolt = Math.min(1, this.jolt + Math.min(0.6, 0.15 + e.a * 0.05) * near); break
@@ -102,12 +107,11 @@ export class Cine extends Director {
     }
     this.time = S.speed[Math.min(S.speed.length - 1, tick)] ?? 1
     const next = S.skips.find(([a, b]) => tick < b && a - tick < 15)
-    if (next && this.leaving !== next[0]) {
-      // dark for a blink, then the next place
+    if (next) {
+      // dark for a blink, then the next place. The ticks between are run in portions: no picture waits long for them
       this.fade = Math.min(1, this.fade + dt / 0.2)
       if (tick >= next[0]) {
-        this.skip = next[1] - tick
-        this.leaving = next[0]
+        this.skip = Math.min(PORTION, next[1] - tick)
         this.fade = 1
       }
     } else this.fade = Math.max(0, this.fade - dt / (this.film - this.opened < 1 ? 0.9 : 0.24))
@@ -162,7 +166,8 @@ export class Cine extends Director {
         break
       }
       case 'side': {
-        const d = Math.min(14, 3.9 + sep * 0.72) * (1 - 0.14 * k)
+        // a clash of two attacks needs room for both and the ball between them
+        const d = (c.hit !== undefined ? Math.min(20, 5.5 + sep * 0.95) : Math.min(14, 3.9 + sep * 0.72)) * (1 - 0.14 * k)
         p.copy(mid).addScaledVector(per, d).addScaledVector(ax, mix(-0.9, 0.9, k))
         p.y += 1.25
         l.copy(mid).setY(mid.y + 1.05)
@@ -320,16 +325,17 @@ export class Cine extends Director {
         fov = 50 - 4 * k
         break
       }
-      case 'back': { // behind the enemy, low: he stands in the picture, and above him the sky opens (director.ts 'return')
-        const h = V().set(c.at![0], c.at![1], c.at![2]), b = this.at(c.foe, now, 10, V()), a = this.at(c.who, now, 3, V())
-        const e = V().copy(b).sub(h).setY(0)
-        if (e.lengthSq() < 0.01) e.set(1, 0, 0)
+      case 'back': { // one still picture from the side: the sky where he comes together, the enemy, and the way between (director.ts 'return')
+        const top = this.at(c.who, c.t0 + 6, 0, V()), h = V().set(c.at![0], c.at![1], c.at![2]), e = V().copy(h).sub(top).setY(0), len = e.length()
+        if (len < 1) e.set(1, 0, 0)
         e.normalize()
-        p.set(b.x + e.x * 4.4 - e.z * 2.4 * s, b.y + 1.2, b.z + e.z * 4.4 + e.x * 2.4 * s)
-        a.y += 1
-        b.y += 1.1
-        l.copy(b).sub(p).normalize().multiplyScalar(0.42).addScaledVector(a.sub(p).normalize(), 0.58).normalize().multiplyScalar(9).add(p)
-        fov = 58
+        fov = 52
+        const tv = Math.tan((fov * Math.PI) / 360)
+        l.copy(top).add(h).multiplyScalar(0.5)
+        l.y += 1
+        const need = Math.min(24, Math.max(8, (Math.abs(top.y - h.y) / 2 + 2.4) / tv, (len / 2 + 2.5) / (tv * 1.7)))
+        p.copy(l).addScaledVector(V().set(-e.z, 0, e.x), need * s)
+        p.y = Math.min(l.y, h.y + 1.8)
         break
       }
       case 'dive': {
@@ -378,10 +384,10 @@ export class Cine extends Director {
     const k = sat((now - c.t0) / Math.max(1, c.t1 - c.t0))
     this.jolt *= Math.exp(-dt * 5.2)
     this.punch *= Math.exp(-dt * 6)
-    this.wob += dt
     this.shot = { ...this.shot, a: c.who, b: c.foe }
     if (fresh) {
-      this.cuts++
+      if (this.film > 0) this.since = this.film
+      if (c.kind !== 'calm' && c.kind !== 'power' && c.kind !== 'ko') this.cuts++
       this.stand = null
       this.room = 1
     }
@@ -393,6 +399,20 @@ export class Cine extends Director {
       return
     }
     this.mode = 'director'
+    if (c.kind === 'calm' || c.kind === 'power' || c.kind === 'ko') {
+      // the calm camera (director.ts, dolly.ts). A jump of the film is a new beginning
+      this.hard = hard
+      const kind = c.kind === 'power' ? 'reveal' : c.kind, t = this.film - this.since
+      if (this.fade > 0.9) this.anew()
+      if (fresh || this.shot.kind !== kind) this.begin({ kind, a: c.who, b: c.foe, t: 0, dur: 4.4, prio: 0, az: 0, turn: 0, side: 1, elev: 0.16, fov: 40 })
+      this.shot.t = t
+      this.calm(w, seen, dt, clear, floor, true)
+      this.apply(cam)
+      this.p.copy(cam.position)
+      this.unseen = 0
+      return
+    }
+    this.shot.kind = 'side' // any other picture of this crew
     if (fresh) {
       // both sides of the line are possible: the one with the free view wins
       const see = (s: 1 | -1): number => {
@@ -427,20 +447,22 @@ export class Cine extends Director {
       const hidden = far > 1.5 && clear(p, to.divideScalar(far), far) < far - 1
       this.unseen = hidden && !(inside && now < (c.hit ?? 0) + 6) ? this.unseen + dt : Math.max(0, this.unseen - dt * 2)
     }
-    // --- the hand that holds the camera
-    const j = this.jolt * this.jolt * 0.42 * (0.3 + this.shakeK), n = this.wob
-    p.x += j * Math.sin(n * 61.3) * 0.5 + 0.014 * Math.sin(n * 1.3)
-    p.y += j * Math.sin(n * 53.7 + 1) * 0.5 + 0.012 * Math.sin(n * 1.7 + 2)
     cam.near = 0.08
     cam.position.copy(p)
     cam.up.copy(UP)
     cam.lookAt(l)
-    cam.rotateZ(roll + j * 0.06 * Math.sin(n * 47))
-    cam.fov = fov - 5 * this.punch
+    cam.rotateZ(roll)
+    cam.fov = fov
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     this.focus.copy(l)
+    this.stands(p)
     if (fresh) this.punch = 0
+  }
+
+  override feels(): Hand {
+    const t = Math.max(0, this.jolt - 0.45) / 0.55
+    return { hit: Math.min(1, t * t) * 0.6 * this.shakeK, rumble: 0, kick: Math.max(0, this.punch - 0.5) * 0.4 }
   }
 
   override adopt(cam: THREE.PerspectiveCamera): void {

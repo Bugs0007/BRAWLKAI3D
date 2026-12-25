@@ -85,7 +85,10 @@ export class Keeper {
   private readonly u = V()
   private yaw = 0
   private pitch = 0
-  private who = 0
+  /** the one in the wide picture */
+  who = 0
+  /** seconds without anybody in the picture before it steps in */
+  patience = 0.3
   private good = 0
   /** houses that fell a moment ago */
   private falls: { x: number; y: number; z: number; t: number; house: boolean }[] = []
@@ -155,8 +158,9 @@ export class Keeper {
       at(i, out).y += CHEST
       return out
     }
+    if (this.patience > 100) this.age = -1
     if (this.age < 0) {
-      if (this.blind < 0.3 && !dazed) return key
+      if (this.blind < (own >= 0 ? 0.07 : this.patience) && !dazed) return key
       // nobody to see for a third of a second: a wide picture of the one who moves most, and the other one if he is near
       const speed = (i: number): number => Math.hypot(w.fighters[i]!.vel.x, w.fighters[i]!.vel.z)
       list.sort((p, q) => speed(q) - speed(p))
@@ -172,7 +176,8 @@ export class Keeper {
       this.good = 0
       this.blind = 0
       this.turn++
-      this.snap = true
+      // out of the head of a fighter the lens flies; from a picture of nothing it cuts
+      this.snap = own < 0
     }
     this.age += dt
     // does the shot itself show the fight again? Then back to it, but not before the eye has had its rest
@@ -188,7 +193,7 @@ export class Keeper {
     // the place goes with him, slowly: he moves in the picture
     const pull = this.r.copy(p).add(this.off)
     const gap = pull.distanceTo(this.place)
-    this.place.lerp(pull, 1 - Math.exp(-dt * (gap > 9 ? 2.6 : 0.5)))
+    this.place.lerp(pull, 1 - Math.exp(-dt * Math.min(5, 0.5 + Math.max(0, gap - 4) * 0.35)))
     const g = floor(this.place.x, this.place.z) + 0.6
     if (this.place.y < g) this.place.y = g
     const goal = this.r.copy(p)

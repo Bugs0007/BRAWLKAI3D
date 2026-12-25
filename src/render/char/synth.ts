@@ -67,5 +67,7 @@ export function synthIn(state: AnimState, t = 0, o: SynthOpts = {}): AnimIn {
     case 'cast_wind': return cast(-1)
     case 'cast': return cast(0)
     case 'cast_recover': return cast(1)
+    case 'grab': return { ...BASE, act: ACTN.GRAB, grab: { m: 1, u: 0, t: 0, n: 0, held: false } }
+    case 'held': return { ...BASE, move: 'air', grounded: false, act: ACTN.STAGGER, stagger: 0.2, grab: { m: 1, u: 0, t: 0, n: 0, held: true } }
   }
 }

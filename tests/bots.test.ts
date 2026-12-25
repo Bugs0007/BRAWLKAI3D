@@ -26,7 +26,7 @@ describe('a duel of bots', () => {
       }
     }
     expect(isles.size).toBeGreaterThanOrEqual(3)
-    expect(sky).toBeGreaterThan(2)
+    expect(sky).toBeGreaterThan(0) // rare since 2026-12-25: a flight to another island stops the fight for some seconds
     // a pad is only for the way back to an enemy who is somewhere else
     expect(pads).toBeLessThan(sky + 3)
     expect(falls).toBeLessThan(3)

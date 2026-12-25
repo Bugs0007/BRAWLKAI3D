@@ -26,7 +26,7 @@ export type Tint = { main: number; accent: number }
 // Fields named `*pf` add that much per form level above the first (2D "perLevel").
 type Scaling = { dpf?: number; rpf?: number }
 /** Element tag for the terrain rules (docs/specs/element-rules.md). Fire is implied by `burn`. */
-export type Elem = 'fire' | 'water' | 'earth' | 'air' | 'lightning'
+export type Elem = 'fire' | 'water' | 'earth' | 'air' | 'lightning' | 'shadow'
 
 /** One or more shots. */
 export type Projectile = Scaling & {

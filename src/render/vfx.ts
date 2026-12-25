@@ -2,7 +2,7 @@
 // The drawing systems are in fx/. Render only: Math.random is allowed here, nothing feeds back into the sim.
 import type { Hub } from './fx/hub'
 import { TILE } from './fx/noise'
-import { AIR, DIRT, DUST, FIRE, HIT, ICE, SMOKE, STEAM, WATER, type Pal, type RGB } from './fx/palette'
+import { AIR, DIRT, DUST, FIRE, HIT, ICE, SHADOW, SMOKE, STEAM, WATER, type Pal, type RGB } from './fx/palette'
 import { MODE } from './fx/cards'
 
 const R = Math.random
@@ -153,6 +153,11 @@ export class Vfx {
         break
       case 'lightning':
         for (let i = this.n(2 + k * 4); i > 0; i--) this.bolt(x, y, z, x + S() * (0.8 + k * 1.4), y + S() * (0.8 + k), z + S() * (0.8 + k * 1.4), pal, 0.045, 0.14)
+        this.sparks(x, y, z, 5 + k * 9, 4 + k * 4, pal)
+        break
+      case 'shadow':
+        for (let i = this.n(4 + k * 8); i > 0; i--) h.blobs.add(x, y, z, { pal, r0: 0.12 + k * 0.12, r1: 0.03, life: 0.34 + R() * 0.3, ...v(3.2 + k * 4.5), drag: 4.5, g: -1.5, stretch: 1.1, amp: 0.45, flow: 1.2 })
+        this.wisps(x, y, z, 3 + k * 6, 2 + k * 2)
         break
       default:
         for (let i = this.n(4 + k * 8); i > 0; i--) h.cards.dot.add(x, y, z, { life: 0.3 + R() * 0.25, w0: 0.09 + k * 0.08, w1: 0.02, a: pal.core, b: pal.mid, ...v(3.5 + k * 4), drag: 4, g: 4 })
@@ -163,6 +168,16 @@ export class Vfx {
     this.h.cards.ring.add(x, y, z, { life: 0.22, w0: 0.3, w1: 1.5, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: dx, ay: 0.001, az: dz, add: 0.6 })
     this.h.cards.star.add(x, y, z, { life: 0.09, w0: 0.7, w1: 1.1, a: WHITE, b: pal.mid, rot: R() * 6, add: 0.3 })
     for (let i = this.n(7); i > 0; i--) this.h.cards.streak.add(x, y, z, { life: 0.18, w0: 0.05, w1: 0.01, h0: 0.4, h1: 0.2, a: pal.core, b: pal.mid, mode: MODE.ALONG, vx: dx * 4 + S() * 6, vy: S() * 5, vz: dz * 4 + S() * 6, drag: 8, follow: true })
+  }
+
+  /** Hot white points that jump off a current. */
+  sparks(x: number, y: number, z: number, n: number, sp: number, pal: Pal): void {
+    for (let i = this.n(n); i > 0; i--) this.h.cards.streak.add(x, y, z, { life: 0.18 + R() * 0.24, w0: 0.05, w1: 0.012, h0: 0.3, h1: 0.12, a: pal.core, b: pal.mid, mode: MODE.ALONG, vx: S() * sp, vy: (R() * 1.2 - 0.3) * sp, vz: S() * sp, g: 14, drag: 1.4, follow: true, add: 0.7 })
+  }
+  /** Rose points of light and dark smoke: what stays when a shadow leaves. */
+  wisps(x: number, y: number, z: number, n: number, up: number): void {
+    for (let i = this.n(n); i > 0; i--) this.h.cards.dot.add(x + S() * 0.35, y + S() * 0.3, z + S() * 0.35, { life: 0.5 + R() * 0.7, w0: 0.06 + R() * 0.05, w1: 0.015, a: ROSE, b: SHADOW.mid, vx: S() * 1.6, vy: up * (0.3 + R()), vz: S() * 1.6, drag: 1.4, g: -0.8, flutter: 2.4, add: 0.6 })
+    for (let i = this.n(n * 0.35); i > 0; i--) this.h.blobs.add(x + S() * 0.3, y + S() * 0.2, z + S() * 0.3, { pal: GLOOM, lit: 1, r0: 0.1, r1: 0.24 + R() * 0.16, life: 0.6 + R() * 0.5, vx: S() * 0.9, vy: 0.5 + R() * up * 0.5, vz: S() * 0.9, drag: 1.6, amp: 0.45, flow: 0.4, hold: 0.25 })
   }
 
   embers(x: number, y: number, z: number, n: number, up: number, spread = 1): void {
@@ -316,7 +331,21 @@ export class Vfx {
       this.dust(x, floor, z, 0.3 + r * 0.25)
       if (r > 2.5) h.decals.add(x, floor, z, { tile: TILE.CRACK, r: r * 0.9, life: 6, color: SOIL, alpha: 0.9, glow: pal.edge, glowLife: 0.9 })
     }
-    if (pal.kind === 'lightning') this.pieces(x, y, z, Math.min(1, r / 3), pal)
+    if (pal.kind === 'lightning') {
+      this.pieces(x, y, z, Math.min(1, r / 3), pal)
+      // out of the sky into the middle of it
+      if (r > 1.8 && y - h.groundAt(x, z, y - 0.9) < 3) for (let i = 0; i < 3; i++) this.bolt(x + S() * 3, y + 17, z + S() * 3, x + S() * 0.3, h.groundAt(x, z, y - 0.9), z + S() * 0.3, pal, 0.2 + r * 0.05 - i * 0.05, 0.2 + i * 0.07)
+      // long bolts that hold on to the floor around it
+      for (let i = this.n(3 + r); i > 0; i--) {
+        const a = R() * 6.283, d = r * (0.7 + R() * 0.7), gx = x + Math.cos(a) * d, gz = z + Math.sin(a) * d
+        this.bolt(x, y, z, gx, h.groundAt(gx, gz, y - 0.9) + 0.05, gz, pal, 0.06 + r * 0.012, 0.16 + R() * 0.12)
+      }
+    } else if (pal.kind === 'shadow') {
+      // the light goes out for a moment: a dark ball, then the smoke stays
+      h.cards.star.add(x, y, z, { life: 0.2, w0: r * 2.2, w1: r * 1.1, a: DARK, b: SHADOW.edge, rot: R() * 6, add: 0, alpha: 0.9 })
+      this.wisps(x, y, z, 10 + r * 6, 2 + r * 0.6)
+      for (let i = this.n(5 + r * 2); i > 0; i--) h.blobs.add(x + S() * r * 0.4, y + S() * r * 0.3, z + S() * r * 0.4, { pal: GLOOM, lit: 1, r0: r * 0.12, r1: r * (0.24 + R() * 0.14), life: 0.9 + R() * 0.8, vx: S() * r, vy: 0.6 + R() * r * 0.5, vz: S() * r, drag: 1.8, g: -0.5, amp: 0.45, flow: 0.25, hold: 0.25 })
+    }
     h.flash(x, y, z, pal.light, 24 + r * 16, 5 + r * 2, 0.35)
     if (r > 4) h.punch = Math.max(h.punch, 0.55)
   }
@@ -377,3 +406,5 @@ export class Vfx {
   }
 }
 const BUF = new Float32Array(48 * 3)
+const ROSE: RGB = [1.7, 0.62, 1.15]
+const GLOOM: Pal = { kind: 'shadow', core: [0.42, 0.3, 0.62], mid: [0.22, 0.14, 0.4], edge: [0.1, 0.06, 0.22], light: 0x000000 }

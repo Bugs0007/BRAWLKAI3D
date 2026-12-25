@@ -6,7 +6,7 @@ import { tk } from '../src/sim/movement/flow'
 import type { HeroId } from '../src/sim/movement/tuning'
 import { createWorld, step, type World } from '../src/sim/world'
 
-const HEROES: HeroId[] = ['ember', 'tide', 'boulder', 'gale']
+const HEROES: HeroId[] = ['ember', 'tide', 'boulder', 'gale', 'volt', 'umbra']
 
 function scene(hero: HeroId, x: number, z: number): { w: World; log: EventKind[] } {
   const w = createWorld({ seed: 7, fighters: [{ hero }] })

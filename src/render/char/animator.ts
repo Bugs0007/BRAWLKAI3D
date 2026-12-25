@@ -17,6 +17,7 @@ import { applyLayers, fwd, roll, swing, yaw, type Layer } from './layers'
 import { ACTN, DEFAULT_SPEEDS, Machine, type AnimIn, type AnimState } from './machine'
 import type { Ragdoll } from './ragdoll'
 import { BONE_NAMES, type BoneName, type Rig } from './rig'
+import { grabU } from '../../sim/combat/grab'
 import { Floppy } from './floppy'
 import { DEFS, HIT_U, type Def, type P } from './poses'
 
@@ -66,7 +67,9 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
   const wvy = f.vel.y - f.wny * (f.vel.x * f.wnx + f.vel.y * f.wny + f.vel.z * f.wnz)
   const wvz = f.vel.z - f.wnz * (f.vel.x * f.wnx + f.vel.y * f.wny + f.vel.z * f.wnz)
   const wsp = Math.sqrt(wvx * wvx + wvy * wvy + wvz * wvz)
+  const grab = f.act === ACT.GRAB || f.held > 0 ? { m: f.holdM, u: f.held > 0 ? f.holdA : grabU(f), t: f.holdT, n: f.holdN, held: f.held > 0 } : undefined
   return {
+    ...(grab ? { grab } : {}),
     ...atk,
     reactDir: f.reactDir,
     reactH: f.reactH,

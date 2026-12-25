@@ -6,9 +6,11 @@ import { airString, hit, mv, paced, type MoveSet } from './moves'
 // Fire style: quick fire-wrapped fists and kicks, four fast steps, finishing with a flaming axe kick.
 const EMBER_BASE: MoveSet = {
   light: [
-    mv('light', { name: 'FIRE JAB', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.17, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [0.1, 1.3, 0.8], to: [0.1, 1.3, 1.75], r: 0.36, damage: 7.2, kb: 3, up: 1, limb: 'rh' })] }),
-    mv('light', { name: 'FIRE CROSS', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.17, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [-0.1, 1.25, 0.8], to: [-0.05, 1.25, 1.8], r: 0.36, damage: 7.2, kb: 3.5, up: 1, limb: 'lh' })] }),
-    mv('light', { name: 'EMBER HOOK KICK', style: 'kickRound', dur: 0.38, lunge: 2.8, chain: 0.4, cancels: [{ from: 0.2, to: 0.38, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.18, from: [0.9, 1.0, 0.5], to: [-0.5, 1.1, 1.65], base: [0.2, 0.9, 0], r: 0.4, damage: 8.4, kb: 4.5, up: 1.5, limb: 'rf' })] }),
+    mv('light', { name: 'FIRE JAB', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.14, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [0.1, 1.3, 0.8], to: [0.1, 1.3, 1.75], r: 0.36, damage: 7.2, kb: 3, up: 1, limb: 'rh' })] }),
+    mv('light', { name: 'FIRE CROSS', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.14, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [-0.1, 1.25, 0.8], to: [-0.05, 1.25, 1.8], r: 0.36, damage: 7.2, kb: 3.5, up: 1, limb: 'lh' })] }),
+    mv('light', { name: 'EMBER HOOK KICK', style: 'kickRound', dur: 0.38, lunge: 2.8, chain: 0.4, cancels: [{ from: 0.16, to: 0.38, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.18, from: [0.9, 1.0, 0.5], to: [-0.5, 1.1, 1.65], base: [0.2, 0.9, 0], r: 0.4, damage: 8.4, kb: 4.5, up: 1.5, limb: 'rf' })] }),
+    mv('light', { name: 'RIB BURNER', style: 'jab', dur: 0.34, lunge: 2.6, chain: 0.4, cancels: [{ from: 0.14, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [-0.2, 1.0, 0.7], to: [-0.05, 1.2, 1.75], r: 0.38, damage: 3.4, kb: 3.5, up: 1, limb: 'lh' })] }),
+    mv('light', { name: 'FLARE ELBOW', style: 'jab', dur: 0.36, lunge: 3, chain: 0.4, cancels: [{ from: 0.15, to: 0.36, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.085, t1: 0.16, from: [0.5, 1.3, 0.6], to: [-0.1, 1.35, 1.6], r: 0.42, damage: 4, kb: 3.5, up: 1, limb: 'rh' })] }),
     mv('light', { name: 'FLAME AXE KICK', style: 'kickAxe', dur: 0.5, lunge: 3.5, hits: [hit({ t0: 0.16, t1: 0.26, from: [0.1, 2.0, 0.5], to: [0.1, 0.4, 1.5], base: [0.2, 0.9, 0], r: 0.45, damage: 13.2, kb: 9, up: 3.5, stop: 0.09, stun: 0.45, heavy: true, limb: 'lf' })] }),
   ],
   heavy: mv('heavy', { name: 'BLAZING FIST', style: 'hook', dur: 0.7, lunge: 4.5, move: 0.15, hits: [hit({ t0: 0.28, t1: 0.4, from: [0.8, 1.3, 0.6], to: [-0.2, 1.3, 1.85], r: 0.5, damage: 20.4, kb: 10, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
@@ -26,7 +28,7 @@ export const ember: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'fire' },
   status: 'ported',
-  stats: { hp: 160, attack_speed: 1.2, damage: 3.2, reach: 1, knockback: 1, poise: 0 },
+  stats: { hp: 170, attack_speed: 1.2, damage: 3.2, reach: 1, knockback: 1, poise: 0 },
   moves: EMBER_MOVES,
   kit: {
     e: { name: 'PROPEL', cd: 4, windup: 0.14, recover: 0.2, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 26, time: 0.25, hold: 0.8, aimed: true, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 3, damage: 6.3, burn: 1.5, knockback: 6, elem: 'fire', stun: 0.2 }], note: 'Jet forward where you aim, also in the air. Hold to fly longer. Ends in a burst of fire.', status: 'ported' },

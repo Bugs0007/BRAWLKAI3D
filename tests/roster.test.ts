@@ -97,6 +97,6 @@ describe('test arena', () => {
   })
 })
 
-it('players see the four finished heroes only', () => {
-  expect([...PLAYABLE].sort()).toEqual(['boulder', 'ember', 'gale', 'tide'])
+it('players see the six finished heroes only', () => {
+  expect([...PLAYABLE].sort()).toEqual(['boulder', 'ember', 'gale', 'tide', 'umbra', 'volt'])
 })

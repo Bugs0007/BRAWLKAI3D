@@ -24,16 +24,20 @@ export const CRIT = {
   least: 14,
   /** ticks: the hits of one flurry or one volley count as one chance */
   wait: 24,
-  lie: 30,
-  rise: 54,
+  lie: 18,
+  rise: 38,
   /** ticks of safety after he stands */
   after: 24,
   /** chance that the flight goes to another island, if one lies that way */
-  isle: 0.5,
+  isle: 0.4,
+  /** ticks between two journeys to another island: they are special, and nobody fights while they last */
+  skyRest: 1300,
+  /** ticks after one critical hit in which he cannot get another one */
+  rest: 260,
   /** cosine: how near to the line of the blow the island has to be */
   toward: 0.25,
   /** ticks until the other one leaps after him */
-  follow: 34,
+  follow: 14,
   /** ticks that he slides after the crash */
   slide: 22,
   /** a landing smash this near hits one who lies there */
@@ -77,7 +81,7 @@ function landing(w: World, t: Fighter, dx: number, dz: number): Spot | null {
 }
 
 function setArc(f: Fighter, to: Spot, wait: number): void {
-  f.arc = { x: f.pos.x, y: f.pos.y, z: f.pos.z, tx: to.x, ty: to.y, tz: to.z, n: wait > 0 ? -wait : 1, t: Math.round(60 * (1.15 + flat(f.pos, to) / 62)) }
+  f.arc = { x: f.pos.x, y: f.pos.y, z: f.pos.z, tx: to.x, ty: to.y, tz: to.z, n: wait > 0 ? -wait : 1, t: Math.round(60 * (0.85 + flat(f.pos, to) / 92)) }
 }
 /** Place on the arc after n ticks, feet: a parabola with a top that fits the distance. */
 export function arcAt(a: Fighter['arc'], n: number): Spot {
@@ -149,10 +153,11 @@ export function chaseTick(w: World, f: Fighter, i: Intent): Intent {
 
 /** true: he is on the way to another island. */
 function skyThrow(w: World, a: Fighter, t: Fighter, dx: number, dz: number): boolean {
-  if (!w.level.nav || t.clone > 0 || next(w.rng) >= CRIT.isle) return false
+  if (!w.level.nav || t.clone > 0 || w.tick < w.skyT || next(w.rng) >= CRIT.isle) return false
   const to = landing(w, t, dx, dz)
   if (!to) return false
   t.crit = SKY
+  w.skyT = w.tick + CRIT.skyRest
   setArc(t, to, 0)
   t.arc.n = 1
   w.events.push({ kind: 'sky', f: t.id, x: t.pos.x, y: t.pos.y, z: t.pos.z, a: t.arc.t, src: a.id })
@@ -178,6 +183,7 @@ export function blowAway(w: World, a: Fighter, t: Fighter, dx: number, dz: numbe
   if (l > 0.05) throwFar(w, t, dx / l, dz / l, p)
   else throwFar(w, t, 1, 0, p)
   t.crit = FLY
+  t.critW = Math.max(t.critW, w.tick + CRIT.rest)
   t.arc.n = 0
   t.critT = t.critD = t.critH = 0
   t.follow = 0

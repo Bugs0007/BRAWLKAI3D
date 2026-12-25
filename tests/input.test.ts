@@ -35,7 +35,8 @@ describe('gamepad', () => {
     expect([PAD.A, PAD.B, PAD.X, PAD.Y, PAD.RT, PAD.LEFT, PAD.RIGHT, PAD.RB].map(b => padButton(b, true))).toEqual([BTN.SKILL1, BTN.SKILL2, BTN.ART1, BTN.ART2, BTN.SPECIAL, BTN.WARD1, BTN.WARD2, BTN.SHIFT])
     let all = 0
     for (let i = 0; i < 16; i++) all |= padButton(i, false) | padButton(i, true)
-    expect(all).toBe(Object.values(BTN).reduce((a, b) => a | b, 0))
+    // the grab is X and Y together on the pad
+    expect(all | BTN.GRAB).toBe(Object.values(BTN).reduce((a, b) => a | b, 0))
   })
 
   it('a held skill stays held after LT goes up, and does not turn into a jump', () => {
