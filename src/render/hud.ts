@@ -286,7 +286,7 @@ export class PlayHud {
   private damage: number[] = []
   private intro: Intro
   private pause: PauseScreen
-  private victory: VictoryScreen
+  readonly victory: VictoryScreen
   private won = false
   private lockedOnce = false
   private lastNow = performance.now()

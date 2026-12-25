@@ -5,6 +5,7 @@ import type { SimEvent } from '../sim/events'
 import type { World } from '../sim/world'
 import { heroDef } from '../data/heroes'
 import { ACT, type Fighter } from '../sim/fighter'
+import { abilityOf } from '../sim/abilities/engine'
 import { formLevel, maxForms } from '../sim/abilities/forms'
 import { S_POWER, SHAPES } from '../sim/abilities/engine'
 import { Synth, type Out } from './synth'
@@ -73,13 +74,32 @@ class Sound {
     })
     document.addEventListener('visibilitychange', () => {
       const c = this.synth?.ctx
-      if (!c) return
+      if (!c || this.off) return
       if (document.hidden) void c.suspend()
       else void c.resume()
     })
   }
 
+  /** A film is made: the sound is computed as fast as the pictures, not played. */
+  private off = false
+  private pulses = 0
+  /** Build everything in an offline context. Call it before the first click. */
+  record(ctx: OfflineAudioContext): void {
+    if (this.synth) return
+    this.off = true
+    this.build(ctx as unknown as AudioContext)
+  }
+  /** One picture of a film that is made. */
+  pulse(dt: number): void {
+    this.pulses += dt
+    while (this.pulses > 0.06) {
+      this.pulses -= 0.06
+      this.tick()
+    }
+  }
+
   unlock(): void {
+    if (this.off) return
     if (this.synth) {
       if (this.synth.ctx.state === 'suspended' && !document.hidden) void this.synth.ctx.resume()
       return
@@ -90,6 +110,12 @@ class Sound {
     } catch {
       return
     }
+    this.build(ctx)
+    window.setInterval(() => this.tick(), 60)
+    void ctx.resume()
+  }
+
+  private build(ctx: AudioContext): void {
     this.synth = new Synth(ctx)
     this.synth.prepare()
     const comp = ctx.createDynamicsCompressor()
@@ -153,8 +179,6 @@ class Sound {
     this.buildFlights(ctx)
     for (let i = 0; i < 4; i++) this.hums.push(this.loop(ctx))
     this.apply()
-    window.setInterval(() => this.tick(), 60)
-    void ctx.resume()
   }
 
   private wind(ctx: AudioContext): void {
@@ -359,7 +383,7 @@ class Sound {
 
   private tick(): void {
     const s = this.synth
-    if (!s || s.ctx.state !== 'running' || !this.music) return
+    if (!s || (s.ctx.state !== 'running' && !this.off) || !this.music) return
     if (this.settings.music > 0 && !this.settings.muted) this.music.pump()
     this.music.intensity *= 0.988
     this.bird -= 0.06
@@ -375,7 +399,7 @@ class Sound {
     if (!this.synth) return
     const t = this.synth.ctx.currentTime
     const s = this.settings
-    this.master.gain.setTargetAtTime(s.muted ? 0 : s.volume * 0.9, t, 0.04)
+    this.master.gain.setTargetAtTime(this.off ? 0.85 : s.muted ? 0 : s.volume * 0.9, t, 0.04)
     this.musicBus.gain.setTargetAtTime(s.music * 0.55, t, 0.08)
   }
 
@@ -399,7 +423,7 @@ class Sound {
 
   private ready(): Synth | null {
     const s = this.synth
-    return s && s.ctx.state === 'running' && !this.settings.muted ? s : null
+    return s && (this.off || (s.ctx.state === 'running' && !this.settings.muted)) ? s : null
   }
 
   uiClick(): void {
@@ -434,7 +458,7 @@ class Sound {
   /** Tons of wood and stone reach the ground. */
   mass(x: number, y: number, z: number, k: number): void {
     const s = this.ready(), o = s && this.at(x, y, z)
-    const now = performance.now()
+    const now = this.off && s ? s.ctx.currentTime * 1000 : performance.now()
     if (!s || !o || now - this.lastMass < 110) return
     this.lastMass = now
     sfx.thud(s, o, 0.5 + k * 0.5)
@@ -558,8 +582,13 @@ class Sound {
             const f = w.fighters[e.f]
             sfx.charge(s, o, this.element(w, e.f), f ? Math.min(maxForms(f.hero), formLevel(f) + 1) : 1)
             if (e.f === 0) this.breath(0.8, 0.13, 0.06)
-          } else if (e.a >= 4) sfx.skill(s, o, this.element(w, e.f), e.a)
+          } else if (e.a !== 2 && e.a !== 3 && (w.fighters[e.f] ? (abilityOf(w.fighters[e.f]!, e.a)?.windup ?? 0) : 0) > 0.24) sfx.cast(s, o, this.element(w, e.f), 0.3) // it gathers: the blow is heard when it leaves
+          else if (e.a >= 4) sfx.skill(s, o, this.element(w, e.f), e.a)
           else sfx.cast(s, o, this.element(w, e.f), e.a === 2 ? 1 : 0.4)
+          break
+        case 'castgo':
+          if (e.a >= 4 && e.a < 8) sfx.skill(s, o, this.element(w, e.f), e.a)
+          else if (e.a < 2) sfx.cast(s, o, this.element(w, e.f), 0.8)
           break
         case 'dragon': {
           const el = ELEMENTS[w.dragons.find(d => d.owner === e.f)?.elem ?? 0]!

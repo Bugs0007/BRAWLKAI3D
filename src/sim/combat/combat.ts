@@ -12,6 +12,7 @@ import type { World } from '../world'
 import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
+import { duelSpot } from '../level/nav'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { coiled } from '../abilities/dragon'
 import { SHIFT_STATES } from '../movement/flow'
@@ -545,9 +546,10 @@ export function deadTick(w: World, f: Fighter): void {
   f.corpse = 0
   f.smash = f.launchT = f.stagger = f.hitstop = f.downT = f.burst = 0
   f.grounded = false
-  f.pos.x = f.spawn.x
-  f.pos.y = f.spawn.y
-  f.pos.z = f.spawn.z
+  const at = duelSpot(w, f) ?? f.spawn
+  f.pos.x = at.x
+  f.pos.y = at.y
+  f.pos.z = at.z
   f.vel.x = f.vel.y = f.vel.z = 0
   f.kbT = 0
   f.hp = f.maxHp

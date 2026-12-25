@@ -98,6 +98,11 @@ export function heightAt(x: number, z: number): number {
   // temple terrace: the walls are boxes in the map, the ground under it is raised
   if (inBox(x, z, TERRACE, -0.5)) return TERRACE.y
   if (inBox(x, z, TERRACE, 3)) y *= 0.2
+  // under the great stairs: a slope of earth and stones, a little below the steps. It shows when the steps are gone
+  if (Math.abs(x) < 5.2 && z > TERRACE.z + TERRACE.hz - 0.6 && z < TERRACE.z + TERRACE.hz + 6) {
+    const up = (TERRACE.z + TERRACE.hz + 5.95 - z) / 5.6
+    y = Math.max(y, Math.min(1, up) * TERRACE.y - 0.55 - 0.1 * sin(x * 2.3 + z * 1.1))
+  }
   // water beds
   y -= POND.depth * (1 - ease(0.72, 1.08, pondK(x, z)))
   if (pondK(x, z) > 0.8) y -= 0.6 * (1 - ease(1.2, 2.8, streamDist(x, z)))

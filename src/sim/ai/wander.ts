@@ -8,11 +8,12 @@ import { AIM_UNITS, BTN, NO_INPUT, quantYaw, type Intent } from '../input'
 import { next } from '../rng'
 import { manaCost, SLOTS } from '../abilities/engine'
 import type { World } from '../world'
-import { launchReady } from '../combat/moves'
+import { currentMove, launchReady } from '../combat/moves'
 import { abilityOf, reachOf, SLOT_KEYS } from '../abilities/engine'
 import { formLevel, layerOf } from '../abilities/forms'
 import { canBreak, canSlip } from '../combat/breakout'
 import { heroDef } from '../../data/heroes'
+import { houseNear } from '../level/landmarks'
 import { navGoal, navGuard } from '../level/nav'
 import { riding } from '../level/flowlines'
 
@@ -92,6 +93,20 @@ export function botIntent(w: World, f: Fighter): Intent {
     tx = foe!.pos.x
     tz = foe!.pos.z
   }
+  // he comes from the side that has a building behind the enemy: the end of the combo then throws the enemy into it
+  if (fighting && dist > 2.6 && dist < 24 && foe!.state !== 'launched') {
+    const h = houseNear(w, foe!.pos.x, foe!.pos.z)
+    if (h) {
+      const hx = h.x - foe!.pos.x, hz = h.z - foe!.pos.z, l = Math.sqrt(hx * hx + hz * hz) || 1
+      const s = Math.min(4.5, dist * 0.55)
+      const gx = foe!.pos.x - (hx / l) * s, gz = foe!.pos.z - (hz / l) * s
+      // only while the way round is short
+      if (sq(gx - f.pos.x) + sq(gz - f.pos.z) < sq(dist + 2)) {
+        tx = gx
+        tz = gz
+      }
+    }
+  }
   let dx = tx - f.pos.x
   let dz = tz - f.pos.z
   const away = navGuard(w, f, dx / (Math.sqrt(dx * dx + dz * dz) || 1), dz / (Math.sqrt(dx * dx + dz * dz) || 1))
@@ -134,8 +149,21 @@ export function botIntent(w: World, f: Fighter): Intent {
   if (lost && f.aiB % 26 < 3) buttons |= BTN.JUMP
   const r = next(w.rng)
   // caught in a combo: break free, not always and not at once
-  if (canSlip(f) && f.cmbT > 45 && r < 0.012 + 0.03 * skill && !(f.prevButtons & BTN.SHIFT)) return { ...NO_INPUT, yaw, mx: plan % 2 ? 127 : -127, buttons: BTN.SHIFT }
-  if (canBreak(f) && f.cmbT > 75 && r < 0.02 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
+  if (canSlip(f) && f.cmbT > 30 && r < 0.01 + 0.022 * skill && !(f.prevButtons & BTN.SHIFT)) return { ...NO_INPUT, yaw, mx: plan % 2 ? 127 : -127, buttons: BTN.SHIFT }
+  if (canBreak(f) && f.cmbT > 75 && r < 0.012 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
+  // a slow heavy swing comes: step out to the side, or block. Fast fists give no time for that
+  if (foe && f.act === ACT.NONE && dist < 3.6 && foe.act === ACT.ATTACK) {
+    const mv = currentMove(foe)
+    const t = foe.actT / 60, hit = mv?.hits[0]?.t0 ?? 0
+    if (mv && hit > 0.3 && t > 0.05 && t < hit && r < 0.16 * skill) {
+      if (f.grounded && f.shiftCd <= 0 && plan % 3 !== 0) return { ...NO_INPUT, yaw, mx: plan % 2 ? 127 : -127, mz: -60, buttons: BTN.SHIFT }
+      return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
+    }
+  }
+  // the enemy builds up a big attack: he sees it, and steps out of the line or goes in to stop it
+  if (foe && f.act === ACT.NONE && foe.act === ACT.CAST && foe.castI === -1 && foe.castT > 20 && dist < 16 && r < 0.05 * skill && f.shiftCd <= 0) {
+    return { ...NO_INPUT, yaw, mx: plan % 3 === 0 ? 0 : plan % 2 ? 127 : -127, mz: plan % 3 === 0 ? 127 : 20, buttons: BTN.SHIFT }
+  }
   if (fighting) {
     const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)
     pitch = Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS)
@@ -149,7 +177,9 @@ export function botIntent(w: World, f: Fighter): Intent {
         if (f.act === ACT.GUARD && f.counterT > 0) buttons |= BTN.LIGHT
         // the air launch combo: two hits, launcher, three or four hits in the air, slam
         else if (f.grounded && launchReady(f) && f.act === ACT.ATTACK && plan < 3 && r < 0.35 * skill) buttons |= BTN.HEAVY
-        else if (!f.grounded && foeAir && foe!.juggle >= 4 && plan % 2 === 1) buttons |= (f.prevButtons & BTN.HEAVY) !== 0 ? 0 : BTN.HEAVY
+        // or straight after the first hit the heavy blow: it throws him across the island and through what stands there
+        else if (f.grounded && f.act === ACT.ATTACK && f.strN === 1 && f.strV === foe!.id && plan >= 2 && !launchReady(f) && r < 0.4 * skill) buttons |= f.prevButtons & BTN.HEAVY ? 0 : BTN.HEAVY
+        else if (!f.grounded && foeAir && foe!.juggle >= 4 && plan === 1) buttons |= (f.prevButtons & BTN.HEAVY) !== 0 ? 0 : BTN.HEAVY
         else if (!f.grounded && f.pos.y - foe!.pos.y > 1.2 && ph % 24 < 4) buttons |= BTN.HEAVY // slam
         else if (!f.grounded && foe!.act !== ACT.STAGGER && foe!.state !== 'launched') {
           // both in the air and nobody has the other: one try, then down with a slam. No hovering and hitting nothing
@@ -158,7 +188,7 @@ export function botIntent(w: World, f: Fighter): Intent {
         } else if (foeAir || !f.grounded) {
           if ((w.tick + f.id) % 8 < 3) buttons |= BTN.LIGHT
           if (foeAir && f.grounded && ph % 12 < 2) buttons |= BTN.JUMP
-        } else if (plan >= 3 && ph >= 50 && ph < 54) buttons |= BTN.HEAVY // heavy tap
+        } else if (f.act === ACT.CHARGE || (f.act === ACT.NONE && r < 0.11)) buttons |= f.act === ACT.CHARGE ? 0 : BTN.HEAVY // heavy tap: a slow blow that throws him far
         else if (ph >= 70 && ph < 74) {
           buttons |= BTN.HEAVY // launcher: aim up
           pitch = Math.round((0.5 / TWO_PI) * AIM_UNITS)
@@ -222,7 +252,14 @@ export function botIntent(w: World, f: Fighter): Intent {
   // after a throw, or when the enemy is far: the Shift move closes the distance
   if (foe && dist > (foe.state === 'launched' ? 5 : 7) && f.act === ACT.NONE && !orbGo && r > 1 - (foe.state === 'launched' ? 0.25 : 0.1) * skill) buttons |= BTN.SHIFT
   // hold jump a few ticks so presses register as edges only sometimes
-  if ((f.prevButtons & BTN.JUMP) !== 0 && f.vel.y > 0) buttons |= BTN.JUMP
+  if ((f.prevButtons & BTN.JUMP) !== 0 && f.vel.y > 0 && !(f.fly > 0)) buttons |= BTN.JUMP
+  // a form that flies: up to the enemy and down to him, not into the sky
+  if (f.fly > 0 && !f.grounded && f.act === ACT.NONE) {
+    const gap = f.pos.y - (foe ? foe.pos.y : 0)
+    buttons &= ~(BTN.JUMP | BTN.CROUCH)
+    if (gap > 3 || goal) buttons |= BTN.CROUCH
+    else if (gap < -1.5) buttons |= BTN.JUMP
+  }
   if (goal?.far) buttons &= ~BTN.SHIFT // on foot to the pad
   if (away) {
     // no dash or walk off the rim; a jump and the air jump bring him back over ground

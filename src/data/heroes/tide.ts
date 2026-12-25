@@ -2,10 +2,10 @@
 import type { Look } from './look'
 import type { HeroDef } from './types'
 import { TIDE_FORMS } from './awaken'
-import { hit, mv, type MoveSet } from './moves'
+import { airString, hit, mv, paced, type MoveSet } from './moves'
 
 // Water style: long flowing whip-like arm sweeps with extra reach. Four wide, slow-flowing steps.
-const TIDE_MOVES: MoveSet = {
+const TIDE_BASE: MoveSet = {
   light: [
     mv('light', { name: 'WATER WHIP', style: 'hook', dur: 0.5, lunge: 2.2, chain: 0.5, cancels: [{ from: 0.28, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.14, t1: 0.27, from: [1.6, 1.3, 1.2], to: [-1.2, 1.3, 2.6], r: 0.42, damage: 8.8, kb: 3.5, up: 1, limb: 'rh' })] }),
     mv('light', { name: 'TIDAL LASH', style: 'hook', dur: 0.5, lunge: 2.2, chain: 0.5, cancels: [{ from: 0.28, to: 0.5, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.14, t1: 0.27, from: [-1.6, 1.2, 1.2], to: [1.3, 1.35, 2.7], r: 0.42, damage: 8.8, kb: 4, up: 1, limb: 'lh' })] }),
@@ -19,6 +19,7 @@ const TIDE_MOVES: MoveSet = {
   slam: mv('slam', { name: 'WATERFALL DROP', style: 'overhead', dur: 0.6, grav: 0.3, hits: [hit({ t0: 0.18, t1: 0.34, from: [0, 2.6, 0.8], to: [0, 0.3, 2.2], r: 0.55, damage: 12.1, kb: 6, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rh' })] }),
   counter: mv('counter', { name: 'RETURNING TIDE', style: 'spin', dur: 0.76, armor: 0.3, hits: [hit({ t0: 0.2, t1: 0.38, from: [2.2, 1.3, 0.8], to: [-2.2, 1.3, 1.0], base: [0, 1.2, 0], r: 0.55, damage: 14.3, kb: 10, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
 }
+const TIDE_MOVES: MoveSet = paced({ ...TIDE_BASE, air: airString(TIDE_BASE.airLight, [{ name: 'DRIFT WHIP', style: 'hook', limb: 'rh' }, { name: 'RETURN WHIP', style: 'hook', limb: 'lh' }, { name: 'WHIRLPOOL KICK', style: 'kickSweep', limb: 'rf', low: true }, { name: 'BREAKING WAVE', style: 'overhead', limb: 'body' }]) }, 0.75)
 
 export const tide: HeroDef = {
   id: 'tide',
@@ -26,17 +27,17 @@ export const tide: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'water' },
   status: 'ported',
-  stats: { hp: 155, attack_speed: 1.15, damage: 1.62, reach: 1.3, knockback: 1.1, poise: 0 },
+  stats: { hp: 190, attack_speed: 1.15, damage: 4.7, reach: 1.3, knockback: 1.1, poise: 0 },
   moves: TIDE_MOVES,
   movement: { base: { ground_accel: 80, air_control: 0.85 } },
   kit: {
-    a1: { name: 'ICE LANCES', cd: 6, windup: 0.16, recover: 0.22, anim: 'kick', tint: { main: 0x9fe0ff, accent: 0xffffff }, do: [{ kind: 'projectile', count: 3, delay: 0.1, speed: 30, damage: 8, radius: 0.35, life: 1.4, knockback: 4, up: 1, stun: 0.3, slow: 1.6, pierce: 1, elem: 'water', shape: 'icelance' }], note: 'Three fast ice lances. A hit makes the enemy slow.', status: 'ported' },
-    a2: { name: 'TIDAL WAVE', cd: 9, windup: 0.3, recover: 0.3, anim: 'kick', tint: { main: 0x2a86d8, accent: 0xdff6ff }, do: [{ kind: 'projectile', speed: 15, damage: 19, radius: 1.7, life: 1.5, knockback: 13, up: 6, stun: 0.45, pierce: 8, ground: true, elem: 'water', shape: 'wave', size: 1.6 }], note: 'A tall wave runs along the ground and carries everyone away. It puts out fire.', status: 'ported' },
+    a1: { name: 'ICE LANCES', cd: 6, windup: 0.58, recover: 0.22, anim: 'kick', tint: { main: 0x9fe0ff, accent: 0xffffff }, do: [{ kind: 'projectile', count: 3, delay: 0.1, speed: 30, damage: 10.5, radius: 0.35, life: 1.4, knockback: 4, up: 1, stun: 0.3, slow: 1.6, pierce: 1, elem: 'water', shape: 'icelance' }], note: 'Three fast ice lances. A hit makes the enemy slow.', status: 'ported' },
+    a2: { name: 'TIDAL WAVE', cd: 9, windup: 0.7, recover: 0.3, anim: 'kick', tint: { main: 0x2a86d8, accent: 0xdff6ff }, do: [{ kind: 'projectile', speed: 15, damage: 24.7, radius: 1.7, life: 1.5, knockback: 13, up: 6, stun: 0.45, pierce: 8, ground: true, elem: 'water', shape: 'wave', size: 1.6 }], note: 'A tall wave runs along the ground and carries everyone away. It puts out fire.', status: 'ported' },
     d1: { name: 'WATER SHELL', cd: 13, windup: 0.1, recover: 0.15, anim: 'backflip', tint: { main: 0x5ab8f0, accent: 0xffffff }, do: [{ kind: 'defend', what: 'shell', time: 4.5, reduce: 0.25, regen: 4, shots: 'absorb' }], note: 'A shell of water for 4.5 s. It stops shots, takes some damage and heals you.', status: 'ported' },
     d2: { name: 'MIRROR ICE', cd: 11, windup: 0, recover: 0.25, anim: 'backflip', tint: { main: 0xbfeaff, accent: 0xffffff }, do: [{ kind: 'counter', time: 0.75, radius: 4, damage: 11, knockback: 6, up: 2, stun: 1.1, slow: 2, elem: 'water' }], note: 'Counter: the next hit does nothing, and ice bursts out and freezes everyone near.', status: 'ported' },
     q: { name: 'SEA DRAGON', cd: 28, windup: 0.9, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0x2a8ae0, accent: 0xdff6ff }, do: [{ kind: 'dragon', elem: 'water', speed: 16, life: 5.5, radius: 1.6, damage: 6, tail: 2.5, knockback: 4, up: 3, stun: 0.35, explode: 6, boom: 16, slow: 2 }], note: 'A dragon circles you. You hit: it bites. You block: it curls around you. You cast: it breathes water. It ends in a dive.', status: 'ported' },
-    e: { name: 'ICE WALL', cd: 6, windup: 0.2, recover: 0.25, anim: 'kick', tint: { main: 0xbfe9ff, accent: 0x6ac4ff }, do: [{ kind: 'object', what: 'ice-wall', at: 'aim', range: 4, hp: 30, life: 8, grow: { time: 1, size: 2.2 } }], note: 'Raises an ice wall. Hold to make it bigger. Fire melts it, heavy earth shatters it.', status: 'approximated' },
-    f: { name: 'FROST POOL', cd: 8, windup: 0.2, recover: 0.3, anim: 'kick', tint: { main: 0x8fd6ff, accent: 0xffffff }, do: [{ kind: 'object', what: 'frost-pool', at: 'aim', range: 6, size: 1, life: 10, grow: { time: 1, size: 1.9 } }], note: 'A pool that slows everyone inside and puts out fire. Hold to make it wider.', status: 'ported' },
+    e: { name: 'ICE WALL', cd: 6, windup: 0.42, recover: 0.25, anim: 'kick', tint: { main: 0xbfe9ff, accent: 0x6ac4ff }, do: [{ kind: 'object', what: 'ice-wall', at: 'aim', range: 4, hp: 30, life: 8, grow: { time: 1, size: 2.2 } }], note: 'Raises an ice wall. Hold to make it bigger. Fire melts it, heavy earth shatters it.', status: 'approximated' },
+    f: { name: 'FROST POOL', cd: 8, windup: 0.45, recover: 0.3, anim: 'kick', tint: { main: 0x8fd6ff, accent: 0xffffff }, do: [{ kind: 'object', what: 'frost-pool', at: 'aim', range: 6, size: 1, life: 10, grow: { time: 1, size: 1.9 } }], note: 'A pool that slows everyone inside and puts out fire. Hold to make it wider.', status: 'ported' },
     ult: [{ name: 'KRAKEN', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0x2a7ac0, accent: 0xbfe9ff }, do: [{ kind: 'blast', at: 'foe', range: 14, radius: 5, damage: 6, dpf: 2, pulses: 6, every: 0.25, pull: 7, up: 1, stun: 0.5, elem: 'water' }], note: 'Water arms grab and hold foes (pulls, stuns).', status: 'approximated' }, ...TIDE_FORMS.ult],
     forms: TIDE_FORMS.forms,
     evo: TIDE_FORMS.evo,

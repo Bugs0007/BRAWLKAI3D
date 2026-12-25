@@ -1,10 +1,10 @@
 // EMBER: fire, pressure. Style master of the Elementalists (references/heroes/ember).
 import type { HeroDef } from './types'
 import { EMBER_FORMS } from './awaken'
-import { hit, mv, type MoveSet } from './moves'
+import { airString, hit, mv, paced, type MoveSet } from './moves'
 
 // Fire style: quick fire-wrapped fists and kicks, four fast steps, finishing with a flaming axe kick.
-const EMBER_MOVES: MoveSet = {
+const EMBER_BASE: MoveSet = {
   light: [
     mv('light', { name: 'FIRE JAB', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.17, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [0.1, 1.3, 0.8], to: [0.1, 1.3, 1.75], r: 0.36, damage: 7.2, kb: 3, up: 1, limb: 'rh' })] }),
     mv('light', { name: 'FIRE CROSS', style: 'jab', dur: 0.34, lunge: 2.4, chain: 0.4, cancels: [{ from: 0.17, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [-0.1, 1.25, 0.8], to: [-0.05, 1.25, 1.8], r: 0.36, damage: 7.2, kb: 3.5, up: 1, limb: 'lh' })] }),
@@ -18,6 +18,7 @@ const EMBER_MOVES: MoveSet = {
   slam: mv('slam', { name: 'METEOR HEEL', style: 'kickAxe', dur: 0.5, grav: 0.3, hits: [hit({ t0: 0.12, t1: 0.24, from: [0, 2.2, 0.5], to: [0, 0.3, 1.5], base: [0.2, 0.9, 0], r: 0.45, damage: 13.2, kb: 5.5, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rf' })] }),
   counter: mv('counter', { name: 'FIRE BURST FIST', style: 'uppercut', dur: 0.6, armor: 0.25, hits: [hit({ t0: 0.14, t1: 0.26, from: [0.2, 0.9, 0.7], to: [0.1, 2.2, 1.2], r: 0.5, damage: 15.6, kb: 10, up: 4, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
 }
+const EMBER_MOVES: MoveSet = paced({ ...EMBER_BASE, air: airString(EMBER_BASE.airLight, [{ name: 'FIRE JAB', style: 'jab', limb: 'lh' }, { name: 'RISING EMBER', style: 'uppercut', limb: 'rh' }, { name: 'FLAME WHEEL', style: 'kickRound', limb: 'rf', low: true }, { name: 'SUNSET AXE', style: 'kickAxe', limb: 'rf', low: true }]) }, 1)
 
 export const ember: HeroDef = {
   id: 'ember',
@@ -25,16 +26,16 @@ export const ember: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'fire' },
   status: 'ported',
-  stats: { hp: 110, attack_speed: 1.2, damage: 1.38, reach: 1, knockback: 1, poise: 0 },
+  stats: { hp: 160, attack_speed: 1.2, damage: 3.2, reach: 1, knockback: 1, poise: 0 },
   moves: EMBER_MOVES,
   kit: {
-    e: { name: 'PROPEL', cd: 4, windup: 0.08, recover: 0.2, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 26, time: 0.25, hold: 0.8, aimed: true, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 3, damage: 6, burn: 1.5, knockback: 6, elem: 'fire', stun: 0.2 }], note: 'Jet forward where you aim, also in the air. Hold to fly longer. Ends in a burst of fire.', status: 'ported' },
-    f: { name: 'FIRE RING', cd: 7, windup: 0.2, recover: 0.3, anim: 'kick', tint: { main: 0xff5a1f, accent: 0xffc23a }, do: [{ kind: 'object', what: 'fire-ring', at: 'self', size: 1, grow: { time: 0.9, size: 1.6 } }, { kind: 'blast', grows: true, radius: 4.5, damage: 9, burn: 3, knockback: 8, up: 4, elem: 'fire', stun: 0.3 }], note: 'A ring of fire on the ground. Hold to make it wider.', status: 'ported' },
+    e: { name: 'PROPEL', cd: 4, windup: 0.14, recover: 0.2, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 26, time: 0.25, hold: 0.8, aimed: true, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 3, damage: 6.3, burn: 1.5, knockback: 6, elem: 'fire', stun: 0.2 }], note: 'Jet forward where you aim, also in the air. Hold to fly longer. Ends in a burst of fire.', status: 'ported' },
+    f: { name: 'FIRE RING', cd: 7, windup: 0.45, recover: 0.3, anim: 'kick', tint: { main: 0xff5a1f, accent: 0xffc23a }, do: [{ kind: 'object', what: 'fire-ring', at: 'self', size: 1, grow: { time: 0.9, size: 1.6 } }, { kind: 'blast', grows: true, radius: 4.5, damage: 10.7, burn: 3, knockback: 8, up: 4, elem: 'fire', stun: 0.3 }], note: 'A ring of fire on the ground. Hold to make it wider.', status: 'ported' },
     ult: [{ name: 'SUN FALL', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0xffb02e, accent: 0xff4a1f }, do: [{ kind: 'projectile', speed: 18, damage: 40, dpf: 8, radius: 1.4, life: 2.5, knockback: 14, up: 6, explode: 8, epf: 1.5, burn: 4, elem: 'fire', crater: 1.2, shape: 'orb', size: 2 }], note: 'A sun thrown where you look. Leaves a crater and fire.', status: 'ported' }, ...EMBER_FORMS.ult],
     forms: EMBER_FORMS.forms,
     evo: EMBER_FORMS.evo,
-    a1: { name: 'PHOENIX VOLLEY', cd: 7, windup: 0.18, recover: 0.25, anim: 'kick', tint: { main: 0xff7a1f, accent: 0xffe08a }, do: [{ kind: 'projectile', count: 5, spread: 14, speed: 18, damage: 6, radius: 0.45, life: 2, homing: 0.55, knockback: 3, up: 1.5, stun: 0.2, burn: 1, elem: 'fire', shape: 'firebird' }], note: 'Five fire birds spread out and hunt the enemy.', status: 'ported' },
-    a2: { name: 'COMET DIVE', cd: 9, windup: 0.12, recover: 0.35, anim: 'spin_kick', tint: { main: 0xff5a1f, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 11, time: 0.42, lift: 11, damage: 0, radius: 0 }, { kind: 'blast', radius: 4.4, damage: 19, knockback: 10, up: 6, stun: 0.45, burn: 2, elem: 'fire', crater: 0.5, onLand: true }], note: 'Leap high and crash down as a comet. Leaves a crater and fire.', status: 'ported' },
+    a1: { name: 'PHOENIX VOLLEY', cd: 7, windup: 0.62, recover: 0.25, anim: 'kick', tint: { main: 0xff7a1f, accent: 0xffe08a }, do: [{ kind: 'projectile', count: 5, spread: 14, speed: 18, damage: 8, radius: 0.45, life: 2, homing: 0.55, knockback: 3, up: 1.5, stun: 0.2, burn: 1, elem: 'fire', shape: 'firebird' }], note: 'Five fire birds spread out and hunt the enemy.', status: 'ported' },
+    a2: { name: 'COMET DIVE', cd: 9, windup: 0.3, recover: 0.35, anim: 'spin_kick', tint: { main: 0xff5a1f, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 11, time: 0.42, lift: 11, damage: 0, radius: 0 }, { kind: 'blast', radius: 4.4, damage: 21.6, knockback: 10, up: 6, stun: 0.45, burn: 2, elem: 'fire', crater: 0.5, onLand: true }], note: 'Leap high and crash down as a comet. Leaves a crater and fire.', status: 'ported' },
     d1: { name: 'FLAME CLOAK', cd: 14, windup: 0.1, recover: 0.15, anim: 'backflip', tint: { main: 0xff6a10, accent: 0xffd35a }, do: [{ kind: 'defend', what: 'cloak', time: 5, reduce: 0.4, thorns: 6 }], note: 'Less damage for 5 s. Anyone who hits you from close burns.', status: 'ported' },
     d2: { name: 'REBIRTH', cd: 20, windup: 0.35, recover: 0.25, anim: 'backflip', tint: { main: 0xffc23a, accent: 0xfff0b0 }, do: [{ kind: 'buff', time: 2, speed: 1.15, heal: 30 }, { kind: 'blast', radius: 4, damage: 3, knockback: 12, up: 4, stun: 0.2, burn: 1, elem: 'fire' }], note: 'Heal 30 HP and push everyone away with a ring of fire.', status: 'ported' },
     q: { name: 'INFERNO DRAGON', cd: 28, windup: 0.9, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0xff5a14, accent: 0xffd35a }, do: [{ kind: 'dragon', elem: 'fire', speed: 17, life: 5, radius: 1.5, damage: 9, tail: 3, knockback: 5, up: 4, stun: 0.3, explode: 6, boom: 22, burn: 2, crater: 0.9 }], note: 'A dragon circles you. You hit: it bites. You block: it curls around you. You cast: it breathes fire. It ends in a dive.', status: 'ported' },

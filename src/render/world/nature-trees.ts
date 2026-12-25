@@ -1,7 +1,7 @@
 // Trees, bushes, ferns, reeds, lily pads. A crown is a set of round blobs covered with leaf cards. Each card turns to
 // the camera in the vertex shader but keeps the normal of its blob, so the crown is lit as one soft puffy mass.
 import * as THREE from 'three/webgpu'
-import { abs, attribute, cameraPosition, cameraWorldMatrix, cos, dot, float, max, mix, normalize, positionLocal, positionWorld, pow, sin, smoothstep, texture, varying, vec2, vec3, vec4 } from './nature-tsl'
+import { abs, attribute, cameraPosition, cameraWorldMatrix, cos, dot, float, max, mix, normalize, positionLocal, positionWorld, pow, sin, smoothstep, step, texture, varying, vec2, vec3, vec4 } from './nature-tsl'
 import type { Atmosphere } from '../atmosphere'
 import { marksV, pushV } from './react-field'
 import { clock, instances, Mesher, type N, nz, type P3, place, rgb, rng, type Rng, sstep, WIND } from './nature-common'
@@ -44,6 +44,16 @@ function leafTexture(petals: boolean): THREE.CanvasTexture {
   return t
 }
 
+/** A felled tree turns round its foot. iFell: foot x, y, z and the angle; the way it falls is in iPush. */
+function felled(p: N): N {
+  const b: N = attribute('iFell', 'vec4'), l: N = attribute('iPush', 'vec2')
+  const w = l.div(l.length().max(1e-4)), q = p.sub(b.xyz)
+  const f = q.x.mul(w.x).add(q.z.mul(w.y)), c = cos(b.w), s = sin(b.w)
+  const f2 = f.mul(c).add(q.y.mul(s)), y2 = q.y.mul(c).sub(f.mul(s))
+  const out = vec3(b.x.add(q.x).add(w.x.mul(f2.sub(f))), b.y.add(y2), b.z.add(q.z).add(w.y.mul(f2.sub(f))))
+  return mix(p, out, step(1e-4, b.w))
+}
+
 function leafMaterial(atm: Atmosphere, petals: boolean): THREE.Material {
   const m = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide })
   const map = leafTexture(petals)
@@ -58,12 +68,13 @@ function leafMaterial(atm: Atmosphere, petals: boolean): THREE.Material {
   const sway = vec3(WIND[0], 0, WIND[1]).mul(gust.mul(0.16).add(flutter.mul(0.025)))
   // state of this tree: x bare, y charred, z frost, w rustle. push: how far the crown leans, in metres
   const st: N = attribute('iState', 'vec4'), lean: N = attribute('iPush', 'vec2'), raw: N = attribute('position', 'vec3')
+  const upright = step((attribute('iFell', 'vec4') as N).w, 1e-4)
   const isCard = card.x.abs().add(card.y.abs()).min(0.01).mul(100)
   const rnd = sin(raw.x.mul(91.7).add(raw.y.mul(47.3)).add(raw.z.mul(71.9))).mul(437.5).fract()
   // a leaf card goes when its number comes up; the dark core goes early
   const left = mix(smoothstep(0.32, 0.12, st.x), smoothstep(st.x.mul(1.12).sub(0.06), st.x.mul(1.12).add(0.02), rnd.mul(0.94).add(0.05)), isCard)
   const jig = sin(t.mul(23).add(rnd.mul(40))).mul(st.w).mul(0.1)
-  m.positionNode = p.add(right.mul(cx.mul(left).add(jig))).add(up.mul(cy.mul(left).add(jig.mul(0.6)))).add(sway.mul(st.z.mul(-0.8).add(1))).add(vec3(lean.x, lean.length().mul(-0.18), lean.y).mul(smoothstep(0, 1.6, raw.y)))
+  m.positionNode = felled(p).add(right.mul(cx.mul(left).add(jig))).add(up.mul(cy.mul(left).add(jig.mul(0.6)))).add(sway.mul(st.z.mul(-0.8).add(1))).add(vec3(lean.x, lean.length().mul(-0.18), lean.y).mul(smoothstep(0, 1.6, raw.y)).mul(upright))
   const s: N = texture(map, card.zw)
   const v: N = nz(positionWorld.xz.mul(0.03).add(positionWorld.y.mul(0.021)))
   m.colorNode = vec3(s.r.mul(1.15)).mul(mix(vec3(0.86, 0.94, 1.02), vec3(1.14, 1.06, 0.88), v.r))
@@ -141,7 +152,7 @@ function barkMaterial(): THREE.Material {
   const n = nz(vec2(p.x.mul(0.33).add(p.z.mul(0.27)), p.y.mul(0.06))), b = nz(vec2(p.x.add(p.z).mul(0.09), p.y.mul(0.05)))
   const st: N = attribute('iState', 'vec4'), lean: N = attribute('iPush', 'vec2'), up: N = attribute('position', 'vec3').y
   const k = smoothstep(0, 5, up)
-  m.positionNode = (positionLocal as N).add(vec3(lean.x, 0, lean.y).mul(k.mul(k)))
+  m.positionNode = felled(positionLocal as N).add(vec3(lean.x, 0, lean.y).mul(k.mul(k)).mul(step((attribute('iFell', 'vec4') as N).w, 1e-4)))
   const char: N = varying(st.y), ice: N = varying(st.z)
   const c = vec3(mix(float(0.55), float(1.35), smoothstep(0.32, 0.6, n.g))).mul(mix(vec3(0.85, 0.9, 1.05), vec3(1.15, 1.02, 0.85), b.r))
   m.colorNode = mix(mix(c, vec3(0.16, 0.14, 0.15), char.mul(smoothstep(0.35, 0.6, n.g.add(char.mul(0.3))))), vec3(1.9, 2.6, 3.2), ice.mul(smoothstep(0.45, 0.65, b.g)).mul(0.6))
@@ -246,7 +257,7 @@ function plantMaterial(sway: number, tree = false): THREE.Material {
   if (tree) {
     const st: N = attribute('iState', 'vec4'), lean: N = attribute('iPush', 'vec2'), k = smoothstep(0, 7, h.y)
     f = vec3(smoothstep(0, 0.5, st.y), st.z, 0)
-    off = vec3(lean.x, 0, lean.y).mul(k.mul(k).mul(1.6))
+    off = felled(p).sub(p).add(vec3(lean.x, 0, lean.y).mul(k.mul(k).mul(1.6)).mul(step((attribute('iFell', 'vec4') as N).w, 1e-4)))
   } else {
     const g = marksV(p.xz), q = pushV(p.xz)
     f = vec3(smoothstep(0.05, 0.4, g.x), smoothstep(0.08, 0.5, g.y), smoothstep(0.1, 0.5, g.z))
@@ -276,6 +287,8 @@ export type Plant = {
   /** bare, charred, frost, rustle */
   state: [number, number, number, number]
   lean: [number, number]
+  /** 0: it stands. More: the trunk is broken and has turned so far, in radians, the way of `lean` */
+  tip: number
   push(): void
 }
 
@@ -285,7 +298,7 @@ export function buildPlants(atm: Atmosphere, plan: Planting): { group: THREE.Gro
   /** give a mesh its state per instance. Two meshes (crown and trunk) can share one plant. */
   const live = (m: THREE.InstancedMesh): THREE.InstancedMesh => {
     const n = Math.max(1, m.count)
-    for (const [k, w] of [['iState', 4], ['iPush', 2]] as const) {
+    for (const [k, w] of [['iState', 4], ['iPush', 2], ['iFell', 4]] as const) {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(n * w), w)
       a.setUsage(THREE.DynamicDrawUsage)
       m.geometry.setAttribute(k, a)
@@ -296,8 +309,8 @@ export function buildPlants(atm: Atmosphere, plan: Planting): { group: THREE.Gro
     let h = 0, R = 0
     for (const b of blobs) { h += b.y / blobs.length; R = Math.max(R, Math.hypot(b.x, b.z) + b.r) }
     const t = p.tint ?? new THREE.Color(0x4c8a3c), state: Plant['state'] = [0, 0, 0, 0], lean: Plant['lean'] = [0, 0]
-    plants.push({
-      x: p.x, y: p.y, z: p.z, h: h * p.s, r: R * p.s, pine: !!o.pine, bush: !!o.bush, pink: !!p.pink, tint: [t.r, t.g, t.b], blobs, s: p.s, yaw: p.yaw, state, lean,
+    const plant: Plant = {
+      x: p.x, y: p.y, z: p.z, h: h * p.s, r: R * p.s, pine: !!o.pine, bush: !!o.bush, pink: !!p.pink, tint: [t.r, t.g, t.b], blobs, s: p.s, yaw: p.yaw, state, lean, tip: 0,
       push() {
         for (const q of meshes) {
           const k = q.at[i]!
@@ -305,10 +318,13 @@ export function buildPlants(atm: Atmosphere, plan: Planting): { group: THREE.Gro
           const a = q.m.geometry.getAttribute('iState') as THREE.InstancedBufferAttribute, b = q.m.geometry.getAttribute('iPush') as THREE.InstancedBufferAttribute
           a.setXYZW(k, state[0], state[1], state[2], state[3])
           b.setXY(k, lean[0], lean[1])
-          a.needsUpdate = b.needsUpdate = true
+          const c = q.m.geometry.getAttribute('iFell') as THREE.InstancedBufferAttribute
+          c.setXYZW(k, p.x, p.y + 0.25, p.z, plant.tip)
+          a.needsUpdate = b.needsUpdate = c.needsUpdate = true
         }
       },
-    })
+    }
+    plants.push(plant)
   })
   const leaf = leafMaterial(atm, false), petal = leafMaterial(atm, true), bark = barkMaterial()
   const add = (o: THREE.Object3D): void => void group.add(o)

@@ -199,7 +199,7 @@ function aimAssist(w: World, f: Fighter, range: number, p?: Pattern): void {
   f.cdz = dz / l
 }
 
-function emit(w: World, kind: 'cast' | 'blast' | 'beam' | 'blink' | 'summon' | 'transform' | 'denied' | 'clash', f: Fighter, a = 0, x = f.pos.x, y = f.pos.y, z = f.pos.z): void {
+function emit(w: World, kind: 'cast' | 'castgo' | 'blast' | 'beam' | 'blink' | 'summon' | 'transform' | 'denied' | 'clash', f: Fighter, a = 0, x = f.pos.x, y = f.pos.y, z = f.pos.z): void {
   w.events.push({ kind, f: f.id, x, y, z, a })
 }
 
@@ -1133,8 +1133,9 @@ export function castTick(w: World, f: Fighter, i: Intent): number {
     }
     const wind = ticks(ab.windup ?? 0.1)
     if (ab.guarded) f.invuln = Math.max(f.invuln, 2)
-    if (f.castT - f.castK < wind) return ab.guarded || ab.windup ? 0.2 : 0.4
+    if (f.castT - f.castK < wind) return ab.guarded ? 0.2 : slot < 3 || slot === S_POWER ? 0.2 : 0.5
     f.castI = 0
+    if (wind > 14) emit(w, 'castgo', f, slot)
     begin(w, f, ab, ab.do[0]!)
   }
   let mv = 0.3
@@ -1163,6 +1164,8 @@ export function castTick(w: World, f: Fighter, i: Intent): number {
 }
 
 export function cancelCast(f: Fighter): void {
+  // hit in the build-up: the attack never came, so most of the power comes back
+  if (f.cast > 0 && f.castI === -1) f.mana = Math.min(MANA.max, f.mana + manaCost(f.cast - 1) * 0.7)
   f.cast = 0
   f.castT = 0
   f.castI = -1

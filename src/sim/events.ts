@@ -66,6 +66,7 @@ export type EventKind =
   | 'shatter' // a chunk broke, a = material index
   | 'solid' // a column, wall or roof slab of a landmark broke: a = box index, x y z = the hit
   | 'crack' // a permanent part of a building is hurt but stands: a = box index
+  | 'castgo' // a long build-up is over, the attack leaves: a = slot
   | 'demolish' // a whole landmark comes down: a = landmark index
   | 'collapse' // a group of chunks fell and broke, a = chunk count
   | 'pad' // a wind pad throws a fighter: a = pad index

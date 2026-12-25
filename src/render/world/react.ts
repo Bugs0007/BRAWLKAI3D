@@ -32,7 +32,7 @@ let K = 1
 const hub = (): RawHub => rawHub(K)!
 const S = (): number => Math.random() * 2 - 1
 
-type Tree = { p: Plant; vx: number; vz: number; fire: number; frost: number; heat: number; awake: boolean; drop: number }
+type Tree = { p: Plant; vx: number; vz: number; fire: number; frost: number; heat: number; awake: boolean; drop: number; /** health of the trunk; <= 0: it falls or lies. fx, fz: the way */ hp: number; fx: number; fz: number; fall: number }
 type Track = { x: number; y: number; z: number; dx: number; dy: number; dz: number; speed: number; r: number; e: number; owner: number; tick: number; boom: boolean; wait: number }
 const TILE_COL = { r: 0.035, g: 0.22, b: 0.27 }, WOOD_COL = { r: 0.22, g: 0.075, b: 0.035 }, STONE_COL = { r: 0.5, g: 0.42, b: 0.33 }
 
@@ -58,7 +58,7 @@ export class Reactor {
     field().reset((x, y) => z.path(x, y) > 1.5 && z.bed(x, y) > 0.4 && z.court(x, y) > 0.1 && z.edge(x, y) > 0.4)
     ;(skyHigh.value as THREE.Color).setHex(ctx.atmosphere.mood.mid)
     ;(skyLow.value as THREE.Color).setHex(ctx.atmosphere.mood.horizon)
-    this.trees = live.plants.map(p => ({ p, vx: 0, vz: 0, fire: -1, frost: 0, heat: 0, awake: false, drop: 0 }))
+    this.trees = live.plants.map(p => ({ p, vx: 0, vz: 0, fire: -1, frost: 0, heat: 0, awake: false, drop: 0, hp: p.bush ? 1.1 : 2.2, fx: 0, fz: 0, fall: 0 }))
     ctx.level.geo.obbs.forEach((b, i) => { if (b.chunk) return
       let style = STYLE[i] ?? 'none'
       if (style === 'none') style = Math.abs(b.az.y) + Math.abs(b.ax.y) > 0.1 && b.c.y > live.map.at(b.c.x, b.c.z) + 2.6 ? 'roof' : b.half.x < 0.7 && b.half.z < 0.7 && b.half.y > 1 ? 'column' : 'wall'
@@ -172,6 +172,17 @@ export class Reactor {
     p.state[3] = Math.min(1.4, p.state[3] + q)
     t.awake = true
     const inside = d < r + p.r * 0.75
+    // strong blasts near the trunk break it
+    if (d < r * 0.95 + 0.8 && r > 1.4 && y < p.y + p.h && t.hp > 0 && k > 0.9) {
+      t.hp -= Math.min(1.6, 0.35 + r * 0.28) * (1.15 - 0.5 * (d / (r + 0.8)))
+      if (t.hp <= 0) {
+        t.fx = dx / l
+        t.fz = dz / l
+        t.fall = 0
+        this.shed(p, p.bush ? 10 : 26)
+        rawBurst(K, p.x, p.y + 0.5, p.z, 0, 1, 0, p.bush ? 5 : 14, 0, WOOD_COL, 0.13, 4, 2)
+      }
+    }
     if (!p.pine && p.state[0] < 0.6) this.shed(p, Math.round((p.bush ? 3 : 10) * q))
     if (inside && e === E.FIRE) this.ignite(t)
     else if (inside && e === E.ICE) t.frost = 1
@@ -207,7 +218,26 @@ export class Reactor {
       // the wind of tornadoes and dashes reaches the crown through the field
       f.pushAt(p.x, p.z, TMP)
       if (TMP.x * TMP.x + TMP.z * TMP.z > 0.02) { t.awake = true; t.vx += TMP.x * 9 * dt; t.vz += TMP.z * 9 * dt; p.state[3] = Math.max(p.state[3], Math.min(1, Math.hypot(TMP.x, TMP.z))) }
-      if (!t.awake) continue
+      if (t.hp <= 0 && t.fall < 9) {
+        // the trunk tips over, faster and faster, and bounces once on the ground
+        t.awake = true
+        t.fall += dt
+        const a = p.bush ? Math.min(1, t.fall / 0.35) : Math.min(1, (t.fall / 1.15) ** 2.2), hop = t.fall > 1.15 && !p.bush ? 0.09 * Math.exp(-(t.fall - 1.15) * 5) * Math.abs(Math.sin((t.fall - 1.15) * 11)) : 0
+        const q = (p.bush ? 1.1 : 1.52) * (a - hop)
+        if (a >= 1 && t.drop >= 0 && !p.bush) {
+          t.drop = -1
+          this.shed(p, 20)
+          this.puffSmoke(p)
+          f.shock(p.x + t.fx * p.h, p.z + t.fz * p.h, 3.5, 0.8)
+        }
+        p.lean[0] = t.fx
+        p.lean[1] = t.fz
+        p.tip = Math.max(0.002, q)
+        p.state[3] = Math.max(0, 1 - t.fall * 0.6)
+        p.push()
+        continue
+      }
+      if (t.hp <= 0 || !t.awake) continue
       const K = p.bush ? 90 : 38, D = Math.exp(-(p.bush ? 5 : 2.3) * dt), L = p.lean
       t.vx = (t.vx - L[0] * K * dt) * D
       t.vz = (t.vz - L[1] * K * dt) * D

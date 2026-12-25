@@ -44,6 +44,39 @@ function hotIsle(w: World, n: Nav): number {
   return k % 2 === 0 ? 0 : 1 + (((k - 1) / 2 + w.seed) % (n.isles.length - 1))
 }
 
+/** A duel of two bots travels: this many ticks on one island, then the fight moves on over the wind pads. */
+const LEG = 1680
+/** The island of this part of the journey: the main island, two others, the main island again, two more... in an order from the seed. */
+export function tourIsle(w: World, n: Nav): number {
+  const k = Math.floor(w.tick / LEG)
+  const m = n.isles.length - 1
+  if (k % 3 === 0 || m < 1) return 0
+  const i = k - Math.floor(k / 3) - 1
+  // steps of 1 follow the ring road between the outer islands
+  return 1 + ((w.seed % m) + m + i * (w.seed % 2 === 0 ? 1 : m - 1)) % m
+}
+
+/** Two bots alone: the one who was knocked out comes back on the island of the fight, not on the other side of the world. */
+export function duelSpot(w: World, f: Fighter): { x: number; y: number; z: number } | null {
+  const n = w.level.nav
+  const all = w.fighters.filter(q => q.clone === 0)
+  if (!n || all.length !== 2 || all.some(q => q.bot === 0)) return null
+  const foe = all.find(q => q !== f)!
+  let best: { x: number; y: number; z: number } | null = null
+  let bd = 1e9
+  for (const p of n.isles[navIsle(n, foe.pos.x, foe.pos.z)]!.way) {
+    const g = terrainAt(w.geo.hf, p[0], p[1])
+    if (!g || g.h < -20) continue
+    const d = Math.sqrt((p[0] - foe.pos.x) * (p[0] - foe.pos.x) + (p[1] - foe.pos.z) * (p[1] - foe.pos.z))
+    const off = Math.abs(d - 20)
+    if (off < bd) {
+      bd = off
+      best = { x: p[0], y: g.h + 1.6, z: p[1] }
+    }
+  }
+  return best
+}
+
 /**
  * A place to run to when no enemy is close, or null: the bot's own plan is fine. foeAt: place of the nearest enemy.
  */
@@ -54,14 +87,18 @@ export function navGoal(w: World, f: Fighter, foe: Fighter | null): { x: number;
   // a duel of two bots (watch mode) stays where the fighters are: nobody walks away from a fight
   const duel = w.fighters.every(q => q.bot > 0) && w.fighters.filter(q => q.clone === 0).length === 2
   let to = hotIsle(w, n)
-  if (duel && !foe) to = here // the other one is knocked out: he comes back here
-  else if (duel && foe) {
-    const there = navIsle(n, foe.pos.x, foe.pos.z)
-    if (there === here) return null
-    // the first one waits near the pads, the second one comes to him
-    to = f.id < foe.id ? here : there
-  }
-  if (foe) {
+  if (duel) {
+    to = tourIsle(w, n)
+    if (foe) {
+      const there = navIsle(n, foe.pos.x, foe.pos.z)
+      if (there === here) {
+        if (here === to) return null
+        // time to move on. Who is in the middle of a fight ends it first, but not for ever
+        const dx = foe.pos.x - f.pos.x, dz = foe.pos.z - f.pos.z
+        if (dx * dx + dz * dz < 49 && w.tick % LEG < 400) return null
+      }
+    }
+  } else if (foe) {
     const there = navIsle(n, foe.pos.x, foe.pos.z)
     const dx = foe.pos.x - f.pos.x
     const dz = foe.pos.z - f.pos.z

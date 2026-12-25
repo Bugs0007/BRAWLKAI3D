@@ -6,7 +6,7 @@ import { BLOCKS, type Block } from '../../data/maps/districts'
 import { isle, isleEdge, type IsleId } from '../../data/maps/isles'
 import { STYLE } from '../../data/maps/sky-temple'
 import { pathDist } from '../../data/maps/sky-temple-layout'
-import type { Obb } from '../../sim/physics/geom'
+import { makeObb, type Obb } from '../../sim/physics/geom'
 import type { P3 } from './arch-kit'
 import { Boom, boomNode } from './arch-boom'
 import { surface } from './arch-tex'
@@ -22,7 +22,8 @@ export function boxesOf(ctx: WorldCtx, region: string, style: string): { i: numb
   const obbs = ctx.level.geo.obbs
   return BLOCKS.filter(b => b.region === region && b.style === style).flatMap(b => {
     const i = STYLE.findIndex((s, k) => s === style && Math.abs(obbs[k]!.c.x - b.x) < 1e-3 && Math.abs(obbs[k]!.c.z - b.z) < 1e-3 && Math.abs(obbs[k]!.c.y - b.y) < 1e-3)
-    return i < 0 ? [] : [{ i, o: obbs[i]!, b }]
+    // heavy things are many parts in the sim: here they are one shape
+    return [{ i, o: i < 0 ? makeObb(-1, { x: b.x, y: b.y, z: b.z }, { x: b.hx, y: b.hy, z: b.hz }, b.yaw ?? 0, b.pitch ?? 0) : obbs[i]!, b }]
   })
 }
 

@@ -99,6 +99,8 @@ export type MoveSet = {
   light: Move[]
   heavy: Move
   airLight: Move
+  /** the air string: step 0.. n-1, each with another limb. Without it airLight repeats */
+  air?: Move[]
   dashAtk: Move
   launcher: Move
   slam: Move
@@ -151,5 +153,41 @@ export function listMoves(ms: MoveSet): { slot: string; move: Move }[] {
 
 /** The move for a kind and index. */
 export function moveOf(ms: MoveSet, kind: MoveKind, idx: number): Move {
+  if (kind === 'airLight' && ms.air) return ms.air[Math.min(idx, ms.air.length - 1)]!
   return kind === 'light' ? ms.light[Math.min(idx, ms.light.length - 1)]! : ms[kind]
 }
+
+/** Extra seconds of build-up for each kind of blow. The strike itself stays fast. */
+const BUILD = { light: 0.065, finish: 0.11, heavy: 0.15, airLight: 0.06, dashAtk: 0.03, launcher: 0.09, slam: 0.09, counter: 0.03 } as const
+
+/**
+ * The rhythm of a set. A blow that comes out in 4 frames cannot be read, so every blow gets a build-up that the eye can follow,
+ * then the same fast strike. The damage grows with the time, so the damage per second stays the same.
+ */
+export function paced(ms: MoveSet, k = 1): MoveSet {
+  const go = (m: Move, d: number): Move => {
+    const dur = m.dur + d + 0.03
+    return {
+      ...m, dur,
+      hits: m.hits.map(h => ({ ...h, t0: h.t0 + d, t1: h.t1 + d, damage: Math.round(((h.damage * dur) / m.dur) * 10) / 10, stun: h.stun === undefined ? undefined : h.stun + d })),
+      cancels: m.cancels?.map(c => ({ ...c, from: c.from + d, to: c.to + d + 0.03 })),
+      armor: m.armor === undefined ? undefined : m.armor + d,
+      chain: m.chain === undefined ? undefined : m.chain + 0.06,
+    }
+  }
+  const n = ms.light.length
+  return {
+    light: ms.light.map((m, i) => go(m, (i === n - 1 ? BUILD.finish : BUILD.light) * k)),
+    heavy: go(ms.heavy, BUILD.heavy * k),
+    airLight: go(ms.airLight, BUILD.airLight * k),
+    air: ms.air?.map((m, i, l) => go(m, (i === l.length - 1 ? BUILD.finish : BUILD.airLight) * k)),
+    dashAtk: go(ms.dashAtk, BUILD.dashAtk * k),
+    launcher: go(ms.launcher, BUILD.launcher * k),
+    slam: go(ms.slam, BUILD.slam * k),
+    counter: go(ms.counter, BUILD.counter * k),
+  }
+}
+
+/** Four steps for the air, made from the air blow of the hero: same reach and power, other limb and look. */
+export const airString = (m: Move, steps: { name: string; style: AtkStyle; limb: Hit['limb']; low?: boolean }[]): Move[] =>
+  steps.map(q => ({ ...m, name: q.name, style: q.style, hits: m.hits.map(h => ({ ...h, limb: q.limb, ...(q.low ? { base: [0.1, 0.9, 0] as Vec3 } : {}) })) }))

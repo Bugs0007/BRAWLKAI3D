@@ -243,17 +243,20 @@ const ATTACKS = {
 } satisfies Record<string, Strike>
 export type AttackName = keyof typeof ATTACKS
 
+export const isKick = (a: AttackName): boolean => (ATTACKS[a] as Strike).smear === 'leg'
+export const both = (a: AttackName): boolean => (ATTACKS[a] as Strike).smear === 'arms'
+
 /** Each hero's own way to throw each move of the set. */
 export const MOVE_POSES: Record<HeroId, Record<string, AttackName>> = {
-  ember: { light0: 'cross', light1: 'body', light2: 'kickRound', light3: 'kickAxe', heavy: 'haymaker', airLight: 'flurry', dashAtk: 'cross', launcher: 'kickRise', slam: 'meteorHeel', counter: 'uppercut' },
-  tide: { light0: 'lash', light1: 'lash', light2: 'kickSweep', light3: 'wave', heavy: 'wave', airLight: 'lash', dashAtk: 'lashTurn', launcher: 'geyser', slam: 'wave', counter: 'spinArms' },
-  gale: { light0: 'palm', light1: 'palm', light2: 'kickHop', light3: 'crane', light4: 'kickSpin', heavy: 'doublePalm', airLight: 'palm', dashAtk: 'dive', launcher: 'kickFlash', slam: 'stomp', counter: 'pushPalm' },
-  boulder: { light0: 'slug', light1: 'overhead', heavy: 'overhead', airLight: 'slug', dashAtk: 'shoulder', launcher: 'quarry', slam: 'overhead', counter: 'slug' },
+  ember: { light0: 'cross', light1: 'body', light2: 'kickRound', light3: 'kickAxe', heavy: 'haymaker', airLight: 'cross', airLight0: 'cross', airLight1: 'uppercut', airLight2: 'kickRound', airLight3: 'meteorHeel', dashAtk: 'cross', launcher: 'kickRise', slam: 'meteorHeel', counter: 'uppercut' },
+  tide: { light0: 'lash', light1: 'lash', light2: 'kickSweep', light3: 'wave', heavy: 'wave', airLight: 'lash', airLight0: 'lash', airLight1: 'lash', airLight2: 'kickSweep', airLight3: 'wave', dashAtk: 'lashTurn', launcher: 'geyser', slam: 'wave', counter: 'spinArms' },
+  gale: { light0: 'palm', light1: 'palm', light2: 'kickHop', light3: 'crane', light4: 'kickSpin', heavy: 'doublePalm', airLight: 'palm', airLight0: 'palm', airLight1: 'crane', airLight2: 'kickHop', airLight3: 'kickSpin', dashAtk: 'dive', launcher: 'kickFlash', slam: 'stomp', counter: 'pushPalm' },
+  boulder: { light0: 'slug', light1: 'overhead', heavy: 'overhead', airLight: 'slug', airLight0: 'slug', airLight1: 'slug', airLight2: 'kickFront', airLight3: 'overhead', dashAtk: 'shoulder', launcher: 'quarry', slam: 'overhead', counter: 'slug' },
 }
 
 /** The pose set for a move: the hero's own one for the slot, else by the style in the data. */
 export function attackFor(hero: HeroId, style: string, limb: string, slot = ''): AttackName {
-  const own = MOVE_POSES[hero][slot]
+  const own = MOVE_POSES[hero][slot] ?? (slot.startsWith('airLight') ? MOVE_POSES[hero].airLight : undefined)
   if (own) return own
   const leg = limb === 'rf' || limb === 'lf'
   switch (style) {
@@ -304,6 +307,34 @@ function airborne(o: Params, k: number): void {
     o[t]! += (0.7 - o[t]!) * free
   }
   o[AT.p + 1]! *= 1 - k * 0.8
+}
+
+/**
+ * A blow in the air has no floor to push from: the body makes its own. The legs scissor against the arms, the whole body coils
+ * back and then dives through the blow. c: -1 in the coil .. 1 at the hit, then back to 0.
+ */
+function airBody(o: Params, k: number, c: number, side: number, kick: boolean, turn: boolean): void {
+  if (k <= 0) return
+  const back = Math.max(0, -c), out = Math.max(0, c)
+  // the leg on the side of the fist: knee high in the coil, long behind him in the blow. The other one the other way round
+  const strike: [number, number, number] = [0.15, 0.24 + 0.30 * back - 0.16 * out, -0.18 + 0.36 * back - 0.44 * out]
+  const free: [number, number, number] = [-0.14, 0.34 - 0.20 * back + 0.30 * out, -0.02 - 0.34 * back + 0.30 * out]
+  const legs = side > 0 ? [[AT.fr, AT.ar, AT.tr, strike, 1], [AT.fl, AT.al, AT.tl, free, 1]] as const : [[AT.fl, AT.al, AT.tl, strike, -1], [AT.fr, AT.ar, AT.tr, free, -1]] as const
+  legs.forEach(([f, a, t, p, m], i) => {
+    if (kick && i === 0) return // the leg of the blow keeps its own path
+    const q = kick ? ([-0.14, 0.44 + 0.22 * out, -0.14 - 0.22 * out + 0.2 * back] as const) : p
+    o[f]! += (q[0] * m - o[f]!) * k
+    o[f + 1]! += (q[1] - o[f + 1]!) * k
+    o[f + 2]! += (q[2] - o[f + 2]!) * k
+    o[a]! += (1 - o[a]!) * k
+    o[t]! += ((i === 0 ? 1.1 : 0.75) - o[t]!) * k
+  })
+  o[AT.p + 1]! *= 1 - k * 0.8
+  if (turn) return
+  // the long axis of the body: back and up, then down through the target
+  o[AT.R]! += k * (kick ? -0.10 * out + 0.16 * back : 0.34 * out - 0.24 * back)
+  o[AT.R + 1]! += k * side * (kick ? 0.30 * out - 0.45 * back : 0.24 * out - 0.40 * back)
+  o[AT.R + 2]! += k * side * (kick ? -0.22 * out : 0.14 * out - 0.10 * back)
 }
 
 /** Which part of the body a number belongs to: 0 hips and feet, 1 chest and free hand, 2 the limb of the blow (right side). */
@@ -424,8 +455,29 @@ export function attackPose(o: Params, hero: HeroId, name: AttackName, side: numb
     for (const i of [AT.s, AT.s + 1, AT.s + 2, AT.pr, AT.pr + 1]) o[i]! += (hit[i]! - wind[i]!) * shake
   } else {
     // home, a little too far, and back: a body has mass
+    // the limb comes back first, the chest unwinds after it, the hips and the feet last
     const k = sat((u - hold) / Math.max(tick, 1 - hold))
-    lerpParams(o, after, base, 1 - Math.exp(-4.6 * k) * Math.cos(3.6 * k) * (1 - k))
+    for (let i = 0; i < NP; i++) {
+      const g = groupOf(i, side, kick), q = g === 2 ? sat(k * 1.35) : g === 1 ? sat(k * 1.12) : k
+      o[i] = after[i]! + (base[i]! - after[i]!) * (g === 0 ? smooth(q) : 1 - Math.exp(-4.6 * q) * Math.cos(3.6 * q) * (1 - q))
+    }
+  }
+  // a hand never flies on a straight line: it dips under the shoulder on the way out and comes home low, around the elbow
+  if (!kick) {
+    const out1 = u >= coil && u < at ? Math.sin(Math.PI * sat((u - coil) / (at - coil))) : 0, home = u >= hold ? Math.sin(Math.PI * sat(((u - hold) / Math.max(tick, 1 - hold)) * 1.35)) : 0
+    const load = u < coil ? Math.sin(Math.PI * sat(u / coil)) : 0
+    for (const m of s.smear === 'arms' ? [1, -1] : [side]) {
+      const j = m > 0 ? AT.hr : AT.hl
+      o[j]! += m * (0.10 * out1 + 0.12 * home + 0.10 * load)
+      o[j + 1]! += -0.10 * out1 - 0.16 * home - 0.12 * load
+    }
+  }
+  // the feet step, they do not slide: each foot that has to travel leaves the floor on the way
+  if (air < 0.5) for (const f of [AT.fl, AT.fr]) {
+    if (kick && f === (side > 0 ? AT.fr : AT.fl)) continue
+    const far = Math.hypot(hit[f]! - wind[f]!, hit[f + 2]! - wind[f + 2]!), home = Math.hypot(base[f]! - after[f]!, base[f + 2]! - after[f + 2]!)
+    if (u >= coil * 0.7 && u < at) o[f + 1]! += Math.min(0.14, far * 0.3) * Math.sin(Math.PI * sat((u - coil * 0.7) / (at - coil * 0.7)))
+    else if (u > hold) o[f + 1]! += Math.min(0.10, home * 0.24) * Math.sin(Math.PI * sat((u - hold) / Math.max(tick, 1 - hold)))
   }
   if (s.turns) {
     const k = s.late ? smooth((u - at) / Math.max(0.2, (1 - at) * 0.85)) : smooth(u / at)
@@ -438,7 +490,10 @@ export function attackPose(o: Params, hero: HeroId, name: AttackName, side: numb
     else if (s.smear === 'arms') v[0] = v[1] = 1 + k * 0.8
     else v[side > 0 ? 0 : 1] = 1 + k
   }
-  airborne(o, air)
+  {
+    const c = u < coil ? -smooth(u / coil) : u < at ? -1 + 2 * snap((u - coil) / (at - coil)) : u < hold ? 1 : 1 - smooth((u - hold) / Math.max(tick, 1 - hold))
+    airBody(o, air, c, side, kick, s.turns !== undefined)
+  }
   return o
 }
 /** Follow through: the hips and chest go on past the hit. */

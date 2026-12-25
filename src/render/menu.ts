@@ -12,6 +12,7 @@ import { logo, title } from './ui/glyphs'
 import { abilityIcon, heroIcon, icon, shiftIcon } from './ui/icons'
 import { portrait } from './ui/portraits'
 import { kbd, startPrompts } from './ui/prompts'
+import { shelfList } from './cine/shelf'
 import { controlsHtml, settingsBlock } from './ui/screens'
 
 const ELEMENTALS = ['ember', 'tide', 'boulder', 'gale']
@@ -162,6 +163,7 @@ export function showMenu(host: HTMLElement): void {
   }
   pop.onclick = e => e.target === pop && (pop.hidden = true)
   window.addEventListener('keydown', e => e.code === 'Escape' && (pop.hidden = true))
+  button('bk-btn', 'REPLAYS', top, () => openPop('REPLAYS', shelfList()))
   button('bk-btn', 'CONTROLS', top, () => openPop('CONTROLS', el('div', '', controlsHtml())))
   button('bk-btn', 'SETTINGS', top, () => openPop('SETTINGS', settingsBlock()))
   const close = button('bk-btn', 'FREE PLAY ✕', top, () => {

@@ -39,7 +39,7 @@ export class SpecialShots {
         // three tail feathers
         for (let q = -1; q <= 1; q++) {
           for (let i = 0; i < 8; i++) {
-            const u = 1 - i / 7
+            const u = (1 - i / 7) * (sh.hold < 0 ? 0.35 : 1)
             LINE[i * 3] = x - dx * u * k * 4 + rx * q * u * k * 1.2
             LINE[i * 3 + 1] = y - dy * u * k * 4 + Math.sin(t * 13 - u * 5 + q) * 0.3 * k * u
             LINE[i * 3 + 2] = z - dz * u * k * 4 + rz * q * u * k * 1.2
@@ -61,12 +61,12 @@ export class SpecialShots {
         }
         for (let k = emitN(dt * 60 * h.amount); k > 0; k--) h.cards.dot.add(bx + S() * 0.2, by + S() * 0.2, bz + S() * 0.2, { life: 0.6, w0: 0.09, w1: 0.02, a: ICE.core, b: ICE.mid, vx: S(), vy: S(), vz: S(), g: 1.5 })
         if (emitN(dt * 30)) v.steam(bx, by, bz, 0.34)
-        for (let i = 0; i < 6; i++) {
+        if (sh.hold >= 0) for (let i = 0; i < 6; i++) {
           LINE[i * 3] = bx - dx * (5 - i) * 0.7
           LINE[i * 3 + 1] = by - dy * (5 - i) * 0.7
           LINE[i * 3 + 2] = bz - dz * (5 - i) * 0.7
         }
-        h.strips.lineNow(LINE, 6, 0.2 * pop, ICE, sh.id, 1, 0.4, 0.75)
+        if (sh.hold >= 0) h.strips.lineNow(LINE, 6, 0.2 * pop, ICE, sh.id, 1, 0.4, 0.75)
         h.light(x, y, z, ICE.light, 18, 6)
         return true
       }

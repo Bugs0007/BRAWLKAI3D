@@ -190,6 +190,7 @@ export function buildMarket(ctx: WorldCtx): Scenery {
   const br = new Breaks(ctx.world), kit = new Kit(br, floor), hang = new Kit(br, floor), low = ctx.tier === 'low'
   const glow: Glow[] = [], steam: Vapour[] = [], r = rng(1818)
   const lamp = (own: Owner, x: number, y: number, z: number, s: number, c: number, power = 2.2): void => {
+    if (own === FREE) own = br.spot(x, y, z)
     hang.add(own, b => (s < 0.28 ? smallLantern : paperLantern)(b, x, y, z, s, c, c === RED || c === ROSE ? power * 0.6 : power), { power: 0.12 })
     glow.push({ x, y: y - s * 1.6, z, s: 1.1 + s * 6, k: 0, hue: c === RED || c === ROSE ? 0.15 : c === AMBER ? 0.7 : 1, power: 0.3, group: br.group(own) })
   }
@@ -430,9 +431,10 @@ export function buildMarket(ctx: WorldCtx): Scenery {
   const S = SQUARE
   for (const [u, v, a] of [[-1.05, -0.55, 0], [-1.05, 0.45, 0.2], [1.06, -0.1, 3.1], [0.35, 1.08, -1.4], [-0.5, 1.08, -1.7], [0.6, -1.08, 1.5]] as const) {
     const x = S.x + u * S.hx, z = S.z + v * S.hz, y = floor(x, z), tip: P3 = [Math.cos(a) * 0.7, 3.1, Math.sin(a) * 0.7]
-    kit.add(FREE, b => b.at(x, y, z).paint(0x8fa24a, L.PAINT).tube([[0, -0.3, 0], [0, 2, 0], [tip[0] * 0.35, 2.9, tip[2] * 0.35], tip], t => 0.045 - 0.02 * t, 6))
-    lamp(FREE, x + tip[0], y + tip[1], z + tip[2], 0.24, u > 0 ? AMBER : RED)
-    pool(FREE, x + tip[0], y, z + tip[2], 5, 0.22)
+    const own = br.spot(x, y + 1, z)
+    kit.add(own, b => b.at(x, y, z).paint(0x8fa24a, L.PAINT).tube([[0, -0.3, 0], [0, 2, 0], [tip[0] * 0.35, 2.9, tip[2] * 0.35], tip], t => 0.045 - 0.02 * t, 6))
+    lamp(own, x + tip[0], y + tip[1], z + tip[2], 0.24, u > 0 ? AMBER : RED)
+    pool(own, x + tip[0], y, z + tip[2], 5, 0.22)
   }
 
   group.add(kit.mesh('market dressing', false), hang.mesh('market hanging', true))

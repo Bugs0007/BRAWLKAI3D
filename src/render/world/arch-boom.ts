@@ -15,6 +15,8 @@ const WHOLE = 1e7
 const G = 15 // a little faster than real, it reads better from far away
 const CELL = 1.25 // large surfaces break into parts of about this size, metres
 const YARD = 100000 // piece owner: YARD + index of a chunk building
+const LOOSE = 200000 // piece owner: LOOSE + index of a cell with things that stand on nothing breakable
+const CELLS = 2.4
 const LONG = 6.5 // a beam up to this length stays one piece
 
 /** Position (and normal) of a vertex in flight. p: its place in the whole building. */
@@ -71,6 +73,8 @@ export class Boom {
   private byBox = new Map<number, number[]>()
   /** chunk buildings (village) with hanging lanterns and ropes: index, box and first chunk count */
   private yards: { i: number; x0: number; x1: number; z0: number; z1: number; y1: number; n: number; gone: boolean }[] = []
+  private loose = new Map<string, number>()
+  private cells: { x: number; y: number; z: number; gone: boolean }[] = []
   private solid: World['living']['solid'] | null = null
   private boxes: { b: Obb; i: number }[] = []
   private hard: Obb[] = []
@@ -146,13 +150,30 @@ export class Boom {
       }
       if (best >= 0) return best
       if (reach > 3.1) for (const q of this.yards) if (x > q.x0 - 0.9 && x < q.x1 + 0.9 && z > q.z0 - 0.9 && z < q.z1 + 0.9 && y < q.y1) return YARD + q.i
-      return -1
+      return this.cell(x, y, z)
     }
     for (const b of this.near.hard) {
       if (x < b.min.x - gap || x > b.max.x + gap || y < b.min.y - gap || y > b.max.y + gap || z < b.min.z - gap || z > b.max.z + gap) continue
-      if (boxGap(b, x, y, z) <= gap + 0.004) return -1
+      if (boxGap(b, x, y, z) <= gap + 0.004) return this.cell(x, y, z)
     }
     return best
+  }
+
+  /** Things that belong to no box: neighbours break together when a blast reaches them. Picture only. */
+  private cell(x: number, y: number, z: number): number {
+    const k = `${Math.floor(x / CELLS)}/${Math.floor(y / CELLS)}/${Math.floor(z / CELLS)}`
+    let i = this.loose.get(k)
+    if (i === undefined) this.loose.set(k, (i = this.cells.push({ x: (Math.floor(x / CELLS) + 0.5) * CELLS, y: (Math.floor(y / CELLS) + 0.5) * CELLS, z: (Math.floor(z / CELLS) + 0.5) * CELLS, gone: false }) - 1))
+    return LOOSE + i
+  }
+
+  private shatterLoose(x: number, y: number, z: number, r: number): void {
+    for (let i = 0; i < this.cells.length; i++) {
+      const c = this.cells[i]!
+      if (c.gone || (c.x - x) ** 2 + (c.y - y) ** 2 + (c.z - z) ** 2 > (r + CELLS * 0.45) ** 2) continue
+      c.gone = true
+      this.launch(LOOSE + i, x, y, z, 9, 0)
+    }
   }
 
   private piece(x: number, y: number, z: number, hx: number, hy: number, hz: number, box: number, flat: boolean, layer: number, c: [number, number, number]): number {
@@ -178,12 +199,23 @@ export class Boom {
     for (let i = 0; i < n; i++) for (const k of [0, 1]) { const v = P[i * 3 + k * 2]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v }
     const close = (b: Obb): boolean => b.min.x < hi[0]! + reach && b.max.x > lo[0]! - reach && b.min.z < hi[1]! + reach && b.max.z > lo[1]! - reach
     this.near = { boxes: this.boxes.filter(q => close(q.b)), hard: this.hard.filter(close) }
-    const I = g.getIndex()!.array as Uint32Array
+    // no index: the triangles that share a place belong together
+    const bare = g.getIndex() === null
+    const I = bare ? Uint32Array.from({ length: n }, (_, i) => i) : (g.getIndex()!.array as Uint32Array)
     const root = new Int32Array(n)
     for (let i = 0; i < n; i++) root[i] = i
     const find = (i: number): number => {
       while (root[i] !== i) i = root[i] = root[root[i]!]!
       return i
+    }
+    if (bare) {
+      const at = new Map<string, number>()
+      for (let i = 0; i < n; i++) {
+        const k = `${Math.round(P[i * 3]! * 500)},${Math.round(P[i * 3 + 1]! * 500)},${Math.round(P[i * 3 + 2]! * 500)}`
+        const j = at.get(k)
+        if (j === undefined) at.set(k, i)
+        else root[find(i)] = find(j)
+      }
     }
     if (whole > 0) for (let i = 0; i < n; i++) root[i] = i - (i % whole)
     else for (let t = 0; t < I.length; t += 3) {
@@ -443,6 +475,7 @@ export class Boom {
       if (this.solid) for (let i = 0; i < this.pieces.length; i++) this.d[i * T * 4 + 3] = WHOLE
       this.solid = world.living.solid
       for (const q of this.yards) q.gone = false
+      for (const q of this.cells) q.gone = false
       this.falls.length = this.puffs.length = this.slams.length = 0
       this.dirty = true
     }
@@ -455,12 +488,17 @@ export class Boom {
     const lm = world.level.landmarks
     if (!lm) return
     for (const e of events) {
+      if (e.kind === 'blast' && e.a > 1) this.shatterLoose(e.x, e.y, e.z, e.a * 0.9)
+      else if (e.kind === 'crater' || e.kind === 'pound') this.shatterLoose(e.x, e.y, e.z, Math.max(1.4, e.a * 0.8))
+      else if (e.kind === 'through' || e.kind === 'splat') this.shatterLoose(e.x, e.y + 0.6, e.z, 1.2)
       if (e.kind === 'solid') {
         const b = world.geo.obbs[e.a]!
         const up = b.c.y < -500 ? 10000 : 0
         this.launch(e.a, e.x, e.y, e.z, 10, 0)
         const big = Math.min(1, (b.half.x + b.half.y + b.half.z) / 6)
         this.smoke(b.c.x, b.c.y + up, b.c.z, 2 + Math.round(big * 5), 1.4 + big * 1.6, 0.9 + big)
+        // a floating stone is drawn as one body: it bursts into rocks
+        if (!this.byBox.has(e.a)) for (let k = 0; k < 12; k++) this.rubble(b.c.x + (Math.random() - 0.5) * b.half.x * 1.6, b.c.y + up + (Math.random() - 0.5) * b.half.y, b.c.z + (Math.random() - 0.5) * b.half.z * 1.6, 0.55, 5, 0.42, 0.38, 0.33)
       } else if (e.kind === 'crack') {
         this.chipOff(e.a, e.x, e.y, e.z, Math.max(0, world.living.solid.hp[e.a]! / (lm.solids[e.a]?.hp || 1)))
         this.smoke(e.x, e.y, e.z, 1, 0.8, 0.6)

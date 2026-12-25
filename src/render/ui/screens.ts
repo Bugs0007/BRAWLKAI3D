@@ -214,6 +214,9 @@ export class VictoryScreen {
     return !this.root.hidden
   }
 
+  /** id of the replay of this match, when there is one */
+  replay: () => string | undefined = () => undefined
+
   show(won: boolean, rows: ResultRow[], teamColor: (team: number) => string): void {
     this.root.innerHTML = ''
     const s = el('div', 'bk-sheet', title(won ? 'VICTORY' : 'DEFEAT', 84, won ? {} : { fill: '#c9b8d8' }), this.root)
@@ -232,6 +235,13 @@ export class VictoryScreen {
     again.id = 'bk-rematch'
     again.setAttribute('aria-label', 'REMATCH')
     again.onclick = () => location.reload()
+    const id = this.replay()
+    if (id) {
+      const film = el('button', 'bk-btn', 'CINEMATIC REPLAY', row)
+      film.style.cssText = 'padding:12px 28px;font-size:18px'
+      film.title = 'Watch this fight as a film, and save it as a video'
+      film.onclick = () => (location.search = `mode=replay&id=${id}`)
+    }
     const menu = el('button', 'bk-btn', 'MENU', row)
     menu.style.cssText = 'padding:12px 28px;font-size:18px'
     menu.onclick = goMenu

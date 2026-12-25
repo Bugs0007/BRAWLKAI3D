@@ -14,8 +14,9 @@ export type Landmark = {
   above: string[]
 }
 /** One entry per permanent box of the map; null = can never break. */
+/** mark -1: a heavy part (steps, terrace, cliff) that belongs to no building: it breaks alone */
 export type SolidDef = { mark: number; hp: number; support: boolean } | null
-export type Landmarks = { marks: Landmark[]; solids: SolidDef[] }
+export type Landmarks = { marks: Landmark[]; solids: SolidDef[]; /** for every box: the heavy parts it stands on */ on?: number[][] }
 
 /** State, part of Living (hashed). falls: landmarks that come down soon. */
 export type Solids = { hp: number[]; down: boolean[]; falls: { mark: number; t: number; x: number; y: number; z: number }[] }
@@ -54,6 +55,18 @@ function breakSolid(w: World, i: number, x: number, y: number, z: number): void 
   w.living.solid.hp[i] = 0
   shift(w.geo.obbs[i]!, true)
   w.events.push({ kind: 'solid', f: -1, x, y, z, a: i })
+  const lm = w.level.landmarks!
+  if (lm.solids[i]!.mark >= 0 || !lm.on) return
+  // what stood on it has lost its feet
+  const st = w.living.solid
+  for (let j = 0; j < lm.on.length; j++) {
+    const feet = lm.on[j]!
+    if (feet.length === 0 || st.hp[j]! <= 0 || !feet.includes(i) || feet.some(k => st.hp[k]! > 0)) continue
+    const b = w.geo.obbs[j]!
+    const bx = b.c.x, by = b.min.y, bz = b.c.z
+    breakSolid(w, j, bx, by, bz)
+    checkMark(w, lm, lm.solids[j]!.mark, bx, by, bz)
+  }
 }
 
 // earth breaks stone well, water and air less
@@ -87,7 +100,7 @@ export function hitSolids(w: World, x: number, y: number, z: number, r: number, 
 
 function checkMark(w: World, lm: Landmarks, m: number, x: number, y: number, z: number): void {
   const st = w.living.solid
-  if (st.down[m]) return
+  if (m < 0 || st.down[m]) return
   let all = 0
   let up = 0
   for (let i = 0; i < lm.solids.length; i++) {
@@ -96,7 +109,9 @@ function checkMark(w: World, lm: Landmarks, m: number, x: number, y: number, z: 
     all++
     if (st.hp[i]! > 0) up++
   }
-  if (all > 0 && up / all <= lm.marks[m]!.keep) fall(w, m, 6, x, y, z)
+  // a lantern or a rail is no building: it is gone, and that is all
+  if (all < 3 && up === 0 && lm.marks[m]!.above.length === 0 && !lm.marks.some(q => q.above.includes(lm.marks[m]!.name))) st.down[m] = true
+  else if (all > 0 && up / all <= lm.marks[m]!.keep) fall(w, m, 6, x, y, z)
 }
 
 function fall(w: World, mark: number, t: number, x: number, y: number, z: number): void {
@@ -149,4 +164,40 @@ export function stepSolids(w: World): void {
       if (j >= 0 && !st.down[j]) fall(w, j, 1, q.x, (y0 + y1) / 2, q.z) // the floors above go with it, nothing hangs in the air
     }
   }
+}
+
+const sq = (x: number): number => x * x
+/** The middle of every building of a level, once. */
+const HOUSES = new WeakMap<object, { m: number; x: number; z: number; r: number }[]>()
+function housesOf(w: World): { m: number; x: number; z: number; r: number }[] {
+  const lm = w.level.landmarks
+  if (!lm) return []
+  let list = HOUSES.get(lm)
+  if (list) return list
+  list = []
+  for (let m = 0; m < lm.marks.length; m++) {
+    let n = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9
+    for (let i = 0; i < lm.solids.length; i++) {
+      if (lm.solids[i]?.mark !== m) continue
+      const b = w.geo.obbs[i]!
+      n++
+      x0 = Math.min(x0, b.min.x)
+      x1 = Math.max(x1, b.max.x)
+      z0 = Math.min(z0, b.min.z)
+      z1 = Math.max(z1, b.max.z)
+    }
+    if (n >= 4) list.push({ m, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.max(x1 - x0, z1 - z0) / 2 })
+  }
+  HOUSES.set(lm, list)
+  return list
+}
+/** The nearest building that still stands near a place. */
+export function houseNear(w: World, x: number, z: number, far = 30): { x: number; z: number; d: number } | null {
+  let best: { x: number; z: number; d: number } | null = null
+  for (const h of housesOf(w)) {
+    if (w.living.solid.down[h.m]) continue
+    const d = Math.max(0, Math.sqrt(sq(h.x - x) + sq(h.z - z)) - h.r * 0.7)
+    if (d < far && (best === null || d < best.d)) best = { x: h.x, z: h.z, d }
+  }
+  return best
 }

@@ -1022,7 +1022,7 @@ function onFly(c: Ctx): void {
   const k = c.mag > 0 ? 0.12 : 0.08
   f.vel.x += (c.wx * sp * c.mag - f.vel.x) * k
   f.vel.z += (c.wz * sp * c.mag - f.vel.z) * k
-  const up = c.held & BTN.JUMP ? 7 : c.held & BTN.CROUCH ? -8 : 0
+  const up = c.held & BTN.JUMP && f.pos.y < 58 ? 7 : c.held & BTN.CROUCH ? -8 : 0
   f.vel.y += (up - f.vel.y) * 0.15
   c.noGrav = true
   if (c.mag > 0.1) f.facing = atan2(-f.vel.x, -f.vel.z)
@@ -1083,6 +1083,8 @@ function onLaunched(c: Ctx): void {
   if (f.smash > 0) {
     f.smash -= 1
     f.gravMul *= 0.45 // flat and far
+    // columns, lanterns and trees next to his way go with him
+    if (c.w.tick % 5 === 0 && hspeed(f) > 15) hurtWorld(c.w, f.pos.x, f.pos.y + 0.9, f.pos.z, 1.5, 34, 0)
   }
   if (f.burst > 0) {
     // the blow itself: very fast at first, then the air takes it
@@ -1145,6 +1147,8 @@ function launchContact(c: Ctx, pre: { x: number; y: number; z: number }, res: Mo
   const floor = h.ny > 0.7
   const r = impact(w, h.px, h.py, h.pz, h.nx, h.ny, h.nz, E, f.id, sm ? 1.8 : 1)
   const speedBefore = Math.sqrt(pre.x * pre.x + pre.y * pre.y + pre.z * pre.z)
+  // a body that comes in like a shell takes out a piece of the building, not a hole of its own size
+  if (h.speed > 13 && (!floor || sm)) hurtWorld(w, h.px, h.py, h.pz, Math.min(3.6, 0.9 + h.speed * 0.07) * (floor ? 0.6 : 1), h.speed * (sm ? 2.6 : 1.7), 0)
   let dmg = 0
   let kind = 0
   if (r.broke > 0 && !floor) {

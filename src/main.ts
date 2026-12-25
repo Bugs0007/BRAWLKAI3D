@@ -8,6 +8,8 @@
 //   ?mode=watch&hero=a&foe=b&ko=3   watch two bots fight, with a film camera (src/render/director.ts)
 //      &cam=play|eyes|orbit|a|b start camera, &side=b the second fighter (play, eyes)
 //   ?mode=1v1|2v2|3v3|ffa           match mode (default 1v1; ffa uses ?n=3..8 fighters, default 4)
+//   ?mode=replay&id=x               the film of a finished duel (src/render/cine); &cut=best one minute, &make=1 write the
+//                                   video file; without id: &hero=a&foe=b&seed=n films a new bot fight
 //   ?mode=tutorial                  17 short lessons with a sparring partner (src/render/tutorial.ts)
 //   ?quality=high|medium|low        force a tier (else auto-detect, remembered)
 //   ?webgl                          force the WebGL2 backend
@@ -20,6 +22,7 @@ import { showMenu } from './render/menu'
 import { initialTier } from './render/quality'
 import { HERO_IDS, type HeroId } from './sim/movement/tuning'
 import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent, goldenPre } from './sim/script'
+import { NO_INPUT } from './sim/input'
 import { createWorld, snapshotHash, step, type WorldSetup } from './sim/world'
 
 const params = new URLSearchParams(location.search)
@@ -89,6 +92,44 @@ function setup(): WorldSetup {
      seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'sky-temple'), fighters }
 }
 
+/** ?mode=replay&id=...: the film of a fight from the shelf. &cut=best: a minute of it. &make=1: write the video file. */
+async function replay(): Promise<void> {
+  const [{ playTape, shelf, SIM_VERSION, unpackIntents }, { writeScript }, { Cine }, { waiting }] = await Promise.all([import('./render/cine/tape'), import('./render/cine/script'), import('./render/cine/cine'), import('./render/cine/waiting')])
+  let r = shelf().find(q => q.id === params.get('id'))
+  // ?mode=replay&hero=a&foe=b&seed=n: the film of a fight that nobody has watched yet
+  if (!r && params.has('seed')) {
+    const p = new URLSearchParams(location.search)
+    const hero = p.get('hero') as HeroId, foe = p.get('foe') as HeroId
+    r = { id: 'seed', v: SIM_VERSION, when: Date.now(), ticks: 5 * 3600, hash: '', kills: [0, 0], win: -1, setup: { killLimit: Math.max(1, Number(p.get('ko') ?? 3)), seed: Number(p.get('seed')) | 0, map: 'sky-temple', fighters: [{ hero, bot: 90, team: 0, spawn: 0 }, { hero: foe, bot: 90, team: 1, spawn: 4 }] } }
+  }
+  if (!r) {
+    location.href = location.pathname
+    return
+  }
+  const wait = waiting(document.body)
+  const tape = await playTape(r, k => wait.at(k * 0.9))
+  if (r.id === 'seed') tape.same = true
+  const best = params.get('cut') === 'best'
+  const script = writeScript(tape, best ? 'best' : 'full')
+  const make = params.has('make')
+  if (params.has('at')) script.skips.unshift([20, Number(params.get('at'))]) // dev: begin here
+  const keys = r.keys ? unpackIntents(r.keys) : null
+  // the file is always made with the best picture
+  const { tier, auto } = make && !params.has('quality') ? { tier: 'high' as const, auto: false } : initialTier(params)
+  const size = params.get('size')?.split('x').map(Number) as [number, number] | undefined
+  const day = new Date(r.when), two = (n: number): string => String(n).padStart(2, '0')
+  const name = `brawlkai3d-${r.setup.fighters.map(f => f.hero).join('-vs-')}${best ? '-best' : ''}-${day.getFullYear()}${two(day.getMonth() + 1)}${two(day.getDate())}-${two(day.getHours())}${two(day.getMinutes())}.mp4`
+  await startApp(
+    {
+      world: createWorld(r.setup), lab: 'none', tier, autoTier: auto && !make, forceWebGL: params.has('webgl'), capture: false,
+      cine: { crew: new Cine(tape, script), make, name, size },
+      script: keys ? (tick, i) => (i === 0 ? keys[tick] ?? NO_INPUT : NO_INPUT) : undefined,
+    },
+    probe,
+  )
+  wait.done()
+}
+
 async function main(): Promise<void> {
   if (params.has('golden')) probe.golden = goldenHash()
   // MakeHuman bodies (render only). ?body=code keeps the old code-built bodies, for comparison.
@@ -108,13 +149,16 @@ async function main(): Promise<void> {
     const { startFormLab } = await import('./dev/form-lab')
     return startFormLab(probe, params.has('webgl'))
   }
+  if (params.get('mode') === 'replay') return replay()
   const labRaw = params.get('lab')
   const lab = labRaw === 'move' || labRaw === 'terrain' || labRaw === 'fx' ? labRaw : 'none'
   const { tier, auto } = initialTier(params)
   if (location.search === '') showMenu(document.body)
+  const start = setup()
   await startApp(
     {
-      world: createWorld(setup()),
+      world: createWorld(start),
+      setup: start,
       lab,
       tier,
       autoTier: auto,

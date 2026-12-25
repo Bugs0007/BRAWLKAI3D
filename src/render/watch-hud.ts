@@ -69,6 +69,8 @@ type Side = { root: HTMLElement; name: HTMLElement; form: HTMLElement; now: HTML
 export class WatchHud implements MatchHud {
   /** chosen speed of the fight */
   speed = 1
+  /** id of the replay of this fight, once it is over */
+  replay: () => string | undefined = () => undefined
   /** the match is over: the fight stands still like a photo, only the camera goes on */
   private frozen = false
   private stop = false
@@ -343,6 +345,8 @@ export class WatchHud implements MatchHud {
       }).join(' : ')}</span>`
       el('div', 'st', line('DAMAGE', this.damage) + line('BEST COMBO', this.best) + `<span>TIME <b style="--ac-l:#ffe27a">${Math.floor(w.tick / 3600)}:${String(Math.floor(w.tick / 60) % 60).padStart(2, '0')}</b></span>`, this.end)
       const row = el('div', 'row', '', this.end)
+      const id = this.replay()
+      if (id) this.button(row, 'CINEMATIC REPLAY', 'Watch this fight as a film, and save it as a video', () => (location.search = `mode=replay&id=${id}`)).classList.add('bk-cta')
       this.button(row, 'REMATCH', 'Same fighters, a new fight', () => this.go({}))
       this.button(row, 'RANDOM MATCH', 'Two other fighters', () => this.go(randomPair()))
       this.button(row, 'MENU', 'Choose the fighters', () => (location.href = location.pathname))

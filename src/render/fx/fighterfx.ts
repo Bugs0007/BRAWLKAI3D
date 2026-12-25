@@ -15,6 +15,7 @@ import { Attacks } from './attacks'
 import { Awaken, AWAKEN_CAST } from './awaken'
 import { Defences } from './defence'
 import { Dragons } from './dragon'
+import { Buildup } from './buildup'
 import { SpecialShots } from './shots'
 import type { Hub } from './hub'
 import { PLATE, WALL } from './shapes'
@@ -82,6 +83,7 @@ export class FighterFx {
   private def: Defences
   private guards: Guards
   private mix: Mix
+  private build: Buildup
   private special: SpecialShots
   private orbT: number[] = []
   private sup: Supers
@@ -100,6 +102,7 @@ export class FighterFx {
     this.sup = new Supers(h, v, this.atk)
     this.auras = new Auras(h, v)
     this.special = new SpecialShots(h, v, this.atk, this.def)
+    this.build = new Buildup(h, v, this.special)
     h.group.add(this.road.mesh)
   }
 
@@ -196,7 +199,8 @@ export class FighterFx {
             dx /= l
             dz /= l
           }
-          const k = clamp01(0.12 + (e.a - 5) / 24)
+          // a light blow is a spark, not a sun: the two bodies stay in view. Only a real power hit fills the picture
+          const k = clamp01(0.04 + (e.a - 10) / 75)
           const hp = a ? this.palOf(a) : HIT
           v.hit(e.x, e.y, e.z, k, hp, dx, 0.12, dz)
           if (f) this.atk.mark(f, e.x, e.y, e.z, hp, k)
@@ -1033,6 +1037,7 @@ export class FighterFx {
       }
       if (pal.kind === 'water') this.waterCoil(x, y, z, u, s.seed)
     } else {
+      if (this.build.draw(world, f, ab, u, x, y, z, fx, fz, dt)) return
       this.gather(x + fx * 0.6, y + 1.2, z + fz * 0.6, pal, 1.1, dt * 34)
       if (held > 0 || first?.kind === 'beam') this.projBody(pal, x + fx * 0.8, y + 1.15, z + fz * 0.8, 0.12 + held * 0.24, s.seed, 0, 0, 0, h.time)
       if (pal.kind === 'water') this.waterCoil(x, y, z, u * 0.6, s.seed)

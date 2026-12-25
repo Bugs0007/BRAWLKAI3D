@@ -13,21 +13,27 @@ import { pushV } from './react-field'
 
 // ---------------------------------------------------------------- what an item hangs on
 /** box: index of a breakable box. mark: name of a landmark. struct: name of a chunk building. An item falls when one of them is gone. */
-export type Owner = { box?: number; mark?: string; struct?: string }[]
+export type Owner = { box?: number; mark?: string; struct?: string; /** a place: the thing stands alone and breaks when a blast reaches it */ at?: [number, number, number] }[]
 export const FREE: Owner = []
-const ROOM = 256
+const ROOM = 2048
 const WHOLE = 1e7
 
 /** One number per group in a small texture: the time when the group broke. */
 export class Breaks {
+  /** of the running match; index.ts tells them about blasts */
+  static all: Breaks[] = []
+  static begin(): void {
+    Breaks.all = []
+  }
   readonly tex: THREE.DataTexture
   readonly now = uniform(0) as N
   private t = new Float32Array(ROOM).fill(WHOLE)
-  private groups: { boxes: number[]; marks: number[]; structs: { i: number; n: number }[] }[] = [{ boxes: [], marks: [], structs: [] }]
+  private groups: { boxes: number[]; marks: number[]; structs: { i: number; n: number }[]; at?: [number, number, number]; hit?: boolean }[] = [{ boxes: [], marks: [], structs: [] }]
   private ids = new Map<string, number>()
   private time = 0
   private tick = 0
   constructor(private world: World) {
+    Breaks.all.push(this)
     this.tex = new THREE.DataTexture(this.t, ROOM, 1, THREE.RedFormat, THREE.FloatType)
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter
     this.tex.needsUpdate = true
@@ -37,7 +43,7 @@ export class Breaks {
     const key = JSON.stringify(o)
     const got = this.ids.get(key)
     if (got !== undefined) return got
-    const g = { boxes: [] as number[], marks: [] as number[], structs: [] as { i: number; n: number }[] }
+    const g = { boxes: [] as number[], marks: [] as number[], structs: [] as { i: number; n: number }[], at: o[0]?.at, hit: false }
     const lv = this.world.level
     for (const q of o) {
       if (q.box !== undefined && q.box >= 0) g.boxes.push(q.box)
@@ -50,6 +56,23 @@ export class Breaks {
     this.ids.set(key, id)
     return id
   }
+  /** the owner of a thing that stands alone at this place */
+  spot(x: number, y: number, z: number): Owner {
+    const k = 2.2, c = (v: number): number => Math.round((Math.floor(v / k) + 0.5) * k * 100) / 100
+    return [{ at: [c(x), c(y), c(z)] }]
+  }
+  /** A blast at a place, in map units. */
+  blast(x: number, y: number, z: number, r: number): void {
+    for (let i = 1; i < this.groups.length && i < ROOM; i++) {
+      const g = this.groups[i]!
+      if (g.at && !g.hit && (g.at[0] - x) ** 2 + (g.at[1] - y) ** 2 + (g.at[2] - z) ** 2 < (r + 1) ** 2) g.hit = true
+    }
+  }
+  /** a new round */
+  reset(): void {
+    for (const g of this.groups) g.hit = false
+  }
+
   /** the breakable box next to a point */
   boxAt(x: number, y: number, z: number, reach = 1.2): Owner {
     const lm = this.world.level.landmarks
@@ -59,7 +82,7 @@ export class Breaks {
       const g = boxGap(this.world.geo.obbs[i]!, x, y, z)
       if (g < gap) { gap = g; best = i }
     })
-    return best < 0 ? FREE : [{ box: best }]
+    return best < 0 ? this.spot(x, y, z) : [{ box: best }]
   }
   update(world: World, dt: number): void {
     this.world = world
@@ -70,7 +93,7 @@ export class Breaks {
     let dirty = false
     for (let i = 1; i < this.groups.length && i < ROOM; i++) {
       const g = this.groups[i]!
-      const gone = g.boxes.some(b => st.hp[b]! <= 0) || g.marks.some(m => st.down[m]) || g.structs.some(s => (world.phys.structs[s.i]?.chunks.length ?? 0) < s.n * 0.62)
+      const gone = g.hit === true || g.boxes.some(b => st.hp[b]! <= 0) || g.marks.some(m => st.down[m]) || g.structs.some(s => (world.phys.structs[s.i]?.chunks.length ?? 0) < s.n * 0.62)
       if (gone === this.t[i]! < WHOLE) continue
       this.t[i] = gone ? this.time : WHOLE
       dirty = true
@@ -111,6 +134,7 @@ export class Kit {
     g.computeBoundingBox()
     const c = g.boundingBox!.getCenter(new THREE.Vector3())
     const fl = o.floor ?? this.floor(c.x, c.z)
+    if (owner === FREE) owner = this.br.spot(c.x, c.y, c.z)
     const id = this.br.group(owner) + Math.min(0.9, 0.05 + (o.power ?? 0.5) * 0.9)
     const push = (to: number[], from: ArrayLike<number>): void => { for (let i = 0; i < from.length; i++) to.push(from[i]!) }
     push(this.pos, P); push(this.nor, g.getAttribute('normal').array); push(this.uv, g.getAttribute('uv').array); push(this.col, g.getAttribute('color').array)

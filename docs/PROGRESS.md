@@ -94,3 +94,4 @@
 - 2026-12-25 (night, 4): weight of hits, falling houses that shake the ground, new battle music, film camera with springs, bots do not get stuck on the market island. 802 of 802 tests. Golden hash 68edb4ac, changed on purpose.
 - 2026-12-25 (day): world 1.5 times larger, skills that land, Gale cannot lock anybody, landing smash, slip, fluid pose changes, no flat rings in the air, more slow motion. Golden hash changed on purpose.
 - 2026-12-25 (day, 2): watch mode has two new cameras, PLAYER and EYES (src/render/pov.ts).
+- 2026-12-25 (day, 3): readable build-up for all attacks, new motion of blows, air strings with four blows, everything on the islands breaks, bots travel and throw each other into houses, balance buffs, cinematic replays with a shelf and a video file. Golden hash changed on purpose; SIM_VERSION in src/render/cine/tape.ts goes with it.

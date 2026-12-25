@@ -16,9 +16,9 @@ export const LAUNCH = {
   skidFriction: 12, // m/s2 on the floor
   contactMin: 4, // m/s along the normal below which nothing happens
   splatMin: 8, // m/s along a wall below which a splat does no damage
-  splatK: 1.2, // damage per m/s above splatMin (surface held)
+  splatK: 2.4, // damage per m/s above splatMin (surface held)
   brokeMul: 0.5, // damage multiplier when the surface broke
-  bonkK: 0.8,
+  bonkK: 1.4,
   bounceMin: 9, // m/s into the floor for a ground bounce
   bounceK: 0.8,
   restitution: 0.38,

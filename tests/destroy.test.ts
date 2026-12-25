@@ -50,7 +50,7 @@ describe('landmarks', () => {
     void x; void z
     const lm = w.level.landmarks!
     const c = (name: string): { x: number; y: number; z: number } => {
-      const i = lm.solids.findIndex(s => s?.support && lm.marks[s.mark]!.name === name)
+      const i = lm.solids.findIndex(s => s?.support && s.mark >= 0 && lm.marks[s.mark]!.name === name)
       return w.geo.obbs[i]!.c
     }
     const p = { ...c('pagoda 1') }

@@ -1,10 +1,10 @@
 // GALE: air, speed (references/heroes/gale). Messy lavender-silver hair, open hooded vest, baggy trousers.
 import type { HeroDef } from './types'
 import { GALE_FORMS } from './awaken'
-import { hit, mv, type MoveSet } from './moves'
+import { airString, hit, mv, paced, type MoveSet } from './moves'
 
 // Air style: wind palms and spin kicks. Five fast, light steps and a strong wind finisher.
-const GALE_MOVES: MoveSet = {
+const GALE_BASE: MoveSet = {
   light: [
     mv('light', { name: 'WIND PALM', style: 'palm', dur: 0.34, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.19, to: 0.34, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.09, t1: 0.16, from: [0.2, 1.3, 0.8], to: [0.1, 1.3, 1.85], r: 0.38, damage: 6, kb: 3.5, up: 1, limb: 'rh' })] }),
     mv('light', { name: 'GUST PALM', style: 'palm', dur: 0.33, lunge: 2.8, chain: 0.38, cancels: [{ from: 0.18, to: 0.33, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.08, t1: 0.15, from: [-0.2, 1.25, 0.8], to: [-0.1, 1.3, 1.9], r: 0.38, damage: 6, kb: 3.5, up: 1, limb: 'lh' })] }),
@@ -19,6 +19,7 @@ const GALE_MOVES: MoveSet = {
   slam: mv('slam', { name: 'DOWNBURST', style: 'stomp', dur: 0.55, grav: 0.3, hits: [hit({ t0: 0.13, t1: 0.26, from: [0, 2.0, 0.6], to: [0, 0.3, 1.4], base: [0.2, 0.9, 0], r: 0.5, damage: 10, kb: 5, up: 0, down: true, stop: 0.09, stun: 0.5, heavy: true, limb: 'rf' })] }),
   counter: mv('counter', { name: 'WIND SHELL BLAST', style: 'kiBlast', dur: 0.62, armor: 0.25, hits: [hit({ t0: 0.14, t1: 0.26, from: [0.5, 1.3, 0.7], to: [0, 1.3, 2.1], r: 0.7, damage: 12, kb: 12, up: 3, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
 }
+const GALE_MOVES: MoveSet = paced({ ...GALE_BASE, air: airString(GALE_BASE.airLight, [{ name: 'AIR PALM', style: 'palm', limb: 'lh' }, { name: 'RISING CRANE', style: 'uppercut', limb: 'rh' }, { name: 'GUST WHEEL', style: 'kickRound', limb: 'lf', low: true }, { name: 'CYCLONE HEEL', style: 'spin', limb: 'rf', low: true }]) }, 1)
 
 export const gale: HeroDef = {
   id: 'gale',
@@ -26,17 +27,17 @@ export const gale: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'air' },
   status: 'ported',
-  stats: { hp: 140, attack_speed: 1.2, damage: 1.75, reach: 1.1, knockback: 1.4, poise: 0 },
+  stats: { hp: 185, attack_speed: 1.2, damage: 5.1, reach: 1.1, knockback: 1.4, poise: 0 },
   moves: GALE_MOVES,
   movement: { base: { run_speed: 9.0, sprint_speed: 12.2, air_control: 1.0, double_jump_vel: 10.0 } },
   kit: {
-    a1: { name: 'WIND BLADES', cd: 6, windup: 0.12, recover: 0.2, anim: 'kick', tint: { main: 0xbfeef8, accent: 0xffffff }, do: [{ kind: 'projectile', count: 3, spread: 16, speed: 26, damage: 3.4, radius: 0.6, life: 1.1, knockback: 5, up: 2, stun: 0.2, pierce: 3, elem: 'air', shape: 'windblade', size: 1.3 }], note: 'Three wind blades cut through everyone in front.', status: 'ported' },
-    a2: { name: 'SKY PIERCER', cd: 9, windup: 0.08, recover: 0.25, anim: 'spin_kick', tint: { main: 0x9fe0f0, accent: 0xffffff }, do: [{ kind: 'dash', speed: 24, time: 0.26, damage: 6, radius: 0.9, knockback: 3, up: 12, stun: 0.5 }], note: 'Fly forward as a drill of wind and throw the enemy up.', status: 'ported' },
+    a1: { name: 'WIND BLADES', cd: 6, windup: 0.5, recover: 0.2, anim: 'kick', tint: { main: 0xbfeef8, accent: 0xffffff }, do: [{ kind: 'projectile', count: 3, spread: 16, speed: 26, damage: 4.4, radius: 0.6, life: 1.1, knockback: 5, up: 2, stun: 0.2, pierce: 3, elem: 'air', shape: 'windblade', size: 1.3 }], note: 'Three wind blades cut through everyone in front.', status: 'ported' },
+    a2: { name: 'SKY PIERCER', cd: 9, windup: 0.28, recover: 0.25, anim: 'spin_kick', tint: { main: 0x9fe0f0, accent: 0xffffff }, do: [{ kind: 'dash', speed: 24, time: 0.26, damage: 6.9, radius: 0.9, knockback: 3, up: 12, stun: 0.5 }], note: 'Fly forward as a drill of wind and throw the enemy up.', status: 'ported' },
     d1: { name: 'GALE MIRROR', cd: 15, windup: 0.1, recover: 0.15, anim: 'backflip', tint: { main: 0xd0f4ff, accent: 0xffffff }, do: [{ kind: 'defend', what: 'mirror', time: 3, reduce: 0.1, shots: 'reflect' }], note: 'Wind turns around you for 3 s and throws shots back.', status: 'ported' },
     d2: { name: 'FEATHER STEP', cd: 12, windup: 0, recover: 0.1, anim: 'backflip', tint: { main: 0xe6fbff, accent: 0x9fe0f0 }, do: [{ kind: 'dash', speed: 20, time: 0.22, back: true, lift: 5, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 2.5, damage: 1, knockback: 7, up: 2, stun: 0.1, elem: 'air' }], note: 'Slip away backwards. Nothing can hit you while you move.', status: 'ported' },
     q: { name: 'STORM DRAGON', cd: 30, windup: 0.9, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0xa8e6f4, accent: 0xffffff }, do: [{ kind: 'dragon', elem: 'air', speed: 19, life: 4.5, radius: 1.5, damage: 3.4, tail: 1.3, knockback: 4, up: 6, stun: 0.25, explode: 6, boom: 8 }], note: 'A dragon circles you. You hit: it bites. You block: it curls around you. You cast: it breathes storm wind. It ends in a dive.', status: 'ported' },
-    e: { name: 'WIND GUARD', cd: 6, windup: 0.1, recover: 0.2, anim: 'backflip', tint: { main: 0xbfe3ee, accent: 0xffffff }, do: [{ kind: 'object', what: 'ward', at: 'self', size: 0.8, life: 3, grow: { time: 1, size: 1.8 } }], note: 'A wind shell that catches shots and throws them back. Hold to make it bigger.', status: 'ported' },
-    f: { name: 'TORNADO', cd: 8, windup: 0.2, recover: 0.3, anim: 'kick', tint: { main: 0x9fd6e6, accent: 0xffffff }, do: [{ kind: 'blast', grow: { time: 1.1, size: 1.9 }, at: 'aim', range: 9, radius: 3.5, damage: 1.8, pulses: 8, every: 0.3, pull: 5, up: 5, stun: 0.3, elem: 'air', knockback: 2 }], note: 'A tornado at the aim point. It pulls and lifts. Hold to make it bigger.', status: 'approximated' },
+    e: { name: 'WIND GUARD', cd: 6, windup: 0.2, recover: 0.2, anim: 'backflip', tint: { main: 0xbfe3ee, accent: 0xffffff }, do: [{ kind: 'object', what: 'ward', at: 'self', size: 0.8, life: 3, grow: { time: 1, size: 1.8 } }], note: 'A wind shell that catches shots and throws them back. Hold to make it bigger.', status: 'ported' },
+    f: { name: 'TORNADO', cd: 8, windup: 0.58, recover: 0.3, anim: 'kick', tint: { main: 0x9fd6e6, accent: 0xffffff }, do: [{ kind: 'blast', grow: { time: 1.1, size: 1.9 }, at: 'aim', range: 9, radius: 3.5, damage: 2.3, pulses: 8, every: 0.3, pull: 5, up: 5, stun: 0.3, elem: 'air', knockback: 2 }], note: 'A tornado at the aim point. It pulls and lifts. Hold to make it bigger.', status: 'approximated' },
     ult: [{ name: 'TORNADO FIELD', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0xd8f1ff, accent: 0x7fc0d8 }, do: [{ kind: 'blast', at: 'self', radius: 10, damage: 5, dpf: 1.5, pulses: 10, every: 0.3, pull: 8, up: 6, stun: 0.3, elem: 'air', knockback: 2 }], note: 'A field of wind around you for 3 s.', status: 'approximated' }, ...GALE_FORMS.ult],
     forms: GALE_FORMS.forms,
     evo: GALE_FORMS.evo,

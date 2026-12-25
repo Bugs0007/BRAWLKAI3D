@@ -6,6 +6,9 @@ import * as THREE from 'three/webgpu'
 import { MoveLab } from '../dev/move-lab'
 import { ghostArcs, shiftPreview } from '../dev/ghost'
 import { SHIFT_STATES } from '../sim/movement/flow'
+import type { Cine } from './cine/cine'
+import { filmed, Recorder } from './cine/record'
+import { ReplayHud } from './cine/replay-hud'
 import { Director } from './director'
 import { Pov, type PovMode } from './pov'
 import { WatchHud, type MatchHud } from './watch-hud'
@@ -17,7 +20,7 @@ import { Tutorial } from './tutorial'
 import { LockMark } from './ui/lockmark'
 import { TouchUi } from './ui/touch-ui'
 import { NO_INPUT, quantYaw as quantYawOf, type Intent } from '../sim/input'
-import { DT, snapshotHash, step, type World } from '../sim/world'
+import { DT, snapshotHash, step, type World, type WorldSetup } from '../sim/world'
 import { buildArena, type ArenaView } from './arena'
 import { Atmosphere } from './atmosphere'
 import { Post } from './post'
@@ -57,6 +60,10 @@ export type AppOptions = {
   watch?: boolean
   /** the tutorial: lessons with a sparring partner */
   tutorial?: boolean
+  /** how this world was made: with it the fight can go on the replay shelf */
+  setup?: WorldSetup
+  /** a replay: the film crew. make: write a video file instead of playing it */
+  cine?: { crew: Cine; make: boolean; name: string; size?: [number, number] }
   /** scripted intents for fighter 0 (else keyboard and mouse) */
   script?: (tick: number, id: number) => Intent
 }
@@ -172,7 +179,9 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   hud.innerHTML =
     `<div id="hudtext" style="position:fixed;left:8px;top:6px;font:12px system-ui;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none"></div>`
   const hudText = document.getElementById('hudtext')!
-  const director = opts.watch ? new Director() : null
+  const cine = opts.cine?.crew ?? null
+  const director: Director | null = cine ?? (opts.watch ? new Director() : null)
+  const recorder = !cine && !opts.capture && !opts.script && opts.setup && !lab && !opts.train && !opts.tutorial && filmed(opts.setup) ? new Recorder(opts.setup) : null
   // the film camera looks through props: only the ground stops it
   const bare = { hf: world.geo.hf, obbs: [] as typeof world.geo.obbs }
   const hard = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => {
@@ -188,9 +197,13 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
   const pov = new Pov(rig, views), povAt = new THREE.Vector3()
   film.on = director !== null
-  const watchHud = director ? new WatchHud(document.body, world, director) : null
-  const playHud: MatchHud = watchHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
+  const replayHud = cine ? new ReplayHud(document.body, cine, opts.cine!.make) : null
+  const watchHud = director && !cine ? new WatchHud(document.body, world, director) : null
+  if (watchHud) watchHud.replay = () => recorder?.recipe?.id
+  const flowOf = (): number => watchHud?.flow ?? replayHud?.flow ?? 1
+  const playHud: MatchHud = watchHud ?? replayHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
   playHud.setCamera(rig.camera)
+  if (playHud instanceof PlayHud) playHud.victory.replay = () => recorder?.recipe?.id
   const touchUi = director ? null : new TouchUi(document.body, km)
   // faint preview of the Shift path while Shift is ready
   const previewGeo = new THREE.BufferGeometry()
@@ -207,7 +220,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   renderer.domElement.addEventListener('click', () => playHud.showFocusToast(false))
   const labName = opts.lab === 'none' ? '' : ` · lab=${opts.lab}${opts.lab === 'fx' ? ' (effects come in Phase 4)' : ''}`
   const setHud = (): void => {
-    if (opts.watch) return
+    if (director) return
     hudText.textContent = `Brawlkai 3D · ${probe.backend} · ${tier}${labName}${km.locked || opts.capture ? '' : ' · click to play'}`
   }
 
@@ -313,6 +326,14 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     savePrev()
     for (let i = 0; i < intents.length; i++) intents[i] = opts.script ? opts.script(world.tick, i) : i === 0 ? player : tp && i === 1 ? tp.dummyIntent() : tut && i === 1 ? tut.partner() : NO_INPUT
     step(world, intents)
+    recorder?.tick(world, intents[0]!)
+    if (cine && cine.skip > 0) {
+      // nobody sees these ticks: only what stays (holes, walls, ice) is kept
+      world3d?.onEvents(world.events, world)
+      lview.onEvents(world.events)
+      cview.onEvents(world.events)
+      return
+    }
     views.onEvents(world.events)
     world3d?.onEvents(world.events, world)
     lview.onEvents(world.events)
@@ -347,6 +368,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
 
   window.addEventListener('resize', () => {
+    if (opts.cine?.make) return
     rig.camera.aspect = window.innerWidth / window.innerHeight
     rig.camera.updateProjectionMatrix()
     renderer.setSize(window.innerWidth, window.innerHeight)
@@ -401,8 +423,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   let fps = 60
   let ghostTimer = 0
   const target = new THREE.Vector3()
-  renderer.setAnimationLoop(() => {
-    const now = performance.now()
+  const loop = (now: number): void => {
     const frameMs = now - last
     const dt = Math.min(0.25, frameMs / 1000)
     last = now
@@ -419,9 +440,20 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     }
 
     km.poll(dt, playHud.paused, world)
+    let skipped = 0
+    if (cine && !playHud.paused) {
+      cine.pace(world.tick, dt)
+      skipped = cine.skip
+      for (let k = cine.skip; k > 0; k--) tickOnce(NO_INPUT)
+      if (skipped > 0) {
+        savePrev()
+        acc = 0
+      }
+      cine.skip = 0
+    }
     if (!opts.capture && !playHud.paused) {
       if (holdT > 0) holdT -= dt
-      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * watchHud!.flow : slowmo.update(dt))
+      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * flowOf() : slowmo.update(dt))
       const player = km.sample()
       const rollCam = storedWallCam() === 'roll'
       let ticked = false
@@ -448,7 +480,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     viewTick = world.tick
     // a transformation near the player: dark moment, shake, and the picture (not the sim) runs slower for some frames
     if (!director) moment.update(world, alpha, fxdt)
-    const vdt = fxdt * moment.slow * (director ? director.time * watchHud!.flow : opts.capture ? 1 : slowmo.pace)
+    const vdt = fxdt * moment.slow * (director ? director.time * flowOf() : opts.capture ? 1 : slowmo.pace)
     if (!director && slowmo.began > 0) {
       // the world holds its breath: the music steps back, the lens moves in
       if (slowmo.began > 0.3) sound.room(slowmo.began, 0.3)
@@ -595,7 +627,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     rig.camera.getWorldDirection(look)
     look.y = 0
     atmosphere.follow(target, look.normalize())
-    world3d?.update({ dt: vdt, time: now / 1000, camera: rig.camera, player: target, world })
+    world3d?.update({ dt: vdt + Math.min(4, skipped / 60), time: now / 1000, camera: rig.camera, player: target, world })
     if (director) aimSee(rig.camera.position, director.feet[0]!, director.feet[1]!, director.mode === 'free' || director.mode === 'eyes' ? 0 : 1, dt)
     post.render(dt)
     if (opts.capture) {
@@ -609,5 +641,24 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (probe.frames % 30 === 1) setHud()
     const t = auto?.sample(frameMs)
     if (t) applyTier(t.tier, t.scale)
-  })
+  }
+  if (opts.cine?.make) {
+    const [w, h] = opts.cine.size ?? [1920, 1080]
+    // the picture of the file, whatever the size of the window
+    rig.camera.aspect = w / h
+    rig.camera.updateProjectionMatrix()
+    renderer.setPixelRatio(1)
+    renderer.setSize(w, h, false)
+    renderer.domElement.style.cssText += ';width:100vw;height:100vh;object-fit:contain'
+    let now = performance.now()
+    last = now
+    const frame = (dt: number): boolean => {
+      now += dt * 1000
+      loop(now)
+      return !cine!.done
+    }
+    // dev (&hand): a test turns the crank itself
+    if (new URLSearchParams(location.search).has('hand')) Object.assign(probe, { film: frame, crew: cine, ready: true })
+    else void replayHud!.make(frame, renderer.domElement, opts.cine.name, opts.cine.size)
+  } else renderer.setAnimationLoop(() => loop(performance.now()))
 }

@@ -10,6 +10,7 @@ import type { Batch, P3 } from './arch-kit'
 import { charmRope, cord } from './arch-parts'
 import { L } from './arch-tex'
 import type { Scenery, WorldCtx } from './index'
+import { Boom, boomNode } from './arch-boom'
 import { Breaks, falling, FREE, glows, Kit, shafts, smallLantern, vapour, type Glow, type Owner } from './isle-kit'
 import { puffs } from './nature-air'
 import { clamp, clock, GroundMap, lerp, Mesher, type N, nz, rgb, rng, type Rng, sstep, stoneMaterial, WIND } from './nature-common'
@@ -420,7 +421,9 @@ export function buildGorge(ctx: WorldCtx): Scenery {
   // the lip and the source of the fall
   const lip = CUT.west - 0.4
   for (const [u, v, k] of [[-1.75, 16.8, 0.55], [1.7, 16.9, 0.6], [-1.9, 18.2, 0.7], [1.95, 18.3, 0.75], [0.1, 19.3, 0.5]] as const) rock.rock(r, [G.x + u, lip + k * 0.35, G.z + v], [k * 1.2, k, k], rgb(0x747a6e), 1, 8)
-  const stone = new THREE.Mesh(rock.geometry(), stoneMaterial(0.95))
+  const stoneMat = stoneMaterial(0.95) as THREE.MeshLambertNodeMaterial
+  stoneMat.positionNode = boomNode(positionLocal as N)
+  const stone = new THREE.Mesh(Boom.current ? Boom.current.cut(rock.geometry(), 1.4) : Boom.still(rock.geometry()), stoneMat)
   stone.castShadow = stone.receiveShadow = true
   stone.name = 'gorge rock'
   group.add(stone)
@@ -438,7 +441,7 @@ export function buildGorge(ctx: WorldCtx): Scenery {
     if (Math.abs(x - G.x) < 6 && z < G.z || pathDist(x, z) < 3 || list.some(c => Math.hypot(c.x - x, c.z - z) < 1.5)) continue
     if (PADS.some(p => { const l = Math.hypot(p.x - p.tx, p.z - p.tz), ux = (p.tx - p.x) / l, uz = (p.tz - p.z) / l; return [0, 4, 8, 12, 16].some(d => Math.hypot(p.x + ux * d - x, p.z + uz * d - z) < 3 || Math.hypot(p.tx - ux * d - x, p.tz - uz * d - z) < 3) })) continue
     k++
-    list.push({ x, y: floor(x, z), z, yaw: r() * 6.283, s: 0.62 + r() * 0.42, group: 0, tone: r() })
+    list.push({ x, y: floor(x, z), z, yaw: r() * 6.283, s: 0.62 + r() * 0.42, group: br.group(br.spot(x, floor(x, z) + 1, z)), tone: r() })
   }
   group.add(clumps(culmGeometry(), clumpMaterial(br, ctx.atmosphere.sunDir, false), list, true), clumps(sprayGeometry(), clumpMaterial(br, ctx.atmosphere.sunDir, true), list, ctx.tier === 'high'))
   near.add(greens(floor, cliffs))
@@ -507,11 +510,11 @@ export function buildGorge(ctx: WorldCtx): Scenery {
   // lantern canes along the path
   const poles: [number, number][] = [[17.6, -13.2], [13.2, -7.6], [9.2, 3.4], [15.2, 13.4], [9.6, 19.6], [0.6, 23.4], [-10.2, 18.6], [-12.7, 12.0], [-18.6, 4.4], [-10.8, -4.4]]
   poles.forEach(([u, v], i) => {
-    const x = G.x + u, z = G.z + v, y = floor(x, z), a = i * 1.7, own = FREE
+    const x = G.x + u, z = G.z + v, y = floor(x, z), a = i * 1.7, own = br.spot(x, y + 1, z), g = br.group(own)
     const tip: P3 = [Math.cos(a) * 0.75, 2.75, Math.sin(a) * 0.75]
     kit.add(own, b => b.at(x, y, z).paint(0x8fa24a, L.PAINT).tube([[0, -0.3, 0], [0.02, 1.5, 0], [tip[0] * 0.3, 2.5, tip[2] * 0.3], tip], t => 0.045 - t * 0.02, 6))
     hang.add(own, b => smallLantern(b, x + tip[0], y + tip[1], z + tip[2], 0.2, i % 3 ? 0xffb347 : 0xff5a2a, i % 3 ? 2.4 : 1.4))
-    glow.push({ x: x + tip[0], y: y + 2.25, z: z + tip[2], s: 2.2, k: 0, hue: 0.8, power: 0.34 }, { x: x + tip[0], y: y + 0.12, z: z + tip[2], s: 4.6, k: 2, hue: 0.7, power: 0.16 })
+    glow.push({ x: x + tip[0], y: y + 2.25, z: z + tip[2], s: 2.2, k: 0, hue: 0.8, power: 0.34, group: g }, { x: x + tip[0], y: y + 0.12, z: z + tip[2], s: 4.6, k: 2, hue: 0.7, power: 0.16, group: g })
   })
   // roadside figures, alone and in rows
   const row: [number, number, number, number][] = [[11.6, -14.2, 0.8, 0.9], [12.1, -14.9, 1.0, 0.9], [12.6, -15.6, 0.7, 0.9], [15.3, 5.2, 1.0, -1.6], [3.4, 23.3, 0.9, 3.1], [2.6, 23.4, 1.15, 3.1], [1.8, 23.3, 0.8, 3.1], [-17.4, 7.2, 1.0, 1.9], [-17.0, 8.1, 0.75, 1.9]]

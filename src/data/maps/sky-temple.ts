@@ -279,6 +279,12 @@ function props(): LevelLiving['props'] {
 
 // ---- landmarks: what can break, and what falls with it ----------------------------------------
 /** single things that break alone: health */
+/** What the scenery draws for the plain solids, in one piece, although the sim holds them as many parts (see parts below). */
+export const SHOWN: { style: string; c: [number, number, number]; h: [number, number, number] }[] = []
+/** Heavy things: they break part by part. [health of a part, size of a part in map metres] */
+const MASS: Record<string, [number, number]> = {
+  terrace: [62, 3.2], podium: [52, 2.6], dais: [30, 2.2], towerbase: [64, 1.9], platform: [46, 2.1], cliff: [95, 3.4], boulder: [60, 3], mastfoot: [44, 3], anvil: [70, 2.4], ford: [56, 2.4], crucible: [70, 3], float: [80, 9], icefloat: [60, 9],
+}
 const SOLO: Record<string, number> = { lantern: 9, lowwall: 22, capwall: 48, rail: 26, cheek: 40 }
 const MARKS: Landmarks['marks'] = [
   { name: 'hall', keep: 0.6, above: ['hall top'] },
@@ -306,6 +312,28 @@ function markOf(region: Region, x: number, y: number, z: number): number {
   return mark(y > 11.5 ? 'hall top' : 'hall')
 }
 
+/**
+ * What stands on what: for every part the parts under its feet. When all of them are gone it falls too, so nothing hangs in
+ * the air: a hole in the floor of the hall takes the columns above it.
+ */
+function restsOn(obbs: Obb[], solids: SolidDef[]): number[][] {
+  return obbs.map((b, i) => {
+    if (!solids[i]) return []
+    const under: number[] = []
+    for (let j = 0; j < obbs.length; j++) {
+      const q = obbs[j]!
+      if (j === i || solids[j]?.mark !== -1 || q.c.y >= b.c.y) continue
+      // its feet are inside the part or on the top of it
+      if (b.min.y > q.max.y + 0.2 || b.min.y < q.min.y - 0.1 || b.c.x < q.min.x - 0.15 || b.c.x > q.max.x + 0.15 || b.c.z < q.min.z - 0.15 || b.c.z > q.max.z + 0.15) continue
+      if (b.max.y < q.max.y + 0.15) continue
+      // the ground carries it as well
+      if (heightAt(b.c.x, b.c.z) > b.min.y - 0.12) return []
+      under.push(j)
+    }
+    return under
+  })
+}
+
 export function buildSkyTemple(): Level {
   const solids: SolidDef[] = []
   /** the next boxes belong to this landmark (null: they never break) */
@@ -317,7 +345,28 @@ export function buildSkyTemple(): Level {
   const obbs: Obb[] = []
   STYLE.length = 0
   LANTERNS.length = 0
+  SHOWN.length = 0
   const box = (style: string, cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, yaw = 0, pitch = 0): number => {
+    if (style !== 'none' && style !== 'part') SHOWN.push({ style, c: [cx, cy, cz], h: [hx, hy, hz] })
+    const m = MASS[style]
+    if (m && now === null) {
+      const n = [hx, hy, hz].map(v => Math.max(1, Math.round((v * 2) / m[1])))
+      const [nx, ny, nz] = n as [number, number, number]
+      const flat = yaw === 0 && pitch === 0
+      now = { mark: -1, hp: m[0], support: true }
+      let first = -1
+      if (nx * ny * nz === 1 || !flat) first = box(style === 'float' || style === 'icefloat' ? `${style}!` : 'part', cx, cy, cz, hx, hy, hz, yaw, pitch)
+      else for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+        const o = box('part', cx - hx + (hx * (2 * i + 1)) / nx, cy - hy + (hy * (2 * j + 1)) / ny, cz - hz + (hz * (2 * k + 1)) / nz, hx / nx, hy / ny, hz / nz)
+        if (first < 0) first = o
+      }
+      now = null
+      return first
+    }
+    if (style.endsWith('!')) {
+      SHOWN.pop() // the outer call has it already
+      style = style.slice(0, -1)
+    }
     obbs.push(makeObb(obbs.length, { x: cx, y: cy, z: cz }, { x: hx, y: hy, z: hz }, yaw, pitch))
     STYLE.push(style)
     const own = SOLO[style]
@@ -369,7 +418,17 @@ export function buildSkyTemple(): Level {
 
   for (const st of STAIRS) {
     const yaw = st.dir === 'z+' ? 0 : st.dir === 'z-' ? Math.PI : st.dir === 'x+' ? H90 : -H90
-    slab('none', st.x, st.z, yaw, st.run, st.y0, 0, st.y1, st.hw, 0.5)
+    // the steps break in parts: across and up
+    const nu = Math.max(1, Math.round(st.run / 1.5)), nw = Math.max(1, Math.round((st.hw * 2) / 2.4))
+    now = { mark: -1, hp: 34, support: true }
+    for (let u = 0; u < nu; u++) for (let v = 0; v < nw; v++) {
+      const off = st.hw * ((2 * v + 1) / nw - 1)
+      const side = st.dir === 'z+' || st.dir === 'z-'
+      const at = (q: number): number => st.y1 + ((st.y0 - st.y1) * q) / st.run
+      const d1 = (st.run * u) / nu, d0 = (st.run * (u + 1)) / nu
+      slab('none', st.x + (side ? off : 0), st.z + (side ? 0 : off), yaw, d0, at(d0), d1, at(d1), st.hw / nw, 0.5)
+    }
+    now = null
   }
   for (const c of COLUMNS) {
     now = { mark: c.mark ? mark(c.mark) : markOf(c.region, c.x, c.y0, c.z), hp: 14 + c.r * 70, support: true }
@@ -498,6 +557,6 @@ export function buildSkyTemple(): Level {
     nav: NAV,
     orbs: [[10, -8], [-12, 8], [24, 24], [-30, -20], ...D_ORBS],
     structures: structures(),
-    landmarks: { marks: MARKS, solids },
+    landmarks: { marks: MARKS, solids, on: restsOn(obbs, solids) },
   }
 }

@@ -2,7 +2,7 @@
 // It draws from the same lists as the colliders (src/data/maps/sky-temple.ts). Merged per region: one draw call each.
 import * as THREE from 'three/webgpu'
 import { attribute, mix, positionLocal, sin, smoothstep, time, varying, vec3 } from 'three/tsl'
-import { BRIDGE, bridgeY, COLUMNS, CT, CX, CZ, FLOATS, FLOOR, FRONT, HOUSES, LANTERNS, PAGODA, ROOFS, STAIRS, STOREYS, STYLE, TZ, WALLS } from '../../data/maps/sky-temple'
+import { BRIDGE, bridgeY, COLUMNS, CT, CX, CZ, FLOATS, FLOOR, FRONT, HOUSES, LANTERNS, PAGODA, ROOFS, STAIRS, STOREYS, SHOWN, STYLE, TZ, WALLS } from '../../data/maps/sky-temple'
 import { heightAt, onMain, TERRACE } from '../../data/maps/sky-temple-layout'
 import { isleAt } from '../../data/maps/isles'
 import { RAILS, TOWERS } from '../../data/maps/districts'
@@ -99,7 +99,7 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
 
   const add = (b: Batch, m: THREE.Material, name: string): THREE.Mesh => {
     const g = b.geometry()
-    const mesh = new THREE.Mesh(name === 'float' || name === 'rim' || name.startsWith('way') ? Boom.still(g) : boom.cut(g, name.startsWith('hanging') ? 3.4 : 3), m)
+    const mesh = new THREE.Mesh(name === 'float' || /^way (\d|pads)/.test(name) ? Boom.still(g) : boom.cut(g, name === 'core' ? 0.4 : name.startsWith('hanging') ? 3.4 : 3), m)
     mesh.castShadow = mesh.receiveShadow = true
     mesh.name = name
     group.add(mesh)
@@ -107,9 +107,7 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   }
 
   // --- simple solids, by style
-  STYLE.forEach((style, i) => {
-    const o = obbs[i]!
-    const c: P3 = [o.c.x, o.c.y, o.c.z], h: P3 = [o.half.x, o.half.y, o.half.z]
+  SHOWN.forEach(({ style, c, h }) => {
     const top = c[1] + h[1]
     if (style === 'terrace') {
       const b = B('temple')
@@ -144,6 +142,20 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
     } else if (style === 'lantern') {
       const l = LANTERNS.find(q => Math.abs(q.x - c[0]) < 0.01 && Math.abs(q.z - c[2]) < 0.01)!
       stoneLantern(B(!onMain(l.x, l.z) ? isleAt(l.x, l.z).id : l.z < -20 ? 'temple' : 'court'), l.x, l.y, l.z, l.big ? 1.25 : 1)
+    }
+  })
+
+  // the inside of the heavy parts: rough blocks. They show when a part next to them is gone, and they fly when their own part breaks
+  const core = B('core')
+  ctx.level.landmarks?.solids.forEach((s, i) => {
+    if (!s || s.mark !== -1 || STYLE[i] === 'float' || STYLE[i] === 'icefloat') return
+    const o = obbs[i]!, n = [o.half.x, o.half.y, o.half.z].map(v => Math.max(1, Math.round((v * 2) / 1.15)))
+    const yaw = Math.atan2(o.az.x, o.az.z), pit = Math.asin(Math.max(-1, Math.min(1, -o.az.y)))
+    const [hx, hy, hz] = [o.half.x - 0.06, o.half.y - 0.06, o.half.z - 0.06]
+    for (let a = 0; a < n[0]!; a++) for (let b = 0; b < n[1]!; b++) for (let c = 0; c < n[2]!; c++) {
+      const r = (k: number): number => ((Math.sin(i * 12.9 + a * 78.2 + b * 37.7 + c * 11.3 + k * 5.1) * 43758.5) % 1 + 1) % 1
+      core.at(o.c.x, o.c.y, o.c.z, yaw, pit).noAO().paint([0x7a6d5e, 0x6a5f55, 0x877763][Math.floor(r(1) * 3)]!, L.STONE, 0.12)
+      core.box(-hx + (hx * (2 * a + 1)) / n[0]!, -hy + (hy * (2 * b + 1)) / n[1]!, -hz + (hz * (2 * c + 1)) / n[2]!, (hx / n[0]!) * (0.86 + r(2) * 0.13), (hy / n[1]!) * (0.86 + r(3) * 0.13), (hz / n[2]!) * (0.86 + r(4) * 0.13), 0.06)
     }
   })
 

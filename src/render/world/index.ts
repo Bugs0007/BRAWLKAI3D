@@ -16,6 +16,7 @@ import { buildForge } from './isle-forge'
 import { buildGorge } from './isle-gorge'
 import { buildMarket } from './isle-market'
 import type { SimEvent } from '../../sim/events'
+import { Breaks } from './isle-kit'
 import { Reactor } from './react'
 import { rawEvents, rawWorld } from './raw-view'
 
@@ -43,6 +44,8 @@ export type WorldView = { group: THREE.Group; ground: Ground; solids: Solids; up
 export function buildWorldView(o: Omit<WorldCtx, 'live' | 'level'>): WorldView {
   const live = o.world, k = live.level.k ?? 1
   const ctx: WorldCtx = { ...o, live, level: live.level.raw ?? live.level, world: rawWorld(live) }
+  Breaks.begin()
+  let solid: World['living']['solid'] | null = null
   const ground = buildNature(ctx)
   const solids = buildArchitecture(ctx)
   const far = buildDistance(ctx)
@@ -65,6 +68,14 @@ export function buildWorldView(o: Omit<WorldCtx, 'live' | 'level'>): WorldView {
       const e = rawEvents(events, k), w = rawWorld(real)
       react.onEvents(e, w)
       solids.onEvents?.(e, w)
+      if (solid !== real.living.solid) {
+        solid = real.living.solid
+        for (const b of Breaks.all) b.reset()
+      }
+      for (const q of e) {
+        const r = q.kind === 'blast' ? q.a * 0.9 : q.kind === 'crater' || q.kind === 'pound' ? Math.max(1.4, q.a * 0.8) : q.kind === 'through' || q.kind === 'splat' ? 1.2 : 0
+        if (r > 0.9) for (const b of Breaks.all) b.blast(q.x, q.y, q.z, r)
+      }
     },
     terrainChanged: () => {
       if (k !== 1) live.geo.hf.h.forEach((v, i) => void (ctx.level.geo.hf.h[i] = v / k))

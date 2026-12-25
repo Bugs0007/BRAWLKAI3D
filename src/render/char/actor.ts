@@ -8,7 +8,8 @@ import { currentMove } from '../../sim/combat/moves'
 import { Machine, type AnimIn, type AnimState } from './machine'
 import { toAnimIn } from './animator'
 import { AT, BI, Body, BONES, Bones, NB, NP, PARENT as RAG_PARENT, qAngles, qInvMul, qMul, qNlerp, type Params } from './actor-rig'
-import { answered, attackFor, attackPose, AWAKEN, awakenPose, castPose, chargePose, HOLD_FROM, holdPose, guardPose, idlePose, movePose, releasePose, smooth, STANCE, victoryPose, type AttackOut, type HeroId, type MoveName } from './actor-poses'
+import { Overlap } from './overlap'
+import { answered, both, isKick, attackFor, attackPose, AWAKEN, awakenPose, castPose, chargePose, HOLD_FROM, holdPose, guardPose, idlePose, movePose, releasePose, smooth, STANCE, victoryPose, type AttackOut, type HeroId, type MoveName } from './actor-poses'
 import { brake, dutyOf, gaitPose, strideOf } from './actor-gait'
 import { combat as C, heroCombat } from '../../sim/combat/tuning'
 import { MOVE_KINDS } from '../../data/heroes/moves'
@@ -120,7 +121,7 @@ export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Pl
     case 'light3':
     case 'attack':
     case 'attack_b':
-      return p('attack', 0.03, i.grounded)
+      return p('attack', 0.09, i.grounded)
     case 'charge':
       return p('hold', 0.08, i.grounded)
     case 'release':
@@ -330,6 +331,18 @@ export class Actor {
   private readonly start: Params = new Float64Array(NP)
   private readonly stretch: AttackOut = { stretch: new Float64Array([1, 1, 1, 1]) }
   private since = 0
+  /** parts that trail behind the blow: see overlap.ts */
+  private lag = new Overlap()
+  /** the jerk of a hit: chest pitch, yaw, roll, head pitch, yaw, arms */
+  private readonly wX = new Float64Array(6)
+  private readonly wV = new Float64Array(6)
+  private lastReact = 999
+  private whipN: 1 | -1 = 1
+  private lagTo = 0
+  private lagOn = false
+  private lagSide = 0
+  private lagKick = false
+  private lagFrom: string | undefined = ''
   private endT = 0
   private castPart = ''
   private answer = true
@@ -486,7 +499,7 @@ export class Actor {
     }
     const mv = currentMove(f)
     const kind = mv ? MOVE_KINDS[f.atkK]! : 'light'
-    this.drive(toAnimIn(f, yawRate), dt, { yaw, pitch, limb: mv?.hits[0]?.limb ?? 'rh', slot: mv ? (kind === 'light' ? `light${f.atkI}` : kind) : '', stop: f.hitstop > 0 })
+    this.drive(toAnimIn(f, yawRate), dt, { yaw, pitch, limb: mv?.hits[0]?.limb ?? 'rh', slot: mv ? (kind === 'light' || kind === 'airLight' ? `${kind}${f.atkI}` : kind) : '', stop: f.hitstop > 0 })
   }
 
   /** One frame from plain numbers. Labs and tests call this without a sim. */
@@ -555,11 +568,17 @@ export class Actor {
       this.clipT += step * (play.rate ?? 1) * (gait && this.back ? -1 : 1)
       sampleClip(c, play.at !== undefined ? play.at * c.dur : this.clipT, !play.once, body, this.now)
       turnLegs = gait
-    } else this.poseFor(play, i, state, x.limb ?? 'rh', x.slot ?? '', dt)
+    } else {
+      this.lagTo = play.pose === 'cast' || play.pose === 'release' ? 0.8 : 0
+      this.lagSide = 0
+      this.lagKick = false
+      this.poseFor(play, i, state, x.limb ?? 'rh', x.slot ?? '', dt)
+    }
     if (turnLegs) this.runStyle(hs, step)
     else this.legYaw *= 1 - near(step, 14)
     this.flow(dt, step)
     this.layers(i, state, play, x, hs, step)
+    this.whip(i, dt)
     // --- feet
     const limp = this.rag?.on === true
     let show = limp ? this.ragPose(this.rag!) : this.out
@@ -704,10 +723,16 @@ export class Actor {
         if (u < this.lastU - 0.02) {
           this.start.set(this.prm)
           this.since = 0
+          this.carry = true // the speed of the last blow goes into the next one
+          this.fade = 0
         }
         this.lastU = u
         if (u >= hu - 1e-3) this.since += dt
         attackPose(o, h, attackFor(h, style, limb, slot), side, u, hu, i.atkHu2 ?? 0.55, 1 / 60 / Math.max(0.05, i.actDur), this.start, this.since, this.air, this.stretch)
+        const pose = attackFor(h, style, limb, slot)
+        this.lagTo = 1
+        this.lagSide = both(pose) ? 0 : side
+        this.lagKick = isKick(pose)
         break
       }
       case 'hold':
@@ -821,6 +846,12 @@ export class Actor {
     }
     if (play.ground && i.grounded && play.pose !== 'gait') this.stepFeet(o, i, dt)
     else this.feetKnown = false
+    if (this.lagFrom !== play.pose) {
+      if (this.lagTo > 0 && !this.lagOn) this.lag.from(this.start)
+      this.lagFrom = play.pose
+    }
+    this.lagOn = this.lagTo > 0
+    if (this.lagOn) this.lag.run(o, dt, this.lagSide, this.lagKick, this.air, this.lagTo)
     body.stretch.set(this.stretch.stretch)
     body.solve(o, this.now)
     if (this.stretch.drill) {
@@ -1060,6 +1091,50 @@ export class Actor {
   }
 
   /** Additive layers: lean from turning and speeding up, landing, head to the enemy. */
+  /** Every hit jerks the body: chest first, the head snaps after it, the arms fly up behind. Left and right in turn, on springs. */
+  private whip(i: AnimIn, dt: number): void {
+    const t = i.reactT ?? 999
+    if (t < this.lastReact) {
+      const h = i.reactH ?? 1, back = (i.reactDir ?? 0) === 2 ? -1 : 1, side = (i.reactDir ?? 0) === 1 ? 1 : (i.reactDir ?? 0) === 3 ? -1 : (this.whipN = this.whipN > 0 ? -1 : 1)
+      const k = i.grounded ? 0.8 : 1.15
+      // a blow to the belly folds him, one to the head throws it back
+      this.wV[0]! += (h === 0 ? 7 : -6.5) * back * k
+      this.wV[1]! += 7.5 * side * k
+      this.wV[2]! += 3.6 * side * k
+      this.wV[3]! += (h === 0 ? 9 : -12) * back * k
+      this.wV[4]! += 9 * side * k
+      this.wV[5]! += 8 * k
+    }
+    this.lastReact = t
+    let live = 0
+    for (let left = Math.min(dt, 0.05); left > 0; left -= 1 / 120) {
+      const s = Math.min(left, 1 / 120)
+      for (let n = 0; n < 6; n++) {
+        const w = n < 3 ? 23 : n < 5 ? 19 : 15
+        this.wV[n]! += (-this.wX[n]! * w * w - this.wV[n]! * 2 * 0.3 * w) * s
+        this.wX[n]! = clamp(this.wX[n]! + this.wV[n]! * s, -0.75, 0.75)
+      }
+    }
+    for (let n = 0; n < 6; n++) live = Math.max(live, Math.abs(this.wX[n]!), Math.abs(this.wV[n]!) * 0.02)
+    if (live < 0.003) return
+    const o = this.out, X = this.wX
+    const add = (bone: number, pitch: number, yaw: number, roll: number): void => {
+      qAngles(bq, 0, pitch, yaw, roll)
+      for (let n = 0; n < 4; n++) cq[n] = o.q[bone * 4 + n]!
+      qMul(o.q, bone * 4, bq, 0, cq, 0)
+    }
+    add(1, X[0]! * 0.45, X[1]! * 0.4, X[2]! * 0.5)
+    add(2, X[0]! * 0.45, X[1]! * 0.4, X[2]! * 0.5)
+    add(4, X[3]! * 0.4, X[4]! * 0.35, X[2]! * 0.4)
+    add(5, X[3]! * 0.7, X[4]! * 0.6, X[2]! * 0.5)
+    add(BI['upperarm_r']!, -X[5]! * 0.7, 0, X[5]! * 0.5)
+    add(BI['upperarm_l']!, -X[5]! * 0.7, 0, -X[5]! * 0.5)
+    if (!i.grounded) {
+      add(BI['thigh_r']!, X[0]! * 0.7 + X[1]! * 0.4, 0, 0)
+      add(BI['thigh_l']!, X[0]! * 0.7 - X[1]! * 0.4, 0, 0)
+    }
+  }
+
   private layers(i: AnimIn, state: AnimState, play: Play, x: { yaw?: number; pitch?: number }, hs: number, dt: number): void {
     const o = this.out
     const walk = play.pose === 'gait'

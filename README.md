@@ -26,6 +26,8 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | `/` | Start menu (mouse) |
 | `/?mode=train&hero=naruto&foe=sasuke` | Training room: dummy, hero switch, zero cooldowns, hitboxes, slow motion |
 | `/?mode=1v1&hero=goku` | 1v1 against a bot |
+| `/?mode=watch&hero=ember&foe=gale` | Two bots fight, film camera. After the fight: CINEMATIC REPLAY |
+| `/?mode=replay&id=...` | A finished duel as a film (menu: REPLAYS). DOWNLOAD writes a 1080p MP4 |
 | `/?mode=2v2&hero=zoro` or `3v3` | Team match |
 | `/?mode=ffa&n=8&hero=yuno` | Free for all, 3 to 8 fighters |
 | `/?lab=move&hero=tide` | Movement lab with tuning sliders |

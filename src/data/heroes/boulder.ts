@@ -1,10 +1,10 @@
 // BOULDER: earth, weight (references/heroes/boulder). Heavy build, rock plates, headband.
 import type { HeroDef } from './types'
 import { BOULDER_FORMS } from './awaken'
-import { hit, mv, type MoveSet } from './moves'
+import { airString, hit, mv, paced, type MoveSet } from './moves'
 
 // Earth style: slow, heavy stone fists. Two step string, very heavy hits, hard crater finishers.
-const BOULDER_MOVES: MoveSet = {
+const BOULDER_BASE: MoveSet = {
   light: [
     mv('light', { name: 'STONE FIST', style: 'hook', dur: 0.62, lunge: 1.8, chain: 0.55, cancels: [{ from: 0.36, to: 0.62, into: ['light', 'launcher', 'heavy'], onHit: false }], hits: [hit({ t0: 0.22, t1: 0.34, from: [0.9, 1.3, 0.5], to: [-0.2, 1.25, 1.8], r: 0.52, damage: 21.1, kb: 5, up: 1.5, stop: 0.08, limb: 'rh' })] }),
     mv('light', { name: 'QUAKE SMASH', style: 'overhead', dur: 0.8, lunge: 2.6, hits: [hit({ t0: 0.32, t1: 0.46, from: [0, 2.3, 0.4], to: [0, 0.4, 1.7], r: 0.6, damage: 35.1, kb: 11, up: 4.5, stop: 0.1, stun: 0.5, heavy: true, limb: 'rh' })] }),
@@ -16,6 +16,7 @@ const BOULDER_MOVES: MoveSet = {
   slam: mv('slam', { name: 'METEOR FIST', style: 'overhead', dur: 0.7, grav: 0.3, hits: [hit({ t0: 0.2, t1: 0.36, from: [0, 2.4, 0.5], to: [0, 0.3, 1.6], r: 0.65, damage: 26.3, kb: 7, up: 0, down: true, stop: 0.11, stun: 0.6, heavy: true, limb: 'rh' })] }),
   counter: mv('counter', { name: 'STONE SKIN SMASH', style: 'hook', dur: 0.8, armor: 0.4, hits: [hit({ t0: 0.22, t1: 0.36, from: [1.0, 1.3, 0.4], to: [-0.3, 1.25, 1.85], r: 0.6, damage: 28.1, kb: 12, up: 3, stop: 0.11, stun: 0.55, heavy: true, limb: 'lh' })] }),
 }
+const BOULDER_MOVES: MoveSet = paced({ ...BOULDER_BASE, air: airString(BOULDER_BASE.airLight, [{ name: 'BOULDER DROP', style: 'hook', limb: 'rh' }, { name: 'ROCK BACKHAND', style: 'hook', limb: 'lh' }, { name: 'KNEE OF STONE', style: 'kickFront', limb: 'rf', low: true }, { name: 'HAMMER FALL', style: 'overhead', limb: 'body' }]) }, 0.55)
 
 export const boulder: HeroDef = {
   id: 'boulder',
@@ -24,17 +25,17 @@ export const boulder: HeroDef = {
   shift: { kind: 'element', element: 'earth' },
   rocks: true,
   status: 'ported',
-  stats: { hp: 176, attack_speed: 0.9, damage: 2.4, reach: 1.1, knockback: 1.1, poise: 34 },
+  stats: { hp: 176, attack_speed: 0.9, damage: 4.1, reach: 1.1, knockback: 1.1, poise: 34 },
   moves: BOULDER_MOVES,
   movement: { base: { run_speed: 8.0, sprint_speed: 10.8, jump_vel: 10.0, double_jump_vel: 9.0, air_control: 0.65 }, flow: { ground_pound_shock_radius: 4, wall_kick_up: 13 } },
   kit: {
-    a1: { name: 'BOULDER TOSS', cd: 7, windup: 0.3, recover: 0.3, anim: 'kick', tint: { main: 0x9a7a58, accent: 0xe8d0a8 }, do: [{ kind: 'projectile', speed: 22, damage: 23, radius: 0.9, life: 2, gravity: 10, knockback: 13, up: 4, stun: 0.45, explode: 2.6, crater: 0.4, elem: 'earth', shape: 'rock', size: 1.6 }], note: 'Rip a rock out of the ground and throw it. It breaks walls.', status: 'ported' },
-    a2: { name: 'FAULT LINE', cd: 9, windup: 0.3, recover: 0.35, anim: 'spin_kick', tint: { main: 0x86603f, accent: 0x8cf05a }, do: [{ kind: 'projectile', speed: 17, damage: 16, radius: 1.2, life: 1.2, knockback: 4, up: 12, stun: 0.6, pierce: 8, ground: true, elem: 'earth', shape: 'spikes', size: 1.4 }], note: 'Rock spikes race along the ground and throw enemies into the air.', status: 'ported' },
+    a1: { name: 'BOULDER TOSS', cd: 7, windup: 0.78, recover: 0.3, anim: 'kick', tint: { main: 0x9a7a58, accent: 0xe8d0a8 }, do: [{ kind: 'projectile', speed: 22, damage: 31.3, radius: 0.9, life: 2, gravity: 10, knockback: 13, up: 4, stun: 0.45, explode: 2.6, crater: 0.4, elem: 'earth', shape: 'rock', size: 1.6 }], note: 'Rip a rock out of the ground and throw it. It breaks walls.', status: 'ported' },
+    a2: { name: 'FAULT LINE', cd: 9, windup: 0.62, recover: 0.35, anim: 'spin_kick', tint: { main: 0x86603f, accent: 0x8cf05a }, do: [{ kind: 'projectile', speed: 17, damage: 19.8, radius: 1.2, life: 1.2, knockback: 4, up: 12, stun: 0.6, pierce: 8, ground: true, elem: 'earth', shape: 'spikes', size: 1.4 }], note: 'Rock spikes race along the ground and throw enemies into the air.', status: 'ported' },
     d1: { name: 'STONE SKIN', cd: 14, windup: 0.15, recover: 0.15, anim: 'backflip', tint: { main: 0x8c7a66, accent: 0x8cf05a }, do: [{ kind: 'defend', what: 'stone', time: 5, reduce: 0.4, poise: 45 }], note: 'Stone covers you for 5 s: less damage, and light hits do not stop you.', status: 'ported' },
     d2: { name: 'EARTH ANSWERS', cd: 11, windup: 0, recover: 0.3, anim: 'backflip', tint: { main: 0xa07a4a, accent: 0x8cf05a }, do: [{ kind: 'counter', time: 0.8, radius: 4.5, damage: 16, knockback: 12, up: 8, stun: 0.7, elem: 'earth', crater: 0.6 }], note: 'Counter: the next hit does nothing, and the ground throws everyone near into the air.', status: 'ported' },
     q: { name: 'STONE DRAGON', cd: 28, windup: 1, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0x8a6a48, accent: 0x8cf05a }, do: [{ kind: 'dragon', elem: 'earth', speed: 14, life: 5.5, radius: 1.8, damage: 8, tail: 3, knockback: 7, up: 7, stun: 0.4, explode: 7, boom: 21, crater: 1.6 }], note: 'A dragon circles you. You hit: it bites. You block: it curls around you. You cast: it breathes rocks. It ends in a dive.', status: 'ported' },
-    e: { name: 'STONE PILLAR', cd: 5, windup: 0.25, recover: 0.3, anim: 'kick', tint: { main: 0xa07a4a, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'pillar', at: 'self', size: 0.85, hp: 40, life: 6, twin: 12, grow: { time: 1.1, size: 2.4 } }], note: 'A pillar lifts you up, a second one throws the target into the air. Hold to grow them. Punch a pillar to shoot it.', status: 'ported' },
-    f: { name: 'WALL OF STONE', cd: 7, windup: 0.25, recover: 0.3, anim: 'kick', tint: { main: 0x8a7a68, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'stone-wall', at: 'aim', range: 4, hp: 60, life: 10, grow: { time: 1.1, size: 2.3 } }], note: 'A wide stone wall in front of you. Hold to grow it. Punch it to shoot the stones.', status: 'ported' },
+    e: { name: 'STONE PILLAR', cd: 5, windup: 0.45, recover: 0.3, anim: 'kick', tint: { main: 0xa07a4a, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'pillar', at: 'self', size: 0.85, hp: 40, life: 6, twin: 12, grow: { time: 1.1, size: 2.4 } }], note: 'A pillar lifts you up, a second one throws the target into the air. Hold to grow them. Punch a pillar to shoot it.', status: 'ported' },
+    f: { name: 'WALL OF STONE', cd: 7, windup: 0.45, recover: 0.3, anim: 'kick', tint: { main: 0x8a7a68, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'stone-wall', at: 'aim', range: 4, hp: 60, life: 10, grow: { time: 1.1, size: 2.3 } }], note: 'A wide stone wall in front of you. Hold to grow it. Punch it to shoot the stones.', status: 'ported' },
     ult: [{ name: 'METEOR SLAM', cd: 16.65, windup: 0.8, recover: 0.5, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0x9a6a3a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 8, time: 0.55, lift: 14, damage: 0, radius: 0 }, { kind: 'blast', radius: 8, damage: 32, dpf: 6, knockback: 16, up: 8, stun: 0.7, elem: 'earth', crater: 2.2, onLand: true }], note: 'Leap, slam down, crater and debris.', status: 'approximated' }, ...BOULDER_FORMS.ult],
     forms: BOULDER_FORMS.forms,
     evo: BOULDER_FORMS.evo,

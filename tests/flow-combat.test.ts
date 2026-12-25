@@ -60,9 +60,9 @@ describe('air launch combo', () => {
   it('holding back stays on the ground after a launcher', () => {
     const d = duel('ember')
     mash(d, LIGHT, 160, () => d.f.strN >= 2)
-    let follow = false
-    for (let k = 0; k < 60; k++) d.go(1, { buttons: k % 5 < 2 ? HEAVY : 0, mz: -127 }, () => (follow ||= d.f.follow > 0))
-    expect(d.t.pos.y).toBeGreaterThan(1)
+    let follow = false, top = 0
+    for (let k = 0; k < 90; k++) d.go(1, { buttons: k % 5 < 2 ? HEAVY : 0, mz: -127 }, () => ((follow ||= d.f.follow > 0), (top = Math.max(top, d.t.pos.y))))
+    expect(top).toBeGreaterThan(1)
     expect(follow).toBe(false)
   })
 })

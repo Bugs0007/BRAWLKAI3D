@@ -9,12 +9,12 @@ import type { World } from '../world'
 import { launchFighter } from '../physics/launch'
 
 export const BREAK = {
-  cost: 45, // power
+  cost: 35, // power
   minT: 18, // ticks in stun before block works
   cd: 600, // ticks between two paid breaks
   max: 125, // ticks in stun (hit stop does not count): free by himself, after about 2 to 2.5 s
-  slipMana: 25,
-  slipT: 30, // ticks in stun before Shift works
+  slipMana: 15,
+  slipT: 20, // ticks in stun before Shift works
   slipSpeed: 15,
   gap: 24, // ticks of freedom that end the combo
   radius: 4.5,

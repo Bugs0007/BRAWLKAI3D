@@ -51,14 +51,14 @@ describe('hold to grow', () => {
     go(p2, 62, { buttons: SKILL1, pitch: 3000 })
     expect(14 - p2.fighters[0]!.pos.z).toBeGreaterThan(14 - p1.fighters[0]!.pos.z + 5)
     const pool = mk('tide')
-    go(pool, 90, { buttons: SKILL2 })
+    go(pool, 110, { buttons: SKILL2 })
     expect(pool.living.objs[0]!.grow).toBeGreaterThan(1.8)
     const ward = mk('gale')
-    go(ward, 80, { buttons: SKILL1 })
+    go(ward, 90, { buttons: SKILL1 })
     expect(ward.living.objs[0]!.grow).toBeGreaterThan(1.7)
     const tor = mk('gale')
     let r = 0
-    go(tor, 80, { buttons: SKILL2 }, () => (r = Math.max(r, ...tor.zones.map(z => z.r))))
+    go(tor, 110, { buttons: SKILL2 }, () => (r = Math.max(r, ...tor.zones.map(z => z.r))))
     expect(r).toBeGreaterThan(6)
     const ring = mk('ember', 7.5)
     const hp = ring.fighters[1]!.hp

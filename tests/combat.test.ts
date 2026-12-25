@@ -152,7 +152,7 @@ describe('combat: guard, armour, forms', () => {
     for (let t = 0; t < 30; t++) step(w, [press(t < 3 ? BTN.LIGHT : 0), press(BTN.GUARD)])
     const d = w.fighters[1]!.maxHp - w.fighters[1]!.hp
     expect(d).toBeGreaterThan(0)
-    expect(d).toBeLessThan(3)
+    expect(d).toBeLessThan(8) // a free jab does about 35
     expect(w.fighters[1]!.pos.z).toBeGreaterThan(-2.2)
   })
   it('guard breaks when the meter runs out', () => {

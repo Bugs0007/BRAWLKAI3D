@@ -146,7 +146,7 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
   f.act = ACT.ATTACK
   f.actT = pre
   f.atkK = MOVE_KINDS.indexOf(kind)
-  f.atkI = kind === 'light' ? Math.min(idx, ms.light.length - 1) : 0
+  f.atkI = kind === 'light' ? Math.min(idx, ms.light.length - 1) : kind === 'airLight' ? idx % Math.max(1, ms.air?.length ?? 1) : 0
   f.atkConn = false
   f.atkHi = -1
   f.hitMask = 0
@@ -265,7 +265,16 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
       f.facing += Math.max(-MOVES.track, Math.min(MOVES.track, d))
       if (f.facing > Math.PI) f.facing -= Math.PI * 2
       if (f.facing < -Math.PI) f.facing += Math.PI * 2
-      if (f.kbT > 0 && dx * dx + dz * dz < 0.95 * 0.95) f.kbT = 0
+      const gap = Math.sqrt(dx * dx + dz * dz)
+      if (f.kbT > 0 && gap < 0.95) f.kbT = 0
+      else if (!f.clone && f.actT > 2 && gap > MOVES.gap + 0.1 && gap < MOVES.closeLight) {
+        // the last blow still pushes the enemy away: the step grows with it, so the build-up does not lose him
+        const left = Math.max(2, (m.hits[0]!.t0 / hc.attack_speed) * 60 - f.actT)
+        const v = Math.min(MOVES.closeSpeed, ((gap - MOVES.gap) / left) * 66)
+        f.kbX = (dx / gap) * v
+        f.kbZ = (dz / gap) * v
+        f.kbT = 2
+      }
     }
   }
   // --- hits
@@ -309,7 +318,7 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
         else next = 'light'
         if (next && c.into.includes(next)) {
           let ni = 0
-          if (next === 'light') ni = kind === 'light' ? f.atkI + 1 : 0
+          if (next === 'light' || next === 'airLight') ni = kind === next ? f.atkI + 1 : 0
           if (next === 'light' && ni >= ms.light.length) ni = 0
           f.chain = tk(m.chain ?? 0.4)
           f.combo = ni

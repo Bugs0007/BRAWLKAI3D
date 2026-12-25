@@ -21,7 +21,7 @@ type Lamp = { x: number; y: number; z: number; color: number; power: number; ran
 const BITS = 280
 
 export class Hub {
-  readonly group = new THREE.Group()
+  readonly group = Object.assign(new THREE.Group(), { name: 'fx' })
   readonly blobs: Blobs
   readonly cards: Record<CardKind, Cards>
   readonly strips = new Strips(200)
