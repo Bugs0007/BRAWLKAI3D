@@ -3,6 +3,7 @@
 // variable jump, wall kick, wall run, ledge grab and vault, slide and slide
 // jump, ground pound, landing roll, and the four element Shift moves
 // (fire dash, earth ride, ice surf, air ball). Numbers: docs/specs/movement-tuning.json.
+import { backSpot } from '../level/nav'
 import { approach, atan2, clamp, cos, DEG, lerp, sin, turnToward } from '../dmath'
 import { heroDef } from '../../data/heroes'
 import { thump } from '../abilities/rocks'
@@ -1392,9 +1393,10 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.pos.y < killY && f.act === ACT.DEAD) f.corpse = 0 // the body is gone
   else if (f.pos.y < killY) {
     emit(c, 'fall')
-    f.pos.x = f.spawn.x
-    f.pos.y = f.spawn.y
-    f.pos.z = f.spawn.z
+    const at = backSpot(c.w, f.pos.x, f.pos.z) ?? f.spawn
+    f.pos.x = at.x
+    f.pos.y = at.y
+    f.pos.z = at.z
     f.vel.x = 0
     f.vel.y = 0
     f.vel.z = 0

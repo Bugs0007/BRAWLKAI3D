@@ -112,6 +112,29 @@ export class FighterFx {
 
   // --- colours -------------------------------------------------------------------------
   /** The colours of a fighter: the element, or the hero's own energy. */
+  /** Entrance before a fight (render/entrance.ts, char/enter.ts): the hand or the foot that does it, and his element. */
+  flourish(hero: string, p: THREE.Vector3, yaw: number, bone: (n: string) => THREE.Object3D | undefined): void {
+    const v = this.v, h = bone('hand_r'), q = new THREE.Vector3(p.x, p.y + 1.2, p.z)
+    if (h) q.setFromMatrixPosition(h.matrixWorld)
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw)
+    if (hero === 'ember') {
+      v.fireBlast(q.x + dx * 0.25, q.y, q.z + dz * 0.25, 0.55)
+      v.embers(q.x, q.y, q.z, 26, 3.4, 1.2)
+    } else if (hero === 'tide') {
+      v.splash(q.x + dx * 0.2, q.y - 0.1, q.z + dz * 0.2, 0.9)
+      v.swirl(p.x, p.y + 0.9, p.z, 1.25, energyPal(0x2f9bf0, 0xa9e4ff), 0.9, false, 0.09)
+      v.swirl(p.x, p.y + 1.3, p.z, 1.0, energyPal(0x2f9bf0, 0xa9e4ff), 0.7, false, 0.06)
+    } else if (hero === 'gale') {
+      v.windBurst(p.x, p.y + 0.4, p.z, 1.3)
+      v.leaves(p.x, p.y + 0.3, p.z, 14, 5)
+      v.dust(p.x, p.y + 0.1, p.z, 1)
+    } else if (hero === 'boulder') {
+      v.slam(p.x, p.y, p.z, 1.5)
+      v.pebbles(p.x, p.y + 0.1, p.z, 16, 5, 0.13, p.y)
+      v.dust(p.x, p.y + 0.1, p.z, 1.5)
+    } else v.energyBlast(p.x, p.y + 1, p.z, 1, HIT)
+  }
+
   palOf(f: Fighter): Pal {
     const el = elementPal(f.element)
     if (el) return el
@@ -249,12 +272,24 @@ export class FighterFx {
           v.dust(e.x, e.y + 0.3, e.z, 1.4)
           break
         }
+        case 'sky':
+          v.dust(e.x, e.y + 0.2, e.z, 2)
+          break
+        case 'crash':
+          v.slam(e.x, e.y, e.z, e.a > 1 ? 2 : 1)
+          v.dust(e.x, e.y + 0.2, e.z, e.a > 1 ? 3 : 1.8)
+          break
+        case 'crit':
         case 'throw':
         case 'smash': {
           // contact now. The blast comes when the freeze ends and he flies: rings that stand across his way
           const c = f ? this.palOf(world.fighters[e.src ?? -1] ?? f) : HIT
-          const big = e.kind === 'smash'
-          v.hit(e.x, e.y + 1, e.z, big ? 1.2 : 0.8, c)
+          const big = e.kind !== 'throw', crit = e.kind === 'crit'
+          v.hit(e.x, crit ? e.y : e.y + 1, e.z, crit ? 1.5 : big ? 1.2 : 0.8, crit ? GOLD : c)
+          if (crit) for (let k = 0; k < 16; k++) {
+            const a = (k / 16) * Math.PI * 2 + S() * 0.2, b = S() * 0.9, cb = Math.cos(b), dx = Math.cos(a) * cb, dz = Math.sin(a) * cb, dy = Math.sin(b), q = 9 + S() * 4
+            h.cards.streak.add(e.x + dx * 0.5, e.y + dy * 0.5, e.z + dz * 0.5, { life: 0.42, w0: 0.14, w1: 0.02, h0: 1.2, h1: 2.8, a: [2, 1.8, 1.2], b: [1.2, 0.7, 0.15], mode: MODE.ALONG, ax: dx, ay: dy, az: dz, vx: dx * q, vy: dy * q, vz: dz * q, add: 0.8 })
+          }
           if (f) this.later.push({ t: Math.max(0.03, f.hitstop / 60), run: () => {
             const l = Math.hypot(f.vel.x, f.vel.y, f.vel.z) || 1, ux = f.vel.x / l, uy = f.vel.y / l, uz = f.vel.z / l
             const x = f.pos.x, y = f.pos.y + 0.9, z = f.pos.z

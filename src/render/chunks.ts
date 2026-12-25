@@ -187,7 +187,7 @@ export class ChunkView {
   }
 
   onEvents(events: readonly SimEvent[]): void {
-    for (const e of events) if (e.kind === 'shatter' || e.kind === 'collapse' || e.kind === 'impact' || e.kind === 'splat' || e.kind === 'groundbounce' || e.kind === 'bodyhit') this.queue.push(e)
+    for (const e of events) if (e.kind === 'shatter' || e.kind === 'collapse' || e.kind === 'impact' || e.kind === 'splat' || e.kind === 'groundbounce' || e.kind === 'crash' || e.kind === 'bodyhit') this.queue.push(e)
   }
 
   /** Find how a chunk looks: the part of the map it was cut from. */

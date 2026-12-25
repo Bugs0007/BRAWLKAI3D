@@ -3,7 +3,7 @@
 // Keys: WASD move, Space jump, Shift move, C slide /
 // ground pound / drop, Caps Lock (or X) block, LMB light, RMB heavy (hold to charge),
 // Q or middle mouse: lock on an enemy. E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
-// 3 / 4 defence skills, wheel zooms.
+// 3 / 4 defence skills, wheel zooms, G first person.
 import { BTN, quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
 
 export class KeyboardMouse {
@@ -18,6 +18,8 @@ export class KeyboardMouse {
   onZoom: (d: number) => void = () => {}
   /** Q or middle mouse: lock on an enemy */
   onLock: () => void = () => {}
+  /** G: first person or behind the hero */
+  onView: () => void = () => {}
   /** false moves right after the lock are ignored */
   private skip = 0
   private usual = 20
@@ -29,6 +31,7 @@ export class KeyboardMouse {
       this.keys.add(e.code)
       if (!e.repeat) this.taps.add(e.code)
       if (e.code === 'KeyQ' && !e.repeat) this.onLock()
+      if (e.code === 'KeyG' && !e.repeat) this.onView()
     })
     window.addEventListener('keyup', e => this.keys.delete(e.code))
     window.addEventListener('blur', () => {

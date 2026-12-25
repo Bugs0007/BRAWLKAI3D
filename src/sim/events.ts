@@ -33,6 +33,9 @@ export type EventKind =
   | 'hit' // a = damage dealt
   | 'block'
   | 'guardbreak'
+  | 'crit' // a critical hit: f is blown away. a = damage
+  | 'sky' // f flies to another island. a = ticks of the flight. src: who sent him there, or -1: f leaps after his enemy
+  | 'crash' // he comes down on the ground
   | 'smash' // last hit of an air combo throws f far. src = attacker
   | 'throw' // a hard hit sends f flying, a = speed. src = attacker
   | 'through' // a thrown body goes through a wall: a = its speed

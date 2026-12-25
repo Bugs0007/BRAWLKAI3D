@@ -24,6 +24,8 @@ export const THROW = {
   heavy: { speed: 28, up: 5, time: 60, smash: 44, angles: WIDE },
   /** last hit of the air combo */
   smash: { speed: 31, up: 3.5, time: 66, smash: 66, angles: WIDE },
+  /** a critical hit: far, flat, through everything */
+  crit: { speed: 33, up: 6.5, time: 90, smash: 96, angles: WIDE },
   /** the hit that knocks out, and the one that ends the match */
   ko: { speed: 24, up: 7, time: 60, smash: 40, angles: NEAR },
   final: { speed: 33, up: 9, time: 90, smash: 70, angles: WIDE },

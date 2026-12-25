@@ -38,9 +38,9 @@ export function comboDmg(t: Fighter): number {
 export const comboStun = (t: Fighter, n: number): number =>
   t.cmbT <= BREAK.stunFrom ? n : Math.max(4, Math.round(n * Math.max(BREAK.stunMin, 1 - (t.cmbT - BREAK.stunFrom) / 200)))
 
-export const canBreak = (f: Fighter): boolean => held(f) && f.downT <= 0 && f.cmbT >= BREAK.minT && f.brkCd <= 0 && f.power >= BREAK.cost && f.act !== ACT.DEAD
+export const canBreak = (f: Fighter): boolean => f.crit === 0 && held(f) && f.downT <= 0 && f.cmbT >= BREAK.minT && f.brkCd <= 0 && f.power >= BREAK.cost && f.act !== ACT.DEAD
 
-export const canSlip = (f: Fighter): boolean => held(f) && f.downT <= 0 && f.cmbT >= BREAK.slipT && f.brkCd <= 0 && f.mana >= BREAK.slipMana && f.act !== ACT.DEAD
+export const canSlip = (f: Fighter): boolean => f.crit === 0 && held(f) && f.downT <= 0 && f.cmbT >= BREAK.slipT && f.brkCd <= 0 && f.mana >= BREAK.slipMana && f.act !== ACT.DEAD
 
 /** Once per tick for every fighter, before his move. dx, dz: world direction of the move keys (0, 0: none). */
 export function comboTick(w: World, f: Fighter, pressed: number, dx = 0, dz = 0): void {
@@ -50,6 +50,7 @@ export function comboTick(w: World, f: Fighter, pressed: number, dx = 0, dz = 0)
     f.cmbT = f.cmbN = f.cmbFree = 0
     return
   }
+  if (f.crit > 0) return
   if (!held(f)) {
     f.cmbFree += 1
     if (f.cmbFree > BREAK.gap) f.cmbT = f.cmbN = 0

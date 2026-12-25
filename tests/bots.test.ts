@@ -5,11 +5,11 @@ import { navIsle } from '../src/sim/level/nav'
 import { createWorld, step } from '../src/sim/world'
 
 describe('a duel of bots', () => {
-  it('goes to other islands, comes together again, and takes buildings down', () => {
-    let demolish = 0, solid = 0, pads = 0, apart = 0, high = 0
+  it('goes to other islands with a critical hit only, comes together again, and takes buildings down', () => {
+    let demolish = 0, solid = 0, pads = 0, sky = 0, falls = 0, apart = 0, high = 0
     const isles = new Set<number>()
     for (const [a, b, seed] of [['ember', 'boulder', 5], ['gale', 'tide', 6]] as const) {
-      const w = createWorld({ seed, killLimit: 0, map: 'sky-temple', fighters: [{ hero: a, bot: 90, team: 0, spawn: 0 }, { hero: b, bot: 90, team: 1, spawn: 4 }] })
+      const w = createWorld({ seed, killLimit: 0, crit: 0.2, map: 'sky-temple', fighters: [{ hero: a, bot: 90, team: 0, spawn: 0 }, { hero: b, bot: 90, team: 1, spawn: 4 }] })
       for (let t = 0; t < 7200; t++) {
         step(w, [NO_INPUT, NO_INPUT])
         const [f, g] = w.fighters as [(typeof w.fighters)[0], (typeof w.fighters)[0]]
@@ -20,11 +20,16 @@ describe('a duel of bots', () => {
           if (e.kind === 'demolish') demolish++
           if (e.kind === 'solid') solid++
           if (e.kind === 'pad') pads++
+          if (e.kind === 'sky' && e.src! >= 0) sky++
+          if (e.kind === 'fall') falls++
         }
       }
     }
     expect(isles.size).toBeGreaterThanOrEqual(3)
-    expect(pads).toBeGreaterThan(4)
+    expect(sky).toBeGreaterThan(2)
+    // a pad is only for the way back to an enemy who is somewhere else
+    expect(pads).toBeLessThan(sky + 3)
+    expect(falls).toBeLessThan(3)
     expect(solid).toBeGreaterThan(60)
     expect(demolish).toBeGreaterThan(1)
     expect(apart).toBeLessThan(14400 * 0.25)

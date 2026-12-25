@@ -2,12 +2,13 @@
 import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { Director } from '../src/render/director'
+import { ACT } from '../src/sim/fighter'
 import { NO_INPUT } from '../src/sim/input'
 import { raycast, terrainAt } from '../src/sim/physics/geom'
 import { createWorld, step } from '../src/sim/world'
 
 function film(a: string, b: string, seed: number, sec: number) {
-  const w = createWorld({ seed, map: 'sky-temple', killLimit: 0, fighters: [{ hero: a, bot: 80, team: 0, spawn: 0 }, { hero: b, bot: 80, team: 1, spawn: 4 }] } as never)
+  const w = createWorld({ seed, map: 'sky-temple', killLimit: 0, crit: 0.2, fighters: [{ hero: a, bot: 80, team: 0, spawn: 0 }, { hero: b, bot: 80, team: 1, spawn: 4 }] } as never)
   let r = seed * 7919
   const d = new Director(() => (r = (r * 16807) % 2147483647) / 2147483647)
   const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 500)
@@ -17,15 +18,25 @@ function film(a: string, b: string, seed: number, sec: number) {
   }
   const ground = (x: number, z: number): number => terrainAt(w.geo.hf, x, z)?.h ?? -40
   const at = (i: number, out: THREE.Vector3): THREE.Vector3 => out.copy(w.fighters[i]!.pos as THREE.Vector3)
-  const s = { n: 0, lead: 0, both: 0, clearLead: 0, jump: 0, under: 0, nan: 0, slow: 0, kinds: {} as Record<string, number>, miss: {} as Record<string, number>, cuts: 0, sec }
+  const s = { n: 0, lead: 0, both: 0, clearLead: 0, jump: 0, under: 0, nan: 0, slow: 0, eyes: 0, looks: 0, dead: 0, kinds: {} as Record<string, number>, miss: {} as Record<string, number>, cuts: 0, sec }
   const last = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Vector3()
-  let cuts = 0, acc = 0
+  let cuts = 0, acc = 0, was = false
   for (let k = 0; k < sec * 60; k++) {
     for (acc += d.time; acc >= 1; acc--) {
       step(w, [NO_INPUT, NO_INPUT])
       d.onEvents(w.events, w)
     }
     d.update(w, at, 1 / 60, cam, clear, ground)
+    // first person: pov.ts holds the camera
+    if (d.pov) {
+      s.eyes++
+      if (w.fighters[d.who]!.act === ACT.DEAD) s.dead++
+      s.looks += was ? 0 : 1
+      was = true
+      cuts = -1
+      continue
+    }
+    was = false
     s.n++
     const on = (i: number): boolean => {
       v.copy(w.fighters[i]!.pos as THREE.Vector3)
@@ -44,7 +55,7 @@ function film(a: string, b: string, seed: number, sec: number) {
     if (clear(q, v.divideScalar(l || 1), l) >= l - 0.4) s.clearLead++
     if (!Number.isFinite(cam.position.x + cam.quaternion.w + cam.fov)) s.nan++
     if (cam.position.y < ground(cam.position.x, cam.position.z)) s.under++
-    if (d.cuts === cuts && k > 0) s.jump = Math.max(s.jump, cam.position.distanceTo(last))
+    if (d.cuts === cuts && s.n > 1) s.jump = Math.max(s.jump, cam.position.distanceTo(last))
     cuts = d.cuts
     last.copy(cam.position)
     if (d.time < 0.6) s.slow++
@@ -57,15 +68,20 @@ function film(a: string, b: string, seed: number, sec: number) {
 describe('director', () => {
   it.each([['ember', 'tide', 3], ['gale', 'boulder', 5], ['ember', 'gale', 8]] as const)('%s against %s', (a, b, seed) => {
     const s = film(a, b, seed, 90)
-    if (process.env.SHOW) console.log(a, b, JSON.stringify({ lead: s.lead / s.n, both: s.both / s.n, clear: s.clearLead / s.n, jump: s.jump, under: s.under, slow: s.slow / s.n, cutEvery: s.sec / s.cuts, kinds: s.kinds, miss: s.miss }))
+    if (process.env.SHOW) console.log(a, b, JSON.stringify({ lead: s.lead / s.n, both: s.both / s.n, clear: s.clearLead / s.n, jump: s.jump, under: s.under, slow: s.slow / s.n, cutEvery: s.sec / s.cuts, eyes: s.eyes / (s.n + s.eyes), looks: s.looks, kinds: s.kinds, miss: s.miss }))
+    // a good part of the film is seen through their eyes, in short looks
+    expect(s.eyes / (s.n + s.eyes)).toBeGreaterThan(0.12)
+    expect(s.eyes / (s.n + s.eyes)).toBeLessThan(0.5)
+    expect(s.eyes / 60 / s.looks).toBeLessThan(6.5)
+    expect(s.dead).toBe(0)
     expect(s.nan).toBe(0)
     expect(s.under).toBe(0)
     expect(s.lead / s.n).toBeGreaterThan(0.9)
     expect(s.both / s.n).toBeGreaterThan(0.55) // big throws take them far apart
     expect(s.clearLead / s.n).toBeGreaterThan(0.85)
     expect(s.jump).toBeLessThan(1.1)
-    expect(s.sec / s.cuts).toBeGreaterThan(1.8) // not a music video
-    expect(s.sec / s.cuts).toBeLessThan(6)
+    expect(s.sec / s.cuts).toBeGreaterThan(3.4) // calm: the camera travels, and then it rests
+    expect(s.sec / s.cuts).toBeLessThan(9)
     expect(Object.keys(s.kinds).length).toBeGreaterThan(5)
   }, 120000)
 })

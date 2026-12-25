@@ -15,6 +15,9 @@ import { combat as C, heroCombat } from '../../sim/combat/tuning'
 import { MOVE_KINDS } from '../../data/heroes/moves'
 import { Springs } from './actor-springs'
 import { dressHero, neutralForm, wearForm, type FormLook } from './actor-look'
+import { enterPose } from './enter'
+import { RISE_T, risePose } from './rise'
+import { limitJoints } from './limits'
 import type { Ragdoll } from './ragdoll'
 import { lerpParams } from './actor-rig'
 
@@ -35,7 +38,7 @@ export type Play = {
   /** set: the clip position follows this 0..1 value instead of time */
   at?: number
   once?: boolean
-  pose?: 'idle' | 'gait' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | 'arc' | 'soar' | 'meteor' | MoveName
+  pose?: 'idle' | 'gait' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | 'arc' | 'rise' | 'enter' | 'meteor' | MoveName
   /** seconds to fade from the last pose */
   fade: number
   /** feet stand on the ground: no sole goes under it */
@@ -142,9 +145,9 @@ export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Pl
     case 'knock_fly':
       return p('thrown', 0.08)
     case 'knocked_down':
-      return { clip: 'LayToIdle', at: 0, once: true, fade: 0.12, ground: true }
+      return p('rise', 0.12, true)
     case 'getup':
-      return { clip: 'LayToIdle', at: clamp(t / 0.85, 0, 1), once: true, fade: 0.1, ground: true }
+      return p('rise', 0.1, true)
     case 'ko':
       return { clip: 'Death01', rate: 1.35, once: true, fade: 0.08, ground: true }
     case 'victory':
@@ -387,10 +390,15 @@ export class Actor {
   /** knocked out: the ragdoll sets the pose (see ragdoll.ts) */
   rag: Ragdoll | null = null
   private limp = false
-  /** on a wind pad flight: how far, 0..1. -1: no */
-  ride = -1
+  /** seconds of his entrance before a fight, -1: not now. still: all wait for the fight */
+  enter = -1
+  still = false
+  /** how he lay when the ragdoll ended: +1 on the back, -1 on the belly */
+  lie = 1
   private readonly ragOut = new Bones()
   private readonly ragMix = new Bones()
+  private readonly rolls = new Float64Array(4).fill(9)
+  private readonly ragLast = new Bones()
   private readonly ragRot = new Float64Array(NB * 4)
 
   /** World matrix of a joint after the last update(). False when the model is not loaded or the joint does not exist. */
@@ -499,7 +507,10 @@ export class Actor {
     }
     const mv = currentMove(f)
     const kind = mv ? MOVE_KINDS[f.atkK]! : 'light'
-    this.drive(toAnimIn(f, yawRate), dt, { yaw, pitch, limb: mv?.hits[0]?.limb ?? 'rh', slot: mv ? (kind === 'light' || kind === 'airLight' ? `${kind}${f.atkI}` : kind) : '', stop: f.hitstop > 0 })
+    const ai = toAnimIn(f, yawRate)
+    // before the fight nobody has touched the ground yet: they stand
+    if (this.still) Object.assign(ai, { grounded: true, move: 'ground', vx: 0, vy: 0, vz: 0 })
+    this.drive(ai, dt, { yaw, pitch, limb: mv?.hits[0]?.limb ?? 'rh', slot: mv ? (kind === 'light' || kind === 'airLight' ? `${kind}${f.atkI}` : kind) : '', stop: f.hitstop > 0 })
   }
 
   /** One frame from plain numbers. Labs and tests call this without a sim. */
@@ -526,7 +537,7 @@ export class Actor {
     this.air += ((i.grounded ? 0 : 1) - this.air) * near(step, 16)
     // --- what plays
     let play = pickPlay(state, this.machine.t, i, body.leg)
-    if (this.ride >= 0 && !i.grounded && (state === 'jump' || state === 'jump2' || state === 'fall')) play = { pose: 'soar', fade: 0.2 }
+    if (this.enter >= 0) play = { pose: 'enter', fade: 0.12, ground: true }
     const id = play.clip ?? play.pose!
     // the three parts of a cast are one time line
     const restart = state !== this.lastState && (play.once === true || play.pose === 'attack' || (play.pose === 'cast' && (state === 'cast_wind' || !this.lastState.startsWith('cast'))))
@@ -584,7 +595,7 @@ export class Actor {
     let show = limp ? this.ragPose(this.rag!) : this.out
     if (!limp && this.rag && this.rag.rise > 0) {
       // he gets up from where he lies
-      this.rag.rise = Math.max(0, this.rag.rise - step / 0.38)
+      this.rag.rise = Math.max(0, this.rag.rise - step / 0.24)
       show = this.ragMix.copy(this.out).blend(this.ragOut, smooth(this.rag.rise))
     }
     if (this.limp && !limp && !(this.rag && this.rag.rise > 0)) {
@@ -599,8 +610,16 @@ export class Actor {
     body.forward(show)
     if (show !== this.out) {
       // the ragdoll has met the floor already
-    } else if (play.ground && i.grounded && state !== 'ko' && state !== 'knocked_down') body.plant(this.out, Math.max(0, this.sink) * body.leg, 0, 0)
+    } else if (play.ground && i.grounded && state !== 'ko' && state !== 'knocked_down' && !(state === 'getup' && this.machine.t < RISE_T * 0.5)) body.plant(this.out, Math.max(0, this.sink) * body.leg, 0, 0)
     else if (play.ground) this.floor(body)
+    // no joint goes where a joint cannot go, whatever moved it: pose, blend, blow or ragdoll
+    limitJoints(body, show, this.rolls)
+    if (limp) {
+      this.steady(show, dt)
+      limitJoints(body, show)
+    }
+    this.ragLast.copy(show)
+    body.forward(show)
     // --- to three.js
     for (let b = 0; b < NB; b++) this.bones[b]!.quaternion.fromArray(show.q as unknown as number[], b * 4)
     this.bones[0]!.position.fromArray(show.hips as unknown as number[])
@@ -661,6 +680,31 @@ export class Actor {
     this.shown.copy(this.out)
     if (dt > 0) this.shownDt = dt
     void step
+  }
+
+  /**
+   * No joint jumps. Where the limits leave two ways (an arm that passes over the shoulder can turn to either side) the ragdoll would
+   * change from one to the other in one frame; a real joint needs time for that.
+   */
+  private steady(b: Bones, dt: number): void {
+    const L = this.ragLast.q, k = 1 - Math.exp(-dt / 0.03)
+    for (let i = 0; i < NB; i++) {
+      const n = i * 4
+      const c = Math.min(1, Math.abs(L[n]! * b.q[n]! + L[n + 1]! * b.q[n + 1]! + L[n + 2]! * b.q[n + 2]! + L[n + 3]! * b.q[n + 3]!))
+      const a = 2 * Math.acos(c)
+      if (a > 1e-4) qNlerp(b.q, n, L, n, b.q, n, Math.min(k, ((i === 0 ? 24 : 13) * dt) / a))
+    }
+  }
+
+  /** The figure is turned by -a about the vertical axis at the moment he begins to get up: the pose in which he lies turns back, so nothing jumps. */
+  turnRag(a: number): void {
+    const o = this.ragOut
+    qAngles(bq, 0, 0, a, 0)
+    for (let n = 0; n < 4; n++) cq[n] = o.q[n]!
+    qMul(o.q, 0, bq, 0, cq, 0)
+    const c = Math.cos(a), s = Math.sin(a), x = o.hips[0]!, z = o.hips[2]!
+    o.hips[0] = c * x + s * z
+    o.hips[2] = -s * x + c * z
   }
 
   /** World rotations of the ragdoll as a pose of this skeleton. Fingers, hands and feet keep their own small angles. */
@@ -795,25 +839,12 @@ export class Actor {
         this.flight(o, i, 0.03)
         break
       }
-      case 'soar': {
-        const k = this.ride < 0 ? 1 : this.ride
-        const hs = Math.hypot(i.vx, i.vz)
-        // thrown up like an arrow with one turn about the long axis, then flat on the wind, then the feet reach for the ground
-        const line = smooth(k / 0.22), end = smooth((k - 0.66) / 0.26)
-        lerpParams(o, movePose(h, 'follow', this.side), movePose(h, 'fly'), line)
-        // arms open wide in the middle of the flight
-        const open = line * (1 - end) * (0.6 + 0.4 * Math.sin(this.clock * 2.2))
-        o[AT.hr]! += 0.42 * open
-        o[AT.hl]! -= 0.42 * open
-        o[AT.hr + 1]! += 0.55 * open + 0.04 * Math.sin(this.clock * 13)
-        o[AT.hl + 1]! += 0.55 * open + 0.04 * Math.sin(this.clock * 12 + 1)
-        lerpParams(o, o, movePose(h, 'fall', this.side), end)
-        this.whole(o, (1 - end) * clamp(Math.atan2(hs, i.vy) * (0.55 + 0.45 * line), 0, 1.75))
-        o[AT.R + 1]! += Math.PI * 2 * smooth(k / 0.2) * this.side
-        o[AT.fr + 1]! += 0.05 * Math.sin(this.clock * 8)
-        o[AT.fl + 1]! += 0.05 * Math.sin(this.clock * 7 + 2)
+      case 'enter':
+        if (!enterPose(o, h, this.enter)) victoryPose(o, h, this.enter)
         break
-      }
+      case 'rise':
+        risePose(o, h, this.lie, state === 'getup' ? clamp((t - 0.08) / (RISE_T - 0.08), 0, 1) : 0, this.clock)
+        break
       case 'meteor': {
         // the landing smash, each hero in an own way
         const down = Math.atan2(Math.hypot(i.vx, i.vz), i.vy)

@@ -171,6 +171,12 @@ export type Fighter = {
   jugT: number // ticks since the last juggle hit
   counterT: number // ticks left in which a block allows a guard counter
   downT: number // ticks lying down after a hard landing
+  crit: number // blown away by a critical hit: 0 no, 1 flies, 2 lies, 3 gets up, 4 flies to another island (combat/crit.ts)
+  critT: number // ticks in this part
+  critD: number // 1: he has hit the ground in this flight
+  /** a flight over the void to another island: start, end, ticks so far (0 = none; below 0: he waits to leap after the other one), length */
+  arc: { x: number; y: number; z: number; tx: number; ty: number; tz: number; n: number; t: number }
+  critW: number // tick from which the next hit on him has a chance to be critical
   wakeT: number // ticks of get-up invulnerability
   reactDir: number // last hit: 0 front 1 right 2 back 3 left (relative to facing)
   reactH: number // last hit height: 0 low 1 mid 2 high
@@ -376,6 +382,11 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     jugT: 0,
     counterT: 0,
     downT: 0,
+    crit: 0,
+    critT: 0,
+    critD: 0,
+    arc: { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, n: 0, t: 0 },
+    critW: 0,
     wakeT: 0,
     reactDir: 0,
     reactH: 1,

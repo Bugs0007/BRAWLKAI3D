@@ -5,7 +5,7 @@ A 3D third-person arena brawler that runs in the browser. It is the 3D sister of
 - **Movement:** supernatural "flow" movement: slide, double jump, wall run, wall kick, and element Shift moves for the four original Elementalists.
 - **Combat:** 3-hit light string, charged heavy bolt, guard, power orbs that add form layers, E / F / R / V kits per hero.
 - **Living terrain:** fire that spreads, craters, stone and ice walls, explosive props, a wooden building that burns.
-- **Heroes:** 20 data-driven heroes. 4 original (EMBER, TIDE, BOULDER, GALE) and 16 anime heroes ported from the 2D game.
+- **Heroes:** EMBER, TIDE, BOULDER and GALE. Other heroes are in work and hidden. Add `&allheroes` to the address to open them.
 - **Tech:** TypeScript, Vite, three.js (WebGPU with a WebGL2 fallback). The game logic is our own deterministic simulation.
 
 Status: playtest build. It is playable, but many parts are approximations. See `docs/PROGRESS.md` and `docs/ROSTER.md`.
@@ -25,7 +25,7 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 |---|---|
 | `/` | Start menu (mouse) |
 | `/?mode=train&hero=naruto&foe=sasuke` | Training room: dummy, hero switch, zero cooldowns, hitboxes, slow motion |
-| `/?mode=1v1&hero=goku` | 1v1 against a bot |
+| `/?mode=1v1&hero=ember` | 1v1 against a bot |
 | `/?mode=watch&hero=ember&foe=gale` | Two bots fight, film camera. After the fight: CINEMATIC REPLAY |
 | `/?mode=replay&id=...` | A finished duel as a film (menu: REPLAYS). DOWNLOAD writes a 1080p MP4 |
 | `/?mode=2v2&hero=zoro` or `3v3` | Team match |
@@ -40,6 +40,7 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 |---|---|
 | W A S D | Move. Hold W to sprint. |
 | Mouse | Aim and camera. Wheel zooms. |
+| G | First person, or the camera behind the hero. |
 | Space | Jump. Twice: double jump. Next to a wall: wall kick. |
 | Shift | Shift move (element move, flight, blink or rush, by hero) |
 | Caps Lock (or X) | Block |

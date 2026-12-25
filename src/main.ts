@@ -17,9 +17,11 @@
 //   ?script=golden                  drive all fighters with the golden input script
 //   ?golden                         also compute the golden hash into __brawlkai.golden
 //   ?body=code                      old code-built bodies instead of the MakeHuman bodies
+import { CRIT } from './sim/combat/crit'
 import { startApp, type Probe } from './render/app'
 import { showMenu } from './render/menu'
 import { initialTier } from './render/quality'
+import { PLAYABLE } from './data/heroes'
 import { HERO_IDS, type HeroId } from './sim/movement/tuning'
 import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent, goldenPre } from './sim/script'
 import { NO_INPUT } from './sim/input'
@@ -50,26 +52,31 @@ function goldenHash(): string {
   return snapshotHash(w)
 }
 
+/** ?crit=0..1: dev */
+const critChance = params.has('crit') ? Number(params.get('crit')) : CRIT.chance
+
 function setup(): WorldSetup {
   if (params.get('script') === 'golden') return GOLDEN_SETUP
   const h = params.get('hero')
-  const hero: HeroId = HERO_IDS.includes(h as HeroId) ? (h as HeroId) : 'ember'
+  const open = params.has('allheroes') ? HERO_IDS : PLAYABLE
+  const hero: HeroId = open.includes(h as HeroId) ? (h as HeroId) : 'ember'
   const labRaw = params.get('lab')
   const botParam = params.get('bot')
   const skill = botParam !== null ? Number(botParam) : labRaw ? 0 : 0.7
   const fighters: WorldSetup['fighters'] = [{ hero, team: 0, spawn: 0 }]
   const bot = Math.round(Math.min(1, Math.max(0.05, skill || 0.7)) * 100)
   // bots play the heroes that have a finished model (the first four)
-  const pool = HERO_IDS.slice(0, 4)
+  const pool = PLAYABLE
   const pick = (k: number): HeroId => pool[(Math.max(0, pool.indexOf(hero)) + k) % pool.length]!
   const mode = params.get('mode')
   if (mode === 'watch') {
     const foe = params.get('foe')
-    const second: HeroId = HERO_IDS.includes(foe as HeroId) ? (foe as HeroId) : pick(1)
+    const second: HeroId = open.includes(foe as HeroId) ? (foe as HeroId) : pick(1)
     const level = botParam !== null ? bot : 90
     return {
       killLimit: Math.min(10, Math.max(1, Number(params.get('ko') ?? 3) | 0)),
       // every fight is a new one; ?seed=n repeats one
+      crit: critChance,
       seed: params.has('seed') ? Number(params.get('seed')) | 0 : (Math.random() * 2 ** 31) | 0,
       map: params.get('map') ?? 'sky-temple',
       fighters: [{ hero, bot: level, team: 0, spawn: 0 }, { hero: second, bot: level, team: 1, spawn: 4 }],
@@ -86,9 +93,9 @@ function setup(): WorldSetup {
     fighters.push({ hero: 'tide', bot: 0, team: 1, spawn: 4 })
   } else if (mode === 'train') {
     const foe = params.get('foe')
-    fighters.push({ hero: HERO_IDS.includes(foe as HeroId) ? (foe as HeroId) : pick(1), bot: 0, team: 1, spawn: 4 })
+    fighters.push({ hero: open.includes(foe as HeroId) ? (foe as HeroId) : pick(1), bot: 0, team: 1, spawn: 4 })
   } else if (skill > 0) fighters.push({ hero: pick(1), bot, team: 1, spawn: 4 })
-  return { killLimit: labRaw || mode === 'train' || mode === 'tutorial' ? 0 : fighters.length === 2 ? 5 : 10, // 1v1: health is 3.5 times, so five knock-outs are a full match
+  return { crit: labRaw || mode === 'tutorial' ? 0 : critChance, killLimit: labRaw || mode === 'train' || mode === 'tutorial' ? 0 : fighters.length === 2 ? 5 : 10, // 1v1: health is 3.5 times, so five knock-outs are a full match
      seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'sky-temple'), fighters }
 }
 
@@ -100,7 +107,7 @@ async function replay(): Promise<void> {
   if (!r && params.has('seed')) {
     const p = new URLSearchParams(location.search)
     const hero = p.get('hero') as HeroId, foe = p.get('foe') as HeroId
-    r = { id: 'seed', v: SIM_VERSION, when: Date.now(), ticks: 5 * 3600, hash: '', kills: [0, 0], win: -1, setup: { killLimit: Math.max(1, Number(p.get('ko') ?? 3)), seed: Number(p.get('seed')) | 0, map: 'sky-temple', fighters: [{ hero, bot: 90, team: 0, spawn: 0 }, { hero: foe, bot: 90, team: 1, spawn: 4 }] } }
+    r = { id: 'seed', v: SIM_VERSION, when: Date.now(), ticks: 5 * 3600, hash: '', kills: [0, 0], win: -1, setup: { killLimit: Math.max(1, Number(p.get('ko') ?? 3)), seed: Number(p.get('seed')) | 0, crit: critChance, map: 'sky-temple', fighters: [{ hero, bot: 90, team: 0, spawn: 0 }, { hero: foe, bot: 90, team: 1, spawn: 4 }] } }
   }
   if (!r) {
     location.href = location.pathname

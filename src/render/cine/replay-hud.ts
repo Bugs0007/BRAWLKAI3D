@@ -1,13 +1,13 @@
 // The page of a replay: the picture with its bars and titles, and a control strip that hides when the mouse rests.
 import type * as THREE from 'three/webgpu'
 import { sound } from '../../audio/sound'
-import { formDef } from '../../sim/abilities/forms'
 import type { SimEvent } from '../../sim/events'
 import type { World } from '../../sim/world'
 import type { MatchHud } from '../watch-hud'
 import { title } from '../ui/glyphs'
 import { el, injectTheme } from '../ui/theme'
 import type { Cine } from './cine'
+import { speak } from '../master'
 import { Overlay } from './overlay'
 import { canSave, download, saveFilm } from './save'
 
@@ -27,6 +27,9 @@ const CSS = `
 #bk-film .warn{position:absolute;left:50%;top:calc(8.5vh + 12px);transform:translateX(-50%);padding:8px 16px;background:rgba(60,20,16,.9);font-weight:700;font-size:13px;box-shadow:0 0 0 1px rgba(255,140,90,.6)}
 `
 const REST = 2200
+
+/** dev: a test turns the film by hand and wants to see the titles */
+const HAND = new URLSearchParams(location.search).has('hand')
 
 export class ReplayHud implements MatchHud {
   paused = false
@@ -48,6 +51,8 @@ export class ReplayHud implements MatchHud {
     this.root.appendChild(c)
     this.g = c.getContext('2d')!
     this.overlay = new Overlay(cine)
+    // the voice of the browser cannot be recorded: the file has the lines, but not the voice
+    if (!making) this.overlay.master.onLine = speak
     this.end = el('div', 'end', '', this.root)
     this.end.hidden = true
     this.strip = el('div', 'strip', '', this.root)
@@ -125,15 +130,13 @@ export class ReplayHud implements MatchHud {
       sound.game = true
       sound.onEvents(events, w, this.camera)
     }
-    for (const e of events) if (e.kind === 'transform') {
-      const f = w.fighters[e.f], n = f && formDef(f)?.name
-      if (n && f.clone === 0) this.overlay.say(n, f.hero)
-    }
+    this.overlay.world = w
+    this.overlay.master.onEvents(events, w, this.cine.skip > 0)
   }
 
   updateCombat(w: World): void {
     if (this.camera) sound.update(w, this.camera, this.paused)
-    if (this.making) return
+    if (this.making && !HAND) return
     const c = this.g.canvas, k = Math.min(devicePixelRatio, 1.5), W = Math.round(innerWidth * k), H = Math.round(innerHeight * k)
     if (c.width !== W || c.height !== H) {
       c.width = W
@@ -169,7 +172,7 @@ export class ReplayHud implements MatchHud {
     })
     try {
       const b = await saveFilm({
-        frame, seconds: this.cine.script.seconds + 5, stopped: () => stop, size,
+        frame, seconds: this.cine.script.seconds + 10, stopped: () => stop, size,
         compose: (g, w, h) => {
           g.drawImage(picture, 0, 0, w, h)
           this.overlay.paint(g, w, h)

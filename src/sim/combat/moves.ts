@@ -17,6 +17,7 @@ import { hurtWorld } from '../level/living'
 import { deal, alive } from './combat'
 import { lockOn } from '../abilities/engine'
 import { punchRocks, thump } from '../abilities/rocks'
+import { blowAway } from './crit'
 import { hangUp } from '../physics/launch'
 import { stopTicks, THROW, throwFar } from '../physics/throw'
 
@@ -439,6 +440,11 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     emitFx(w, t, f, cx, cy, cz, dmg)
     return
   }
+  if (t.crit > 0) {
+    f.strN = 0
+    emitFx(w, t, f, cx, cy, cz, dmg)
+    return
+  }
   if (t.hp + t.formHp >= before && t.act !== ACT.STAGGER && t.state !== 'launched') return // guarded or armoured: no reaction change
   if (m.kind === 'light') {
     f.strN = f.strV === t.id ? f.strN + 1 : 1
@@ -502,7 +508,8 @@ export const SMASH = THROW.smash
 
 /** The end of an air combo. When a wall or a house stands a little to the side, the throw goes there: it is the better show. */
 export function smash(w: World, f: Fighter, t: Fighter, fx: number, fz: number): void {
-  throwFar(w, t, fx, fz, SMASH)
+  if (w.crit > 0) blowAway(w, f, t, fx, fz, SMASH) // the same journey: he flies, crashes, gets up
+  else throwFar(w, t, fx, fz, SMASH)
   t.smash = SMASH.time
   t.hitstop = Math.max(t.hitstop, 15)
   f.hitstop = Math.max(f.hitstop, 13)

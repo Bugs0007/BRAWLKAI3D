@@ -58,8 +58,8 @@ export class Cine extends Director {
       const near = Math.max(0, 1 - this.p.distanceTo(this.q.set(e.x, e.y, e.z)) / 34)
       switch (e.kind) {
         case 'hitfx': this.jolt = Math.min(1, this.jolt + (0.10 + Math.min(0.4, e.a / 110)) * near); if (e.a > 40) this.punch = 1; break
-        case 'smash': case 'throw': this.jolt = Math.min(1, this.jolt + 0.6 * near); this.punch = 1; break
-        case 'through': case 'splat': this.jolt = Math.min(1.1, this.jolt + 0.9 * near); break
+        case 'smash': case 'throw': case 'crit': this.jolt = Math.min(1, this.jolt + 0.6 * near); this.punch = 1; break
+        case 'through': case 'splat': case 'crash': this.jolt = Math.min(1.1, this.jolt + 0.9 * near); break
         case 'solid': this.jolt = Math.min(1, this.jolt + 0.2 * near); break
         case 'demolish': case 'transform': this.jolt = Math.min(1.1, this.jolt + 0.8 * near); break
         case 'pound': case 'dragon': case 'blast': this.jolt = Math.min(1, this.jolt + Math.min(0.6, 0.15 + e.a * 0.05) * near); break
@@ -75,9 +75,22 @@ export class Cine extends Director {
   }
 
   /** Before the ticks of a frame: how fast time runs now, and whether ticks are left out. dt: real seconds. */
+  /** the entrance of the fighters before the first picture: hero, seconds, length, side. null: the film runs (entrance.ts) */
+  card: { hero: string; t: number; len: number; right: boolean } | null = null
+  /** film time at which the fight began */
+  opened = 0
+
   pace(tick: number, dt: number): void {
     const S = this.script
     this.film += dt
+    if (this.card) {
+      this.skip = 0
+      this.time = 0
+      this.opened = this.film
+      // dark for a blink at the end
+      this.fade = Math.max(0, 1 - this.card.t / 0.3)
+      return
+    }
     this.skip = 0
     if (tick >= S.to) {
       this.time = 0.25
@@ -96,7 +109,7 @@ export class Cine extends Director {
         this.leaving = next[0]
         this.fade = 1
       }
-    } else this.fade = Math.max(0, this.fade - dt / (this.film < 1 ? 0.9 : 0.24))
+    } else this.fade = Math.max(0, this.fade - dt / (this.film - this.opened < 1 ? 0.9 : 0.24))
   }
 
   /** Place of a fighter at any tick, smoothed over the ticks around it: the camera does not copy every step. */

@@ -1,7 +1,7 @@
 // Title screen: logo, hero select, mode, map, settings and controls. Shown when
 // the page is opened with no address options. It sits over the running game and
 // starts a match by loading the page with the chosen options.
-import { HERO_DEFS, HERO_IDS } from '../data/heroes'
+import { HERO_DEFS, PLAYABLE } from '../data/heroes'
 import type { Ability } from '../data/heroes/types'
 import { heroHp } from '../sim/combat/tuning'
 import { sound } from '../audio/sound'
@@ -126,9 +126,9 @@ export function showMenu(host: HTMLElement): void {
   fit()
 
   let hero = load('hero', 'ember')
-  if (!HERO_DEFS[hero]) hero = 'ember'
+  if (!PLAYABLE.includes(hero)) hero = 'ember'
   let foe = load('foe', 'tide')
-  if (!HERO_DEFS[foe]) foe = 'tide'
+  if (!PLAYABLE.includes(foe)) foe = 'tide'
   /** watch mode: which corner the next hero card fills */
   let corner: 0 | 1 = 0
   let mode = load('mode', tutorialDone() ? '1v1' : 'tutorial') // new players start with the lessons
@@ -184,19 +184,9 @@ export function showMenu(host: HTMLElement): void {
 
   // --- heroes ---
   const heroes = el('div', 'heroes', '', stage)
-  const tabs = el('div', 'tabs', '<div class="bk-h">Choose your fighter</div>', heroes)
+  el('div', 'tabs', '<div class="bk-h">Choose your fighter</div>', heroes)
   const cards = el('div', 'cards', '', heroes)
-  const grid = el('div', 'grid', '', heroes)
   const heroBtns = new Map<string, HTMLButtonElement>()
-  const setTab = (all: boolean): void => {
-    cards.style.display = all ? 'none' : ''
-    grid.style.display = all ? '' : 'none'
-    tabA.classList.toggle('on', !all)
-    tabB.classList.toggle('on', all)
-  }
-  const tabA = button('bk-btn', 'ELEMENTALS', tabs, () => setTab(false))
-  const others = HERO_IDS.filter(i => !ELEMENTALS.includes(i))
-  const tabB = button('bk-btn', `CHALLENGERS · ${others.length}`, tabs, () => setTab(true))
 
   const detail = el('div', 'detail', '', stage)
   const vars = (e: HTMLElement, id: string): void => {
@@ -296,13 +286,6 @@ export function showMenu(host: HTMLElement): void {
     hover(b, id)
     heroBtns.set(id, b)
   })
-  for (const id of others) {
-    const d = HERO_DEFS[id]!
-    const b = button('mini', `${portrait(id, 66)}<span>${d.name}</span><small>${d.anime}</small>`, grid, () => pick(id))
-    hover(b, id)
-    heroBtns.set(id, b)
-  }
-
   // --- modes and map ---
   const modes = el('div', 'modes', '<div class="bk-h">Mode</div>', stage)
   const tiles = el('div', 'tiles', '', modes)
@@ -357,7 +340,6 @@ export function showMenu(host: HTMLElement): void {
   hint = el('div', 'hint', '', stage)
   paintModes()
   paintMaps()
-  setTab(!ELEMENTALS.includes(hero))
   paintHeroes()
   showMoves(hero)
 }

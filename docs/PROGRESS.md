@@ -95,3 +95,5 @@
 - 2026-12-25 (day): world 1.5 times larger, skills that land, Gale cannot lock anybody, landing smash, slip, fluid pose changes, no flat rings in the air, more slow motion. Golden hash changed on purpose.
 - 2026-12-25 (day, 2): watch mode has two new cameras, PLAYER and EYES (src/render/pov.ts).
 - 2026-12-25 (day, 3): readable build-up for all attacks, new motion of blows, air strings with four blows, everything on the islands breaks, bots travel and throw each other into houses, balance buffs, cinematic replays with a shelf and a video file. Golden hash changed on purpose; SIM_VERSION in src/render/cine/tape.ts goes with it.
+- 2026-12-25 (day, 4): critical hits with ragdoll flight, crash and get-up, throws to another island with the attacker after him, joint limits for every pose, first person in matches (key G), old jump pose on the wind pads, bots do not travel for nothing. Golden hash changed on purpose.
+- 2026-12-25 (day, 5): camera that travels instead of cutting, entrances, game master with voice, health bars in replays, new sprints, ragdoll with muscles, more first person in films, unfinished heroes hidden.

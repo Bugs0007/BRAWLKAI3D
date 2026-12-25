@@ -35,6 +35,9 @@ export class SlowMo {
         case 'ko':
           this.ask(mine ? { to: 0.16, sec: 1.15, gap: 0 } : { to: 0.4, sec: near < 14 ? 0.35 : 0, gap: 3 })
           break
+        case 'crit':
+          if (mine) this.ask({ to: 0.14, sec: 0.6, gap: 0.8 })
+          break
         case 'smash':
           if (mine) this.ask({ to: 0.2, sec: 0.42, gap: 1.5 })
           break

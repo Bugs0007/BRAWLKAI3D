@@ -56,6 +56,8 @@ describe('replay', () => {
     const full = writeScript(tape)
     // both views that he asked for are in the film
     expect(full.cuts.some(c => c.kind === 'play') && full.cuts.some(c => c.kind === 'eyes')).toBe(true)
+    const inEyes = full.cuts.filter(c => c.kind === 'eyes').reduce((a, c) => a + c.t1 - c.t0, 0)
+    expect(inEyes / full.to).toBeGreaterThan(0.12)
     const hit = findMoments(tape).find(m => m.kind === 'flight' && m.ti > 0 && full.moments.some(q => q.t === m.t))
     expect(hit).toBeDefined()
     expect(full.speed[hit!.ti]!).toBeLessThan(0.5)

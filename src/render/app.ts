@@ -10,7 +10,11 @@ import type { Cine } from './cine/cine'
 import { filmed, Recorder } from './cine/record'
 import { ReplayHud } from './cine/replay-hud'
 import { Director } from './director'
-import { Pov, type PovMode } from './pov'
+import { EYE } from './fx/cards'
+import { GameMaster, MasterBar } from './master'
+import { Glide } from './glide'
+import { Entrance } from './entrance'
+import { Pov } from './pov'
 import { WatchHud, type MatchHud } from './watch-hud'
 import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
@@ -25,7 +29,8 @@ import { buildArena, type ArenaView } from './arena'
 import { Atmosphere } from './atmosphere'
 import { Post } from './post'
 import { buildWorldView } from './world'
-import { storedPowerCam, storedWallCam, wallYaw } from './wallcam'
+import { ACT } from '../sim/fighter'
+import { firstPerson, rememberFirstPerson, storedPowerCam, storedWallCam, wallYaw } from './wallcam'
 import { PowerMoment } from './fx/awaken'
 import { CameraRig } from './camera'
 import { quantYaw } from '../sim/input'
@@ -160,6 +165,9 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   // watch mode: the mouse stays free, so the input listens to a canvas that is not on the page
   const km = new InputHub(opts.watch ? document.createElement('canvas') : renderer.domElement)
   km.onZoom = d => rig.zoom(d)
+  km.onView = () => {
+    if (!opts.watch && !opts.cine && !playHud.paused) rememberFirstPerson(!firstPerson())
+  }
   km.yaw = world.fighters[0]?.facing ?? 0
 
   const tut = opts.tutorial ? new Tutorial(document.body, world, () => km.lock.id >= 0) : null
@@ -195,6 +203,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     fadeProps(lview.group, skip)
     fadeProps(cview.group, skip)
   }
+  const asEyes = new URLSearchParams(location.search).get('view') === 'eyes' // pictures (?capture)
   const pov = new Pov(rig, views), povAt = new THREE.Vector3()
   film.on = director !== null
   const replayHud = cine ? new ReplayHud(document.body, cine, opts.cine!.make) : null
@@ -203,6 +212,26 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const flowOf = (): number => watchHud?.flow ?? replayHud?.flow ?? 1
   const playHud: MatchHud = watchHud ?? replayHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
   playHud.setCamera(rig.camera)
+  const card = (): void => {
+    const f = cine && entrance.active ? world.fighters[entrance.who] : undefined
+    if (cine) cine.card = f ? { hero: f.hero, t: entrance.t, len: entrance.seconds / 2, right: entrance.who === 1 } : null
+  }
+  // the game master says what happens (a replay has its own, in the picture: cine/overlay.ts)
+  const announced = !cine && !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial
+  const masterBar = announced ? new MasterBar(document.body, new GameMaster(director ? -1 : 0), director !== null) : null
+  // the film camera travels between two shots (glide.ts)
+  const glide = new Glide(), glideA = new THREE.Vector3(), glideB = new THREE.Vector3(), headM = new THREE.Matrix4()
+  let eyesOf = -1
+  // every fighter shows himself before the fight. &intro=0: dev
+  const entrance = new Entrance(world, views, !cine)
+  {
+    const q = new URLSearchParams(location.search)
+    const show = !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial && q.get('intro') !== '0'
+    if (show && director) entrance.start(() => {
+      if (cine) cine.card = null
+    })
+    else if (show && playHud instanceof PlayHud) playHud.onReady(then => entrance.start(then))
+  }
   if (playHud instanceof PlayHud) playHud.victory.replay = () => recorder?.recipe?.id
   const touchUi = director ? null : new TouchUi(document.body, km)
   // faint preview of the Shift path while Shift is ready
@@ -262,7 +291,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         else if (e.a > 9) post.punch.value = 0.45
       } else if (e.kind === 'hit' && e.f === my) post.hurt.value = Math.min(1, post.hurt.value + 0.3)
       else if (e.kind === 'land' && e.f === my) rig.land(e.a)
-      else if (e.kind === 'pad' && e.f === my) rig.punch(9)
+      else if ((e.kind === 'pad' || e.kind === 'sky') && e.f === my) rig.punch(9)
       else if (e.kind === 'pound' && near > 0) {
         const big = Math.min(1, Math.max(0, e.a - 3) / 3)
         rig.shake((0.55 + 0.4 * big) * near)
@@ -291,6 +320,14 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
       else if (e.kind === 'guardbreak' && mine) rig.shake(0.5)
       else if (e.kind === 'breakout' && near > 0) rig.shake(0.6 * near)
+      else if (e.kind === 'crit' && (mine || near > 0.5)) {
+        rig.shake(1)
+        rig.strike(10, 2)
+        post.punch.value = Math.max(post.punch.value, 0.8)
+      } else if (e.kind === 'crash' && near > 0.2) {
+        rig.shake((e.a > 1 ? 1 : 0.7) * near)
+        rig.quake((e.a > 1 ? 0.7 : 0.35) * near)
+      }
       else if (e.kind === 'smash' && (mine || near > 0.5)) {
         rig.shake(0.9)
         rig.strike(8, 1.6)
@@ -345,6 +382,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     tut?.tick(world.events)
     playHud.onEvents(world.events, world)
     km.onEvents(world.events, world)
+    if (!document.body.classList.contains('bk-menu')) masterBar?.master.onEvents(world.events, world)
   }
 
   probe.tick = world.tick
@@ -442,6 +480,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     km.poll(dt, playHud.paused, world)
     let skipped = 0
     if (cine && !playHud.paused) {
+      card()
       cine.pace(world.tick, dt)
       skipped = cine.skip
       for (let k = cine.skip; k > 0; k--) tickOnce(NO_INPUT)
@@ -451,7 +490,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
       cine.skip = 0
     }
-    if (!opts.capture && !playHud.paused) {
+    if (!opts.capture && !playHud.paused && !entrance.active) {
       if (holdT > 0) holdT -= dt
       else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * flowOf() : slowmo.update(dt))
       const player = km.sample()
@@ -480,7 +519,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     viewTick = world.tick
     // a transformation near the player: dark moment, shake, and the picture (not the sim) runs slower for some frames
     if (!director) moment.update(world, alpha, fxdt)
-    const vdt = fxdt * moment.slow * (director ? director.time * flowOf() : opts.capture ? 1 : slowmo.pace)
+    const vdt = entrance.active ? dt : fxdt * moment.slow * (director ? director.time * flowOf() : opts.capture ? 1 : slowmo.pace)
     if (!director && slowmo.began > 0) {
       // the world holds its breath: the music steps back, the lens moves in
       if (slowmo.began > 0.3) sound.room(slowmo.began, 0.3)
@@ -495,6 +534,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (director) uFocus.value = Math.max(0, rig.camera.position.distanceTo(director.focus) - 0.8)
     views.update(world, prev, alpha, vdt, rig.camera.quaternion)
     lview.update(world, vdt, rig.camera.quaternion)
+    if (!playHud.paused) {
+      masterBar?.update(dt)
+      replayHud?.overlay.master.update(dt)
+    }
     post.punch.value = Math.max(post.punch.value, views.punch * 0.35)
     // a falling building reaches the ground: that is when it shakes and sounds
     const boom = Boom.current, bk = world.level.k ?? 1
@@ -523,14 +566,41 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     hb.update(world, dt)
     tp?.update()
     const me = world.fighters[0]
-    if (director) {
-      director.shakeK = inputSettings.shake
+    film.on = director !== null || entrance.active // no health bars over the heads
+    if (entrance.active) {
+      if (!playHud.paused || !director) entrance.update(dt, rig.camera, clear, floorAt)
+      card()
+      target.copy(entrance.at)
+      if (director) {
+        director.focus.copy(entrance.at).setY(entrance.at.y + 1.1)
+        for (const q of director.feet) q.copy(entrance.at)
+      }
+    } else if (director) {
+      director.shakeK = inputSettings.shake * 0.55 // a film: calmer than in the hands of a player
       const cdt = opts.capture ? fxdt : dt
       director.update(world, drawnAt, cdt, rig.camera, clear, floorAt, hard)
       if (director.pov) {
-        pov.update(director.mode as PovMode, world, director.who, drawnAt(director.who, povAt), cdt, clear, drawnAt, floorAt, inputSettings.shake)
+        pov.update(director.eyes ? 'eyes' : 'play', world, director.who, drawnAt(director.who, povAt), cdt, clear, drawnAt, floorAt, inputSettings.shake)
         director.adopt(rig.camera)
+        eyesOf = director.eyes ? director.who : -1
       } else pov.stop()
+      // the lens travels from picture to picture. Black screen or another place: a cut that nobody sees
+      if (cine ? cine.fade > 0.96 : false) glide.reset()
+      if (!opts.capture && director.mode !== 'free') {
+        const n = world.fighters.filter(q => q.clone === 0).length
+        const a = drawnAt(director.shot.a, glideA), b = drawnAt(Math.min(n - 1, Math.max(0, director.shot.b)), glideB)
+        if (n === 2) drawnAt(0, a).add(drawnAt(1, b)).multiplyScalar(0.5)
+        glide.apply(rig.camera, a, `${director.cuts} ${director.pov ? (director.eyes ? 'e' : 'p') + director.who : ''}`, dt, hard, floorAt)
+        // his head is there until the lens is in it
+        if (eyesOf >= 0) {
+          const inside = views.headOf(eyesOf, headM) && glideB.setFromMatrixPosition(headM).distanceTo(rig.camera.position) < 0.85
+          views.headless = inside ? eyesOf : -1
+          EYE.on = inside
+          rig.camera.near = inside ? 0.14 : 0.08
+          rig.camera.updateProjectionMatrix()
+          if (!inside && !director.eyes) eyesOf = -1
+        }
+      }
       target.copy(director.focus)
     } else if (me) {
       const p = prev[0]!
@@ -571,8 +641,14 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       const pitch = opts.capture || opts.script ? -0.2 : km.pitch
       if (moment.begins) moment.side = storedPowerCam() && !onWall ? rig.cineSide(target, yaw, moment.around(world, clear)) : 0
       rig.feel = inputSettings.shake
-      rig.cine(moment.side === 0 ? 0 : moment.cam, moment.side, views.sizeOf(0))
+      // through his eyes. A wall that turns the picture and his own knock-out are seen from behind
+      const eyes = (opts.capture ? asEyes : firstPerson()) && !onWall && me.act !== ACT.DEAD
+      rig.cine(moment.side === 0 || eyes ? 0 : moment.cam, moment.side, views.sizeOf(0))
       rig.update(target, yaw, pitch, speed, prof.run_speed, prof.sprint_speed, dt, clear, wall, me.vel.x * Math.cos(yaw) - me.vel.z * Math.sin(yaw))
+      if (eyes) {
+        povAt.copy(target)
+        pov.first(world, 0, povAt, yaw, dt, clear, floorAt)
+      } else pov.stop()
       if (cview.shake > 0.05) rig.shake(cview.shake * dt * 4)
     }
 
@@ -628,7 +704,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     look.y = 0
     atmosphere.follow(target, look.normalize())
     world3d?.update({ dt: vdt + Math.min(4, skipped / 60), time: now / 1000, camera: rig.camera, player: target, world })
-    if (director) aimSee(rig.camera.position, director.feet[0]!, director.feet[1]!, director.mode === 'free' || director.mode === 'eyes' ? 0 : 1, dt)
+    if (director) aimSee(rig.camera.position, director.feet[0]!, director.feet[1]!, director.mode === 'free' || director.eyes ? 0 : 1, dt)
     post.render(dt)
     if (opts.capture) {
       const r = renderer.info.render as unknown as { drawCalls: number; triangles: number }
@@ -654,6 +730,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     last = now
     const frame = (dt: number): boolean => {
       now += dt * 1000
+      // three.js moves the skins once per frame of its own loop. Nobody turns that loop here, so the bodies stayed behind the camera
+      ;(renderer as unknown as { _nodes?: { nodeFrame: { update(): void } } })._nodes?.nodeFrame.update()
       loop(now)
       return !cine!.done
     }

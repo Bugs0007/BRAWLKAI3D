@@ -3,7 +3,7 @@ import { heroHp } from '../sim/combat/tuning'
 // the move list with cooldowns and last damage. Every control works with the
 // mouse (press Esc to free the pointer, click, then click the game).
 // Dev tool: it edits sim state between ticks like the move lab does.
-import { HERO_DEFS, HERO_IDS, heroDef } from '../data/heroes'
+import { HERO_DEFS, HERO_IDS, heroDef, PLAYABLE } from '../data/heroes'
 import { shiftName } from './hud'
 import { el as make, injectTheme } from './ui/theme'
 import { kbd } from './ui/prompts'
@@ -20,6 +20,8 @@ import { resetYard, type World } from '../sim/world'
 import { launchFighter } from '../sim/physics/launch'
 import { frameData, listMoves } from '../data/heroes/moves'
 import { currentMove } from '../sim/combat/moves'
+
+const CHOICE = new URLSearchParams(location.search).has('allheroes') ? HERO_IDS : PLAYABLE
 
 export type DummyMode = 'stand' | 'guard' | 'bot'
 const KEYS = ['E', 'F', 'R', 'V', '1', '2', '3', '4'] // by ability slot
@@ -131,11 +133,11 @@ export class TrainPanel {
     const e = (this.body = make('div', 'body', '<div class="help">Esc frees the mouse. Click a button. Click the game to play. B = reset. Tab opens and closes this panel.</div>', this.el))
     e.appendChild(this.head('YOUR HERO'))
     const me = document.createElement('div')
-    for (const id of HERO_IDS) me.appendChild(this.button(HERO_DEFS[id]!.name, () => this.setHero(0, id), 'me:' + id))
+    for (const id of CHOICE) me.appendChild(this.button(HERO_DEFS[id]!.name, () => this.setHero(0, id), 'me:' + id))
     e.appendChild(me)
     e.appendChild(this.head('DUMMY HERO'))
     const du = document.createElement('div')
-    for (const id of HERO_IDS) du.appendChild(this.button(HERO_DEFS[id]!.name, () => this.setHero(1, id), 'du:' + id))
+    for (const id of CHOICE) du.appendChild(this.button(HERO_DEFS[id]!.name, () => this.setHero(1, id), 'du:' + id))
     e.appendChild(du)
     e.appendChild(this.head('DUMMY DOES'))
     for (const m of ['stand', 'guard', 'bot'] as DummyMode[]) e.appendChild(this.button(m === 'stand' ? 'STAND STILL' : m === 'guard' ? 'GUARD' : 'ACT AS BOT', () => (this.dummy = m), 'dm:' + m))

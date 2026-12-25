@@ -12,7 +12,7 @@ async function open(page: Page, url: string): Promise<void> {
   await page.waitForFunction(() => ((window as unknown as { __brawlkai?: Probe }).__brawlkai?.frames ?? 0) > 10, null, { timeout: 150_000 })
 }
 
-for (const q of ['?mode=train&hero=sasuke&foe=naruto', '?mode=1v1&hero=goku', '?mode=2v2&hero=zoro', '?mode=ffa&n=8&hero=yuno', '?mode=train&map=greybox&hero=ash']) {
+for (const q of ['?mode=train&hero=sasuke&foe=naruto&allheroes', '?mode=1v1&hero=goku&allheroes', '?mode=2v2&hero=zoro&allheroes', '?mode=ffa&n=8&hero=yuno&allheroes', '?mode=train&map=greybox&hero=ash&allheroes']) {
   test(`mode page ${q}`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'chromium only')
     const errors = watchErrors(page)
@@ -26,7 +26,7 @@ for (const q of ['?mode=train&hero=sasuke&foe=naruto', '?mode=1v1&hero=goku', '?
 
 test('training panel lists moves and switches hero by mouse', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'chromium only')
-  await open(page, '/?mode=train&hero=sasuke&foe=naruto&webgl')
+  await open(page, '/?mode=train&hero=sasuke&foe=naruto&webgl&allheroes')
   // the panel starts closed as a small tab; Tab opens it
   await page.keyboard.press('Tab')
   await expect(page.getByText('MOVES (button, cooldown, last damage)')).toBeVisible()

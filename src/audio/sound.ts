@@ -541,6 +541,22 @@ class Sound {
         case 'block':
           sfx.block(s, o)
           break
+        case 'crit':
+          sfx.smash(s, o, 1)
+          sfx.punch(s, o, 1)
+          sfx.shatter(s, o, 0.7)
+          s.tone(o, { f: 150, to: 34, dur: 0.7, gain: 0.5, type: 'sine', attack: 0.004 })
+          this.room(0.5)
+          break
+        case 'sky':
+          sfx.whoosh(s, o, 1)
+          break
+        case 'crash':
+          if (e.a > 1) sfx.smash(s, o, 1)
+          sfx.thud(s, o, 1)
+          sfx.crumble(s, o, 0.6)
+          this.room(0.25)
+          break
         case 'smash':
         case 'throw':
           sfx.smash(s, o, e.kind === 'smash' ? 1 : Math.min(1, e.a / 30))

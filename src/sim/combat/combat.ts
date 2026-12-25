@@ -12,6 +12,7 @@ import type { World } from '../world'
 import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
+import { blowAway, CRIT, rollCrit } from './crit'
 import { duelSpot } from '../level/nav'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { coiled } from '../abilities/dragon'
@@ -355,6 +356,11 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     pushBack(w, t, kx, kz, kb, up, false)
     return
   }
+  const crit = rollCrit(w, a, t, dmg)
+  if (crit) {
+    dmg *= CRIT.damage
+    heavy = true // no armour holds this
+  }
   const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE || t.act === ACT.ATTACK) && !heavy
   if (armoured) {
     t.poise -= dmg // armour wears off; a hit bigger than what is left staggers
@@ -393,12 +399,19 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
   t.hitstop = Math.max(t.hitstop, hitstop + (heavy && hitstop > 7 ? WEIGHT.late : 0))
   applyDamage(w, a, t, dmg)
   emit(w, 'hit', t, dmg)
+  if (crit && alive(t)) {
+    blowAway(w, a, t, kx, kz)
+    t.hitstop = Math.max(t.hitstop, 15)
+    if (gx2 * gx2 + gz2 * gz2 < 20) a.hitstop = Math.max(a.hitstop, 12)
+    w.events.push({ kind: 'crit', f: t.id, x: t.pos.x, y: t.pos.y + 1.1, z: t.pos.z, a: dmg, src: a.id })
+    return
+  }
   pushBack(w, t, kx, kz, kb, up)
 }
 
 /** Damage from an impact (splat, body hit, debris). Credits the last attacker for kills. */
 export function impactHurt(w: World, t: Fighter, dmg: number): void {
-  if (dmg <= 0 || t.act === ACT.DEAD || t.invuln > 0) return
+  if (dmg <= 0 || t.act === ACT.DEAD || (t.invuln > 0 && t.crit === 0)) return
   const take = Math.min(t.formHp, dmg)
   t.formHp -= take
   t.hp -= dmg - take
@@ -463,6 +476,7 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
   t.burnT = 0
   t.dfT = 0
   t.pyT = 0
+  t.crit = 0
   t.giant = 1
   t.act = ACT.DEAD
   t.actT = 0

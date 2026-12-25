@@ -2,6 +2,8 @@
 // as angles); solve() turns it into bone rotations with two-bone IK. Clips give bone rotations directly. Both write the same
 // Bones buffer, so they can be blended. No three.js in here: plain arrays, no garbage per frame, easy to test.
 
+import { LIMIT, overRoll } from './limits'
+
 export const BONES = [
   'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
   'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l', 'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r',
@@ -315,7 +317,8 @@ export class Body {
     dy /= L
     dz /= L
     L = Math.min(L, (A + B) * 0.997)
-    L = Math.max(L, Math.abs(A - B) + 0.02)
+    // a knee and an elbow never fold flat
+    L = Math.max(L, Math.sqrt(A * A + B * B + 2 * A * B * Math.cos(arm ? LIMIT.elbow.max : LIMIT.knee.max)))
     const c = (A * A + L * L - B * B) / (2 * A * L)
     const s = Math.sqrt(Math.max(0, 1 - c * c))
     // pole made square to the reach
@@ -325,14 +328,28 @@ export class Body {
     ox /= ol
     oy /= ol
     oz /= ol
-    const ux = dx * c + ox * s, uy = dy * c + oy * s, uz = dz * c + oz * s
-    const ex = dx * L - ux * A, ey = dy * L - uy * A, ez = dz * L - uz * A
     // rest frames: arms bend with the elbow back (+z), legs with the knee forward (-z)
     const rp = arm ? 1 : -1
-    frame(F0, this.off[lo * 3]!, this.off[lo * 3 + 1]!, this.off[lo * 3 + 2]!, 0, 0, rp)
-    frame(F1, ux, uy, uz, ox, oy, oz)
-    frameQuat(Q, 0)
-    this.setWorld(b, up, 0)
+    let ux = 0, uy = 0, uz = 0
+    for (let n = 0; ; n++) {
+      ux = dx * c + ox * s
+      uy = dy * c + oy * s
+      uz = dz * c + oz * s
+      frame(F0, this.off[lo * 3]!, this.off[lo * 3 + 1]!, this.off[lo * 3 + 2]!, 0, 0, rp)
+      frame(F1, ux, uy, uz, ox, oy, oz)
+      frameQuat(Q, 0)
+      this.setWorld(b, up, 0)
+      if (n === 4) break
+      // the hand or the foot stays where it is; the joint swings to a side where a shoulder or a hip allows it
+      const over = overRoll(this, b.q, up)
+      if (Math.abs(over) < 0.02) break
+      const co = Math.cos(over), si = -Math.sin(over)
+      const tx = ox * co + (dy * oz - dz * oy) * si, ty = oy * co + (dz * ox - dx * oz) * si
+      oz = oz * co + (dx * oy - dy * ox) * si
+      ox = tx
+      oy = ty
+    }
+    const ex = dx * L - ux * A, ey = dy * L - uy * A, ez = dz * L - uz * A
     // the lower bone turns about the same hinge (h = reach x pole), so a deep bend never flips it
     const hx = dy * oz - dz * oy, hy = dz * ox - dx * oz, hz = dx * oy - dy * ox
     frame(F0, this.off[end * 3]!, this.off[end * 3 + 1]!, this.off[end * 3 + 2]!, 0, 0, rp)

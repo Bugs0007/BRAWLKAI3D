@@ -12,6 +12,7 @@ import type { Dragon } from './abilities/dragon'
 import { bufferSkill, stepAbilitiesWorld, initAbilities, smashDown, type Shot, type Zone } from './abilities/engine'
 import { combat as CT, ticks } from './combat/tuning'
 import { ACT } from './fighter'
+import { chaseTick, critTick } from './combat/crit'
 import type { SimEvent } from './events'
 import { createFighter, type Fighter } from './fighter'
 import { hashState } from './hash'
@@ -37,6 +38,8 @@ export type World = {
   phys: Phys
   /** match end: a team with this many kills wins (0 = never ends) */
   killLimit: number
+  /** chance of a critical hit, 0..1 */
+  crit: number
   /** winning team, or -1 while the match runs */
   winner: number
   seed: number
@@ -68,7 +71,7 @@ export type World = {
   level: Level
 }
 
-export type WorldSetup = { seed: number; map?: string; killLimit?: number; fighters: { hero: HeroId; bot?: number; team?: number; spawn?: number }[] }
+export type WorldSetup = { seed: number; map?: string; killLimit?: number; crit?: number; fighters: { hero: HeroId; bot?: number; team?: number; spawn?: number }[] }
 
 export function createWorld(setup: WorldSetup): World {
   const level = loadLevel(setup.map)
@@ -77,7 +80,7 @@ export function createWorld(setup: WorldSetup): World {
   const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, level.spawns[(s.spawn ?? i) % level.spawns.length]!, s.bot ?? 0, s.team ?? i))
   const w0 = { geo: level.geo, level }
   for (const f of fighters) initAbilities(f)
-  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, crit: setup.crit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
   w.living = makeLiving(w)
   for (const s of level.structures ?? []) {
     const id = newStruct(w, s.name)
@@ -154,7 +157,8 @@ export function step(w: World, intents: readonly Intent[]): void {
       continue
     }
     const falls = f.falls
-    stepFighter(w, f, combatPre(w, f, padInput(w, f, raw)))
+    critTick(w, f)
+    stepFighter(w, f, combatPre(w, f, chaseTick(w, f, padInput(w, f, raw))))
     f.prevButtons = raw.buttons // combat edges use the unmasked buttons
     combatPost(w, f, falls)
   }

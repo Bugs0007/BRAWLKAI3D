@@ -8,6 +8,8 @@ import type { FighterViews } from './fighters'
 import { EYE } from './fx/cards'
 
 export type PovMode = 'play' | 'eyes'
+/** 'first': the player himself looks through the eyes of his hero; the mouse turns the view */
+type Mode = PovMode | 'first'
 type Clear = (o: THREE.Vector3, d: THREE.Vector3, max: number) => number
 const FOV = 80
 const BODY = 0.33
@@ -22,7 +24,7 @@ export class Pov {
   private roll = 0
   private over = 0
   private who = -1
-  private mode: PovMode | null = null
+  private mode: Mode | null = null
   private readonly off = new THREE.Vector3()
   private readonly head = new THREE.Matrix4()
   private readonly eye = new THREE.Vector3()
@@ -116,6 +118,22 @@ export class Pov {
       return
     }
 
+    this.look(f, at, dt, cut, clear, floor)
+  }
+
+  /** First person in a match. The rig has done its frame already: its shakes, its lens and the aim stay, only the place is another. */
+  first(w: World, id: number, at: THREE.Vector3, yaw: number, dt: number, clear: Clear, floor: (x: number, z: number) => number): void {
+    const cut = this.mode !== 'first' || this.who !== id
+    this.mode = 'first'
+    this.who = id
+    this.views.headless = id
+    EYE.on = true
+    this.yaw = yaw
+    this.look(w.fighters[id]!, at, dt, cut, clear, floor)
+  }
+
+  private look(f: Fighter, at: THREE.Vector3, dt: number, cut: boolean, clear: Clear, floor: (x: number, z: number) => number): void {
+    const cam = this.rig.camera, mine = this.mode === 'first', id = f.id
     // --- his eyes. The view keeps the shakes and the nods of the rig, the place comes from the head of the model
     const s = this.views.sizeOf(id)
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw)
@@ -131,11 +149,11 @@ export class Pov {
     } else this.eye.set(0, 1.5 * s, 0)
     // the head of a fighter jerks and turns over; eyes that you look through may do only a part of it
     if (cut) this.off.copy(this.eye)
-    else this.off.lerp(this.eye, near(0.022, dt))
+    else this.off.lerp(this.eye, near(f.state === 'launched' ? 0.14 : mine ? 0.05 : 0.022, dt)) // the hand on the mouse wants a calm head
     const free = f.act === ACT.DEAD || f.state === 'launched' || f.act === ACT.STAGGER
-    const most = f.act === ACT.DEAD ? 0.55 : f.state === 'launched' ? 0.3 : 0.13
-    this.roll += ((free ? Math.max(-most, Math.min(most, tilt * 0.45)) : tilt * 0.06) - this.roll) * (cut ? 1 : near(0.12, dt))
-    this.over += (chest - this.over) * (cut ? 1 : near(0.09, dt))
+    const most = f.act === ACT.DEAD ? 0.55 : f.state === 'launched' ? (mine ? 0.2 : 0.3) : mine ? 0.05 : 0.13
+    this.roll += ((free ? Math.max(-most, Math.min(most, tilt * 0.45)) : mine ? 0 : tilt * 0.06) - this.roll) * (cut ? 1 : near(0.12, dt))
+    this.over += (chest - this.over) * (cut ? 1 : near(f.state === 'launched' ? 0.22 : 0.09, dt))
     this.eye.copy(at).add(this.off).addScaledVector(this.fwd, (0.21 + 0.36 * this.over) * s)
     this.eye.y += (0.09 + 0.45 * this.over) * s
     // never inside a wall or under the floor

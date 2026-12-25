@@ -14,7 +14,7 @@ import { formLevel, layerOf } from '../abilities/forms'
 import { canBreak, canSlip } from '../combat/breakout'
 import { heroDef } from '../../data/heroes'
 import { houseNear } from '../level/landmarks'
-import { navGoal, navGuard } from '../level/nav'
+import { footing, navGoal, navGuard, navIsle } from '../level/nav'
 import { riding } from '../level/flowlines'
 
 const sq = (x: number): number => x * x
@@ -44,6 +44,8 @@ export function botIntent(w: World, f: Fighter): Intent {
       return { ...NO_INPUT, yaw: quantYaw(f.facing), buttons: near && q.at > 30 && !(f.prevButtons & BTN.CROUCH) ? BTN.CROUCH : 0 }
     }
   }
+  // he leaps after the enemy
+  if (f.arc.n > 0) return { ...NO_INPUT, yaw: quantYaw(f.facing) }
   const skill = f.bot / 100
   const wp = WAYPOINTS[targetOf(w, f)]!
   let tx = wp[0]
@@ -163,6 +165,19 @@ export function botIntent(w: World, f: Fighter): Intent {
   // the enemy builds up a big attack: he sees it, and steps out of the line or goes in to stop it
   if (foe && f.act === ACT.NONE && foe.act === ACT.CAST && foe.castI === -1 && foe.castT > 20 && dist < 16 && r < 0.05 * skill && f.shiftCd <= 0) {
     return { ...NO_INPUT, yaw, mx: plan % 3 === 0 ? 0 : plan % 2 ? 127 : -127, mz: plan % 3 === 0 ? 127 : 20, buttons: BTN.SHIFT }
+  }
+  // over the void: no blow is worth that. Back to the island
+  if (w.level.nav && !f.grounded && f.act === ACT.NONE && f.state === 'air' && !footing(w, f.pos.x, f.pos.y, f.pos.z)) {
+    const q = w.level.nav.isles[navIsle(w.level.nav, f.pos.x, f.pos.z)]!
+    const back = quantYaw(atan2(f.pos.x - q.x, f.pos.z - q.z))
+    return { ...NO_INPUT, yaw: back, mz: 127, buttons: (f.vel.y < 1 && !(f.prevButtons & BTN.JUMP) ? BTN.JUMP : 0) | (f.shiftCd <= 0 && f.vel.y < -3 ? BTN.SHIFT : 0) }
+  }
+  // he is blown away or lies there: go to him, but nobody can hit him now
+  if (foe && foe.crit > 0) {
+    if (dist < 4.5) return { ...NO_INPUT, yaw }
+    buttons = r < 0.03 * skill ? BTN.SHIFT : 0
+    if (f.touchWallX !== 0 || f.touchWallZ !== 0) buttons |= BTN.JUMP
+    return { ...NO_INPUT, yaw, mz: 127, buttons }
   }
   if (fighting) {
     const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HERO_DEFS, HERO_IDS } from '../src/data/heroes'
+import { PLAYABLE } from '../src/data/heroes'
 import type { Ability } from '../src/data/heroes/types'
 import { BTN, NO_INPUT, type Intent } from '../src/sim/input'
 import { createWorld, snapshotHash, step } from '../src/sim/world'
@@ -94,4 +95,8 @@ describe('test arena', () => {
     expect(w.level.living.hazards.length).toBeGreaterThanOrEqual(8)
     expect(w.level.living.props.length).toBeGreaterThan(0)
   })
+})
+
+it('players see the four finished heroes only', () => {
+  expect([...PLAYABLE].sort()).toEqual(['boulder', 'ember', 'gale', 'tide'])
 })

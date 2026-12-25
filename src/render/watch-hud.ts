@@ -9,6 +9,7 @@ import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
 import type { CamMode, Director } from './director'
 import type { PlayHud } from './hud'
+import { rememberVoice, storedVoice } from './master'
 import { title } from './ui/glyphs'
 import { portrait } from './ui/portraits'
 import { accentOf, el, injectTheme } from './ui/theme'
@@ -39,14 +40,11 @@ const CSS = `
 #bk-watch .pw i{background:linear-gradient(90deg,#ff9d2e,#ffe27a)}
 #bk-watch .mid{position:absolute;left:50%;top:calc(7.2vh + 10px);transform:translateX(-50%);display:flex;gap:16px;align-items:center;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))}
 #bk-watch.nofilm .mid{top:12px}
-#bk-watch .call{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);opacity:0}
-#bk-watch .call.on{animation:bkw-call 1.7s ease-out both}
-@keyframes bkw-call{0%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}10%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%) scale(1)}}
 #bk-watch .strip{position:absolute;left:50%;bottom:calc(7.2vh + 14px);transform:translateX(-50%);display:flex;gap:6px;align-items:center;pointer-events:auto;transition:opacity .35s;padding:8px 12px;background:rgba(16,10,24,.78);box-shadow:0 0 0 1px rgba(233,184,92,.4);white-space:nowrap}
 #bk-watch .strip .bk-btn{font-size:12px;letter-spacing:.06em;padding:7px 11px;min-width:0}
 #bk-watch .strip s{width:1px;height:22px;background:rgba(233,184,92,.4);margin:0 5px}
 #bk-watch.rest .strip{opacity:0;pointer-events:none}#bk-watch.rest{cursor:none}
-#bk-watch.clean .side,#bk-watch.clean .mid,#bk-watch.clean .call{opacity:0!important;animation:none}
+#bk-watch.clean .side,#bk-watch.clean .mid{opacity:0!important;animation:none}#bk-watch.clean~#bk-master{opacity:0!important}
 #bk-watch .strip{width:max-content;max-width:97vw;flex-wrap:wrap;justify-content:center}
 #bk-watch .aim{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);opacity:0}#bk-watch.pov .aim{opacity:.85}#bk-watch.clean .aim{opacity:0}
 #bk-watch .free{position:absolute;left:50%;bottom:calc(7.2vh + 76px);transform:translateX(-50%);font-size:13px;font-weight:700;text-shadow:0 1px 3px #000}
@@ -77,7 +75,6 @@ export class WatchHud implements MatchHud {
   private readonly root: HTMLElement
   private readonly sides: Side[] = []
   private readonly mid: HTMLElement
-  private readonly call: HTMLElement
   private readonly end: HTMLElement
   private readonly free: HTMLElement
   private camera: THREE.Camera | null = null
@@ -100,7 +97,6 @@ export class WatchHud implements MatchHud {
     this.root.id = 'bk-watch'
     for (const team of [0, 1]) this.sides.push(this.side(team))
     this.mid = el('div', 'mid', '', this.root)
-    this.call = el('div', 'call', '', this.root)
     this.free = el('div', 'free', 'WASD fly · Q E down and up · SHIFT fast · drag to look', this.root)
     this.free.hidden = true
     this.end = el('div', 'end', '', this.root)
@@ -170,6 +166,11 @@ export class WatchHud implements MatchHud {
       film.classList.toggle('on', !off)
     })
     film.classList.toggle('on', localStorageGet('watch.film') !== '0')
+    const voice = this.button(s, 'VOICE', 'The voice of the game master', () => {
+      rememberVoice(!storedVoice())
+      voice.classList.toggle('on', storedVoice())
+    })
+    voice.classList.toggle('on', storedVoice())
     this.button(s, 'HIDE', 'Hide everything (key H)', () => this.root.classList.toggle('clean'))
     this.button(s, 'MENU', 'Back to the menu', () => (location.href = location.pathname))
     this.setSpeed(1)
@@ -236,7 +237,7 @@ export class WatchHud implements MatchHud {
       } else if (e.code === 'KeyC') this.setCam(CAMS[(CAMS.findIndex(c => c[0] === this.dir.mode) + 1) % CAMS.length]![0])
       else if (e.code === 'KeyV') {
         // from another camera the first press goes to the fighter
-        if (this.dir.pov) this.swap()
+        if (this.dir.mode === 'play' || this.dir.mode === 'eyes') this.swap()
         else this.setCam('play')
       } else if (e.code === 'KeyH') this.root.classList.toggle('clean')
       else if (e.code === 'Escape') this.root.classList.remove('clean')
@@ -261,25 +262,8 @@ export class WatchHud implements MatchHud {
         r.n = w.tick - r.t < 50 ? r.n + 1 : 1
         r.t = w.tick
         this.best[src] = Math.max(this.best[src] ?? 0, r.n)
-      } else if (e.kind === 'ko') this.say('K.O.')
-      else if (e.kind === 'transform') {
-        const f = w.fighters[e.f]
-        const n = f && formDef(f)?.name
-        if (n && f.clone === 0) this.say(n, accentOf(f.hero).light)
-      } else if (e.kind === 'smash') this.say('SMASH')
-      else if (e.kind === 'dragon' && e.a === 3) this.say('DRAGON CLASH')
-      else if (e.kind === 'breakout') this.say('BREAK FREE')
-      else if (e.kind === 'slip') this.say('SLIP')
-      else if (e.kind === 'pound' && e.a > 4) this.say('LANDING SMASH')
-      else if (e.kind === 'victory') this.finish(w, w.fighters[e.f]?.team ?? 0)
+      } else if (e.kind === 'victory') this.finish(w, w.fighters[e.f]?.team ?? 0)
     }
-  }
-
-  private say(text: string, fill?: string): void {
-    this.call.innerHTML = title(text, text.length > 10 ? 44 : 60, fill ? { fill } : {})
-    this.call.classList.remove('on')
-    void this.call.offsetWidth
-    this.call.classList.add('on')
   }
 
   /** The fighter that a side shows: in teams, the one who fights now. */

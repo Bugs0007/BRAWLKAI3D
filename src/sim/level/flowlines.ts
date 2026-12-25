@@ -5,6 +5,7 @@ import { ACT, type Fighter } from '../fighter'
 import { BTN, type Intent } from '../input'
 import { startDive } from '../movement/flow'
 import type { World } from '../world'
+import { wantsPad } from './nav'
 
 /** A wind pad: stand on it and fly to (tx, ty, tz). ty is the ground there. isle: name of the place it leads to. */
 export type Pad = { x: number; y: number; z: number; r: number; tx: number; ty: number; tz: number; to: string }
@@ -204,13 +205,14 @@ export function stepRides(w: World): void {
       st.wait[f.id] = st.wait[f.id]! - 1
       continue
     }
-    if (f.act === ACT.DEAD || !free(f) || st.on.some(q => q.f === f.id)) continue
+    if (f.act === ACT.DEAD || !free(f) || f.arc.n > 0 || st.on.some(q => q.f === f.id)) continue
     if (f.grounded) {
       for (let i = 0; i < pads.length; i++) {
         const p = pads[i]!
         const dx = f.pos.x - p.x
         const dz = f.pos.z - p.z
         if (dx * dx + dz * dz > p.r * p.r || Math.abs(f.pos.y - p.y) > 0.7) continue
+        if (f.bot > 0 && !wantsPad(w, f)) break
         startPad(w, f, i)
         break
       }

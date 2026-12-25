@@ -37,23 +37,27 @@ function onBox(w: World, x: number, y: number, z: number): boolean {
   return false
 }
 
+/** Who falls off an island comes back on the same island, not on the other side of the world: the open place nearest to where he fell. */
+export function backSpot(w: World, x: number, z: number): { x: number; y: number; z: number } | null {
+  const n = w.level.nav
+  if (!n) return null
+  let best: { x: number; y: number; z: number } | null = null
+  let bd = 1e9
+  for (const p of n.isles[navIsle(n, x, z)]!.way) {
+    const g = terrainAt(w.geo.hf, p[0], p[1])
+    const d = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z)
+    if (!g || g.h < -20 || d >= bd) continue
+    bd = d
+    best = { x: p[0], y: g.h + 1.6, z: p[1] }
+  }
+  return best
+}
+
 /** The island where the action is: where the player is, or a place that changes every 40 s in a match of bots only. */
 function hotIsle(w: World, n: Nav): number {
   for (const f of w.fighters) if (f.bot === 0 && f.respawnT <= 0) return navIsle(n, f.pos.x, f.pos.z)
   const k = Math.floor(w.tick / 2400)
   return k % 2 === 0 ? 0 : 1 + (((k - 1) / 2 + w.seed) % (n.isles.length - 1))
-}
-
-/** A duel of two bots travels: this many ticks on one island, then the fight moves on over the wind pads. */
-const LEG = 1680
-/** The island of this part of the journey: the main island, two others, the main island again, two more... in an order from the seed. */
-export function tourIsle(w: World, n: Nav): number {
-  const k = Math.floor(w.tick / LEG)
-  const m = n.isles.length - 1
-  if (k % 3 === 0 || m < 1) return 0
-  const i = k - Math.floor(k / 3) - 1
-  // steps of 1 follow the ring road between the outer islands
-  return 1 + ((w.seed % m) + m + i * (w.seed % 2 === 0 ? 1 : m - 1)) % m
 }
 
 /** Two bots alone: the one who was knocked out comes back on the island of the fight, not on the other side of the world. */
@@ -88,16 +92,12 @@ export function navGoal(w: World, f: Fighter, foe: Fighter | null): { x: number;
   const duel = w.fighters.every(q => q.bot > 0) && w.fighters.filter(q => q.clone === 0).length === 2
   let to = hotIsle(w, n)
   if (duel) {
-    to = tourIsle(w, n)
-    if (foe) {
-      const there = navIsle(n, foe.pos.x, foe.pos.z)
-      if (there === here) {
-        if (here === to) return null
-        // time to move on. Who is in the middle of a fight ends it first, but not for ever
-        const dx = foe.pos.x - f.pos.x, dz = foe.pos.z - f.pos.z
-        if (dx * dx + dz * dz < 49 && w.tick % LEG < 400) return null
-      }
-    }
+    // nobody travels for nothing: a fight goes to another island only when a blow sends one of them there (combat/crit.ts).
+    // Apart all the same: one goes to the other, who waits. Not both, or they change places for ever
+    if (!foe) return null
+    const there = navIsle(n, foe.pos.x, foe.pos.z)
+    if (there === here) return null
+    to = f.id < foe.id ? there : here
   } else if (foe) {
     const there = navIsle(n, foe.pos.x, foe.pos.z)
     const dx = foe.pos.x - f.pos.x
@@ -128,6 +128,21 @@ export function navGoal(w: World, f: Fighter, foe: Fighter | null): { x: number;
   }
   if (best < 0) return { x: n.isles[here]!.x, z: n.isles[here]!.z, far: false }
   return { x: pads[best]!.x, z: pads[best]!.z, far: true }
+}
+
+/** Does this bot want to use a wind pad now? A bot that only fights near a pad must not be carried away. */
+export function wantsPad(w: World, f: Fighter): boolean {
+  if (!w.level.nav) return true
+  let foe: Fighter | null = null, best = 1e9
+  for (const o of w.fighters) {
+    if (o === f || o.team === f.team || o.respawnT > 0) continue
+    const d = (o.pos.x - f.pos.x) * (o.pos.x - f.pos.x) + (o.pos.z - f.pos.z) * (o.pos.z - f.pos.z)
+    if (d < best) {
+      best = d
+      foe = o
+    }
+  }
+  return navGoal(w, f, foe)?.far === true
 }
 
 /** Turn a run direction away from an edge. (dx, dz): unit direction. Returns the direction to use, or null: it is safe. */

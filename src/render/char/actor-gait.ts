@@ -36,24 +36,28 @@ export const GAITS: Record<HeroId, Gait> = {
     walk: { front: [0.02, -0.38, 0.50], back: [0.20, -0.66, -0.16], er: [0.55, -0.1, -1], g: 0.8, wr: [-0.4, 0] },
     run: { front: [-0.12, -0.04, 0.56], back: [0.26, -0.40, -0.52], er: [0.45, 0.05, -1], g: 1, wr: [-0.3, 0] }, swing: 1, stomp: 0,
   },
-  // water: long level steps, nothing jumps, open hands trail low behind her
+  // The run of all four is a real sprint: forward lean, bent elbows that pump against the legs, knees up, heels to the seat, feet under
+  // the hips. What is their own at a walk (hands behind the back, wide feet, trailing hands) fades out with the speed: in a sprint it
+  // looked like a joke (Bhagath, 25 Dec 2026).
+  // water: long smooth steps, flat open hands
   tide: {
-    stride: 1.12, wide: 0.05, wideRun: 0.05, low: 0.04, lowRun: 0.12, bob: 0.55, lean: 0.03, leanRun: 0.32, chest: 0.02, yaw: 0.24, roll: 0.09, twist: 0.34, sway: 0.025, heel: 0.85, knee: 0.88, toes: 0.9,
+    stride: 1.06, wide: 0.05, wideRun: 0.08, low: 0.04, lowRun: 0.12, bob: 0.95, lean: 0.03, leanRun: 0.43, chest: 0.08, yaw: 0.18, roll: 0.05, twist: 0.38, sway: 0.022, heel: 1.02, knee: 1.10, toes: 0.9,
     walk: { front: [0.18, -0.74, 0.30], back: [0.26, -0.82, -0.20], er: [0.8, 0, -0.6], g: -0.35, wr: [-0.7, 0.35] },
-    run: { front: [0.30, -0.56, 0.10], back: [0.42, -0.50, -0.62], er: [0.8, -0.1, -0.7], g: -0.6, wr: [-0.9, 0.45] }, swing: 0.9, stomp: 0,
+    run: { front: [-0.08, -0.06, 0.55], back: [0.23, -0.42, -0.50], er: [0.4, 0.05, -1], g: -0.55, wr: [-0.2, 0] }, swing: 1, stomp: 0,
   },
-  // wind: far forward, both arms swept back, only the toes touch
+  // wind: farthest forward, highest knees, flat hands that cut the air, only the toes touch
   gale: {
-    stride: 1.10, wide: 0.08, wideRun: 0.06, low: 0.02, lowRun: 0.16, bob: 0.8, lean: 0.04, leanRun: 0.72, chest: 0.04, yaw: 0.16, roll: 0.04, twist: 0.24, sway: 0.03, heel: 0.95, knee: 1.0, toes: 1,
+    stride: 1.06, wide: 0.08, wideRun: 0.08, low: 0.02, lowRun: 0.13, bob: 1.1, lean: 0.04, leanRun: 0.56, chest: 0.06, yaw: 0.19, roll: 0.05, twist: 0.42, sway: 0.025, heel: 1.10, knee: 1.18, toes: 1,
     walk: { front: [0.14, -0.80, 0.26], back: [0.20, -0.86, -0.22], er: [0.6, 0, -1], g: 0, wr: [-0.2, 0.1] },
-    run: { front: [0.26, -0.52, -0.62], back: [0.34, -0.40, -0.80], er: [0.7, 0.2, -0.6], g: -0.3, wr: [0.5, 0.1] }, swing: 1, stomp: 0,
+    run: { front: [-0.10, 0.02, 0.58], back: [0.24, -0.34, -0.60], er: [0.42, 0.08, -1], g: -0.75, wr: [-0.1, 0] }, swing: 1, stomp: 0,
+    // at a walk only
     left: { front: [0.10, -0.60, -0.30], back: [0.10, -0.62, -0.34], er: [0.9, 0, -0.5], g: -0.3, wr: [0.8, 0.2] },
   },
-  // a wall that walks: wide feet, the weight falls on each step, big slow shoulders, fists out
+  // a wall that walks: wide feet, the weight falls on each step. At a sprint a bull: head down, fists that hammer
   boulder: {
-    stride: 0.92, wide: 0.30, wideRun: 0.23, low: 0.12, lowRun: 0.20, bob: 1.0, lean: 0.12, leanRun: 0.40, chest: 0.16, yaw: 0.22, roll: 0.10, twist: 0.52, sway: 0.075, heel: 0.75, knee: 1.0, toes: 0.1,
+    stride: 0.97, wide: 0.30, wideRun: 0.13, low: 0.12, lowRun: 0.15, bob: 1.05, lean: 0.12, leanRun: 0.47, chest: 0.13, yaw: 0.20, roll: 0.06, twist: 0.46, sway: 0.06, heel: 0.95, knee: 1.08, toes: 0.6,
     walk: { front: [0.26, -0.58, 0.46], back: [0.46, -0.66, -0.16], er: [1, -0.1, -0.6], g: 0.9, wr: [-0.6, 0] },
-    run: { front: [0.10, -0.30, 0.62], back: [0.52, -0.46, -0.36], er: [1, 0, -0.7], g: 1, wr: [-0.6, 0] }, swing: 1, stomp: 1,
+    run: { front: [-0.04, -0.08, 0.56], back: [0.34, -0.42, -0.50], er: [0.6, 0.02, -1], g: 1, wr: [-0.4, 0] }, swing: 1, stomp: 1,
   },
 }
 
@@ -139,9 +143,9 @@ export function gaitPose(o: Params, h: HeroId, phase: number, v: number, dir: nu
     o[f + 1] = y
     o[f + 2] = u * cd
     o[right ? AT.tr : AT.tl] = back ? t * 0.6 : t
-    o[(right ? AT.tr : AT.tl) + 1] = turnLegs * 0.8 - sg * mix(0.14, 0.03, r) - (h === 'boulder' ? sg * 0.22 : 0)
+    o[(right ? AT.tr : AT.tl) + 1] = turnLegs * 0.8 - sg * mix(0.14, 0.03, r) - (h === 'boulder' ? sg * mix(0.22, 0.03, r) : 0)
     o[right ? AT.ar : AT.al] = 0
-    o[right ? AT.kr : AT.kl] = h === 'boulder' ? 0.26 : 0.04
+    o[right ? AT.kr : AT.kl] = h === 'boulder' ? mix(0.26, 0.06, r) : 0.04
   }
   // --- hips
   const mid = Math.cos(TAU * (phase - D / 2)) // + = over the right foot
@@ -152,7 +156,7 @@ export function gaitPose(o: Params, h: HeroId, phase: number, v: number, dir: nu
   if (G.stomp) {
     // the weight drops on the foot at once and comes up slowly
     const w = ((phase * 2) % 1 + 1) % 1
-    up -= 0.055 * Math.exp(-w * 7) * (1 - Math.exp(-w * 40)) * 2
+    up -= mix(0.055, 0.022, r) * Math.exp(-w * 7) * (1 - Math.exp(-w * 40)) * 2
   }
   o[AT.p + 1] = up
   o[AT.p + 2] = mix(0.02, 0.09, r) * (back ? -1 : 1)
@@ -174,7 +178,7 @@ export function gaitPose(o: Params, h: HeroId, phase: number, v: number, dir: nu
     const W = side === 1 && G.left ? G.left : G.walk, R = G.run
     const a = -sg * arm * G.swing // 1 = this hand is at the front
     const k = 0.5 + 0.5 * a
-    const dip = (1 - a * a) * mix(0.07, h === 'gale' ? 0.02 : 0.12, r)
+    const dip = (1 - a * a) * mix(0.07, 0.12, r)
     const H = side === 0 ? AT.hr : AT.hl, E = side === 0 ? AT.er : AT.el, w = side === 0 ? AT.wr : AT.wl
     for (let n = 0; n < 3; n++) {
       const x = mix(mix(W.back[n]!, W.front[n]!, k), mix(R.back[n]!, R.front[n]!, k), r) - (n === 1 ? dip : 0)
@@ -183,13 +187,8 @@ export function gaitPose(o: Params, h: HeroId, phase: number, v: number, dir: nu
       o[E + n] = n === 0 ? e * sg : e
     }
     o[w] = mix(W.wr[0], R.wr[0], r)
-    o[w + 1] = mix(W.wr[1], R.wr[1], r) + (h === 'tide' ? 0.35 * Math.cos(TAU * (phase - 0.12) + (sg > 0 ? Math.PI : 0)) : 0)
+    o[w + 1] = mix(W.wr[1], R.wr[1], r) + (h === 'tide' ? 0.35 * (1 - r) * Math.cos(TAU * (phase - 0.12) + (sg > 0 ? Math.PI : 0)) : 0)
     o[AT.g + side] = mix(W.g, R.g, r)
-  }
-  if (h === 'gale' && r > 0.3) {
-    // the swept arms shiver in the wind
-    o[AT.hr + 1]! += 0.02 * r * Math.sin(clock * 23)
-    o[AT.hl + 1]! += 0.02 * r * Math.sin(clock * 21 + 1)
   }
   return o
 }

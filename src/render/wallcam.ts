@@ -45,6 +45,29 @@ export function wallYaw(f: Pick<Fighter, 'wnx' | 'wny' | 'wnz' | 'wfx' | 'wfy' |
   return Math.atan2(-side, up)
 }
 
+// --- the view in a match: behind the hero or through his eyes ---------------------------
+const VIEW_KEY = 'bk3d.view'
+let first: boolean | null = null
+
+export function firstPerson(): boolean {
+  if (first !== null) return first
+  try {
+    first = localStorage.getItem(VIEW_KEY) === 'eyes'
+  } catch {
+    first = false
+  }
+  return first
+}
+
+export function rememberFirstPerson(on: boolean): void {
+  first = on
+  try {
+    localStorage.setItem(VIEW_KEY, on ? 'eyes' : 'behind')
+  } catch {
+    /* private mode */
+  }
+}
+
 // --- the camera of a transformation -----------------------------------------------------
 const POWER_KEY = 'bk3d.powercam'
 let power: boolean | null = null

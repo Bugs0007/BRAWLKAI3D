@@ -439,7 +439,7 @@ export class Reactor {
     if (e.kind === 'pound') { f.shock(e.x, e.z, 6, 0.9); if (low) this.paint(e.x, e.z, 2.6, el === 'none' || !el ? E.EARTH : el === 'water' ? E.ICE : NAMES[el]!); this.water(e.x, e.z, 2.4, E.NONE, e.y); for (const t of this.trees) this.shakeTree(t, e.x, e.y, e.z, 2.5, E.NONE, 0.6) }
     else if (e.kind === 'crater') f.stamp(CH.CRACK, e.x, e.z, e.a * 1.25, 1)
     else if (e.kind === 'land' && low) { if (e.a > 9) { f.shock(e.x, e.z, 2.6, 0.4); if (e.a > 14) f.stamp(CH.CRACK, e.x, e.z, 1.1, 0.5) } if (e.x < -21) this.water(e.x, e.z, 0.7 + Math.min(1.2, e.a * 0.05), E.NONE, e.y) }
-    else if (e.kind === 'groundbounce' || e.kind === 'splat') { f.shock(e.x, e.z, 3, 0.55); if (low) f.stamp(CH.CRACK, e.x, e.z, 1.5, 0.9); this.hitWalls(e.x, e.y + 0.8, e.z, 0.9, E.NONE, true) }
+    else if (e.kind === 'groundbounce' || e.kind === 'splat' || e.kind === 'crash') { const b = e.kind === 'crash' && e.a > 1; f.shock(e.x, e.z, b ? 7 : 3, b ? 0.95 : 0.55); if (low) f.stamp(CH.CRACK, e.x, e.z, b ? 3.2 : 1.5, 0.9); this.hitWalls(e.x, e.y + 0.8, e.z, 0.9, E.NONE, true) }
     else if (e.kind === 'hitfx' && e.a >= 7) f.shock(e.x, e.z, 2.2 + e.a * 0.08, 0.35)
     else if (e.kind === 'collapse') f.shock(e.x, e.z, 9, 0.8)
     else if (e.kind === 'jump2' && e.y - g < 2.5) f.shock(e.x, e.z, 2, 0.3)

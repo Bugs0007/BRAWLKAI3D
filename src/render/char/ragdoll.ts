@@ -13,7 +13,7 @@ const RAD = [0.12, 0.13, 0.09, 0.1, 0.09, 0.09, 0.06, 0.06, 0.05, 0.05, 0.11, 0.
 const RODS: [number, number, number][] = [
   // hips and chest are hard, the waist between them bends a little
   [PEL, HIL, 1], [PEL, HIR, 1], [HIL, HIR, 1], [CHE, NEC, 1], [CHE, SHL, 1], [CHE, SHR, 1], [NEC, SHL, 1], [NEC, SHR, 1], [SHL, SHR, 1],
-  [PEL, CHE, 1], [CHE, HIL, 0.35], [CHE, HIR, 0.35], [SHL, HIL, 0.06], [SHR, HIR, 0.06],
+  [PEL, CHE, 1], [CHE, HIL, 0.35], [CHE, HIR, 0.35], [SHL, HIL, 0.14], [SHR, HIR, 0.14],
   [NEC, TIP, 1],
   [SHL, ELL, 1], [ELL, HAL, 1], [SHR, ELR, 1], [ELR, HAR, 1],
   [HIL, KNL, 1], [KNL, FOL, 1], [HIR, KNR, 1], [KNR, FOR, 1],
@@ -38,6 +38,12 @@ const q0 = new THREE.Quaternion()
 const m0 = new THREE.Matrix4()
 const DOWN = new THREE.Vector3(0, -1, 0)
 
+/** q stays within `most` radians of `at`. */
+function hold(q: THREE.Quaternion, at: THREE.Quaternion, most: number): void {
+  const a = q.angleTo(at)
+  if (a > most) q.slerp(at, 1 - most / a)
+}
+
 export class Ragdoll {
   on = false
   /** 1 when it has just ended and he gets up from the pose where he lay, 0 = no blend (he came back at another place) */
@@ -52,11 +58,26 @@ export class Ragdoll {
   private apart = APART.map(() => 0)
   private size = 1
   private left = 0
+  private fresh = true
+  /** upper and lower length of each limb of HINGES */
+  private readonly len = new Float64Array(8)
+  private readonly goals = Array.from({ length: 8 }, () => new THREE.Vector3())
   private readonly dirs = new Map<string, THREE.Vector3>()
   private readonly frame = { pel: new THREE.Quaternion(), che: new THREE.Quaternion(), pel0: new THREE.Quaternion(), che0: new THREE.Quaternion() }
 
   get pelvis(): THREE.Vector3 {
     return this.p[PEL]!
+  }
+
+  /** How he lies: +1 on the back, -1 on the belly, and the way he faces if he stands up from there (radians, 0 = -z). */
+  lies(): { side: 1 | -1; yaw: number } {
+    const p = this.p
+    fx.subVectors(p[SHR]!, p[SHL]!)
+    fy.subVectors(p[NEC]!, p[CHE]!)
+    fz.crossVectors(fx, fy) // out of the back
+    const side = fz.y < 0 ? 1 : -1
+    t0.subVectors(p[CHE]!, p[PEL]!).multiplyScalar(-side) // on the back the feet are ahead, on the belly the head is
+    return { side, yaw: Math.atan2(-t0.x, -t0.z) }
   }
 
   stop(rise = false): void {
@@ -86,9 +107,14 @@ export class Ragdoll {
       for (let i = 1; i < way.length; i++) l += this.p[way[i - 1]!]!.distanceTo(this.p[way[i]!]!)
       this.apart[k] = l * s
     })
+    HINGES.forEach(([a, m, c], k) => {
+      this.len[k * 2] = this.p[a]!.distanceTo(this.p[m]!)
+      this.len[k * 2 + 1] = this.p[m]!.distanceTo(this.p[c]!)
+    })
+    this.fresh = true
     // the blow: the whole body moves, and the head side moves more than the feet, so he turns over
     const v = Math.hypot(b.vx, b.vz)
-    const w = Math.min(11, 2.5 + v * 0.3)
+    const w = Math.min(8, 2.5 + v * 0.2)
     const ax = v > 0.1 ? b.vz / v : 1, az = v > 0.1 ? -b.vx / v : 0
     for (let i = 0; i < N; i++) {
       const r = t0.copy(this.p[i]!).sub(this.p[PEL]!)
@@ -180,6 +206,7 @@ export class Ragdoll {
         if (!b.grounded) w.y += (this.mean(1) - b.vy * STEP) * m
       }
     }
+    this.muscles(b.grounded)
     for (let it = 0; it < 7; it++) {
       for (let r = 0; r < RODS.length; r++) {
         const [a, c, st] = RODS[r]!
@@ -221,22 +248,87 @@ export class Ragdoll {
     C.x -= x * f; C.y -= y * f; C.z -= z * f
   }
 
-  /** Knees bend to the front, elbows to the back. */
-  private hinges(): void {
-    const p = this.p
-    const bend = (l: number, r: number, from: number, to: number, list: readonly (readonly [number, number, number])[], sign: number): void => {
-      const x = t0.subVectors(p[r]!, p[l]!), y = t1.subVectors(p[to]!, p[from]!)
-      const f = t2.crossVectors(y, x).normalize().multiplyScalar(sign) // forward is -z: up x right
-      for (const [a, m, c] of list) {
-        const d = (p[m]!.x - (p[a]!.x + p[c]!.x) / 2) * f.x + (p[m]!.y - (p[a]!.y + p[c]!.y) / 2) * f.y + (p[m]!.z - (p[a]!.z + p[c]!.z) / 2) * f.z
-        if (d >= 0) continue
-        p[m]!.addScaledVector(f, -d * 0.5)
-        p[a]!.addScaledVector(f, d * 0.12)
-        p[c]!.addScaledVector(f, d * 0.25)
+  /**
+   * A body that is thrown is not a cloth doll: the muscles hold the limbs near a loose pose (arms a little out and bent, knees bent).
+   * Springs in the frame of the trunk, and a damping against the turning of the trunk. So arms and legs swing, but they do not whirl.
+   */
+  private muscles(ground: boolean): void {
+    const p = this.p, o = this.o
+    const K = ground ? 0.0022 : 0.0075, D = ground ? 0.08 : 0.135
+    for (let k = 0; k < HINGES.length; k++) {
+      const [a, m, c, arm, s] = HINGES[k]!
+      if (k % 2 === 0) this.axes(arm)
+      const la = this.len[k * 2]!, lb = this.len[k * 2 + 1]!
+      const L = arm ? LOOSE.arm : LOOSE.leg
+      const A = p[a]!, M = t1.copy(A).addScaledVector(fx, L[0]! * s * la).addScaledVector(fy, L[1]! * la).addScaledVector(fz, L[2]! * la)
+      const C = t2.copy(M).addScaledVector(fx, L[3]! * s * lb).addScaledVector(fy, L[4]! * lb).addScaledVector(fz, L[5]! * lb)
+      for (const [i, goal, was] of [[m, M, this.goals[k * 2]!], [c, C, this.goals[k * 2 + 1]!]] as const) {
+        const q = p[i]!, w = o[i]!
+        if (this.fresh) was.copy(goal)
+        // the speed of the point against the speed of the trunk at that place
+        w.x += (q.x - w.x - (goal.x - was.x)) * D
+        w.y += (q.y - w.y - (goal.y - was.y)) * D
+        w.z += (q.z - w.z - (goal.z - was.z)) * D
+        q.x += (goal.x - q.x) * K
+        q.y += (goal.y - q.y) * K
+        q.z += (goal.z - q.z) * K
+        was.copy(goal)
       }
     }
-    bend(HIL, HIR, PEL, CHE, KNEES, 1)
-    bend(SHL, SHR, CHE, NEC, ELBOWS, -1)
+    this.fresh = false
+  }
+
+  /** fx, fy, fz = right, up and back of the chest or of the hips */
+  private axes(arm: boolean): void {
+    const p = this.p
+    const [l, r, from, to] = arm ? [SHL, SHR, CHE, NEC] : [HIL, HIR, PEL, CHE]
+    fx.subVectors(p[r]!, p[l]!).normalize()
+    fy.subVectors(p[to]!, p[from]!)
+    fy.addScaledVector(fx, -fy.dot(fx)).normalize()
+    fz.crossVectors(fx, fy)
+  }
+
+  /**
+   * Knees bend to the front, elbows to the back: seen from the hip and the shoulder as they turn with the limb, not from the
+   * straight body. Thighs and upper arms do not go far behind the back.
+   */
+  private hinges(): void {
+    const p = this.p
+    for (let k = 0; k < HINGES.length; k++) {
+      const [a, m, c, arm, s] = HINGES[k]!
+      if (k % 2 === 0) this.axes(arm)
+      const d = t0.subVectors(p[m]!, p[a]!), len = d.length() || 1
+      d.divideScalar(len)
+      const most = arm ? 0.72 : 0.7, back = d.dot(fz)
+      if (back > most) {
+        const f = (back - most) * len * 0.5
+        p[m]!.addScaledVector(fz, -f)
+        p[c]!.addScaledVector(fz, -f * 0.6)
+        p[a]!.addScaledVector(fz, f * 0.2)
+      }
+      // the legs do not cross far
+      const over = arm ? 0 : -d.dot(fx) * s - 0.5
+      if (over > 0) {
+        const f = over * len * 0.5 * s
+        p[m]!.addScaledVector(fx, f)
+        p[c]!.addScaledVector(fx, f * 0.6)
+        p[a]!.addScaledVector(fx, -f * 0.2)
+      }
+      // the side where the joint points: the rest side, carried along by the shortest turn from the rest limb to this one
+      if (arm) t1.copy(fx).multiplyScalar(s)
+      else t1.copy(fy).negate()
+      t2.copy(fz).multiplyScalar(arm ? 1 : -1).applyQuaternion(q0.setFromUnitVectors(t1, d))
+      const A = p[a]!, M = p[m]!, C = p[c]!
+      // a hip turns the knee less to the inside than to the outside: two borders. An elbow has one
+      for (let e = arm ? 1 : 0; e < 2; e++) {
+        const w = arm ? t2 : t3.copy(t2).applyAxisAngle(d, (e === 0 ? 0.77 : 0.03) * s)
+        const g = (M.x - (A.x + C.x) / 2) * w.x + (M.y - (A.y + C.y) / 2) * w.y + (M.z - (A.z + C.z) / 2) * w.z
+        if (g >= 0) continue
+        M.addScaledVector(w, -g * 0.7)
+        A.addScaledVector(w, g * 0.15)
+        C.addScaledVector(w, g * 0.55)
+      }
+    }
   }
 
   private turnBones(): void {
@@ -245,6 +337,7 @@ export class Ragdoll {
     const pel = this.rot.get('pelvis')!.copy(q0).multiply(F.pel0)
     this.torso(q0, SHL, SHR, CHE, NEC)
     const che = this.rot.get('spine_03')!.copy(q0).multiply(F.che0)
+    hold(che, pel, WAIST)
     this.rot.get('spine_01')!.copy(pel).slerp(che, 0.34)
     this.rot.get('spine_02')!.copy(pel).slerp(che, 0.67)
     for (const [name, a, c] of LIMBS) {
@@ -252,7 +345,13 @@ export class Ragdoll {
       this.rot.get(name)!.premultiply(q0.setFromUnitVectors(was, d)).normalize()
       was.copy(d)
     }
+    hold(this.rot.get('head')!, che, NECK)
   }
 }
-const KNEES = [[HIL, KNL, FOL], [HIR, KNR, FOR]] as const
-const ELBOWS = [[SHL, ELL, HAL], [SHR, ELR, HAR]] as const
+/** root, joint, end, arm, side */
+const HINGES = [[HIL, KNL, FOL, false, -1], [HIR, KNR, FOR, false, 1], [SHL, ELL, HAL, true, -1], [SHR, ELR, HAR, true, 1]] as const
+/** loose directions of the upper and the lower part of a limb: to its side, up, back */
+const LOOSE = { arm: [0.62, -0.62, -0.32, 0.12, -0.30, -0.92], leg: [0.17, -0.86, -0.48, 0.05, -0.86, 0.50] } as const
+const fx = new THREE.Vector3(), fy = new THREE.Vector3(), fz = new THREE.Vector3()
+/** the chest against the hips, the head against the chest: radians */
+const WAIST = 1.25, NECK = 1.0

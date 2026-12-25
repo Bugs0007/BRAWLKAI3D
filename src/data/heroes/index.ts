@@ -16,6 +16,12 @@ for (const path of Object.keys(mods).sort()) {
 const FIRST = ['ember', 'tide', 'boulder', 'gale']
 export const HERO_IDS: string[] = [...FIRST.filter(i => HERO_DEFS[i]), ...Object.keys(HERO_DEFS).filter(i => !FIRST.includes(i)).sort()]
 
+/**
+ * The heroes that players see. The others are not finished (models and design), so the menu, the training room and the links do not
+ * offer them (Bhagath, 25 Dec 2026). They stay in the code and in the labs; `&allheroes` in the address opens them for work.
+ */
+export const PLAYABLE: readonly string[] = FIRST.filter(i => HERO_DEFS[i])
+
 export function heroDef(id: string): HeroDef {
   const d = HERO_DEFS[id]
   if (!d) throw new Error(`unknown hero ${id}`)

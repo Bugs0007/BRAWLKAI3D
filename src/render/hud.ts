@@ -267,6 +267,7 @@ export class PlayHud {
   private defKind = ''
   private defTotal = 1
   private ward!: HTMLDivElement
+  private crit!: HTMLDivElement
   private match: HTMLDivElement
   private matchSig = ''
   private score: HTMLDivElement
@@ -334,6 +335,8 @@ export class PlayHud {
     const def = el('div', 'bk-def', '<div class="ring"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/></svg><span></span></div><div><b></b><small></small></div>', plate)
     this.def = { root: def, ic: def.querySelector('span')!, ring: def.querySelector('circle')!, name: def.querySelector('b')!, secs: def.querySelector('small')! }
     this.ward = el('div', 'bk-ward', '', this.root)
+    this.crit = el('div', 'bk-ward', '', this.root)
+    this.crit.style.top = '27%'
     this.callout = el('div', 'bk-callout', '', this.root)
     this.match = el('div', 'bk-corner', '', this.root)
     this.match.id = 'bk-match'
@@ -382,6 +385,12 @@ export class PlayHud {
     return this.pause.open || this.intro.active
   }
 
+  /** app.ts: the entrance of the fighters after the first click */
+  onReady(show: (then: () => void) => void): void {
+    this.intro.before = show
+    this.intro.shows = true
+  }
+
   setCamera(c: THREE.Camera): void {
     this.camera = c
   }
@@ -393,7 +402,7 @@ export class PlayHud {
   private startGate(): void {
     const mode = this.params.get('mode')
     if (!this.isMatch || !mode) return
-    const label = mode === 'ffa' ? `FREE FOR ALL · ${this.params.get('n') ?? 4} FIGHTERS` : `${mode.replace('v', ' VS ')} · FIRST TO 10`
+    const label = mode === 'ffa' ? `FREE FOR ALL · ${this.params.get('n') ?? 4} FIGHTERS` : `${mode.replace('v', ' VS ')} · FIRST TO ${mode === '1v1' ? 5 : 10}`
     this.intro.gate(label, () => this.lock())
   }
 
@@ -499,6 +508,12 @@ export class PlayHud {
           }
           break
         }
+        case 'crit':
+          if (e.f === 0 || e.src === 0) {
+            this.crit.innerHTML = title(e.f === 0 ? 'CRITICAL HIT ON YOU' : 'CRITICAL HIT', e.f === 0 ? 34 : 50, { fill: e.f === 0 ? '#ff6a55' : 'url(#bk-gold)' })
+            this.crit.animate([{ opacity: 0, scale: 2.2 }, { opacity: 1, scale: 1, offset: 0.1 }, { opacity: 1, scale: 1.04, offset: 0.72 }, { opacity: 0, translate: '0 -22px' }], { duration: 1500, easing: 'ease-out' })
+          }
+          break
         case 'swing':
           if (e.f === 0) {
             this.ret.classList.add('swing')
@@ -645,7 +660,6 @@ export class PlayHud {
     while (this.feed.children.length > 4) this.feed.firstElementChild!.remove()
     window.setTimeout(() => (row.style.opacity = '0'), 4200)
     window.setTimeout(() => row.remove(), 4700)
-    if (k && k.id === 0 && v.id !== 0) this.say('K.O.', `YOU DOWNED ${heroDef(v.hero).name}`, '#ffd879')
   }
 
   private end(w: World, team: number): void {

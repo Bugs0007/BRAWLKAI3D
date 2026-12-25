@@ -27,6 +27,12 @@ export function rumbleOf(events: readonly SimEvent[], me: { x: number; y: number
       case 'block':
         if (mine) add(0.1, 0.45, 80)
         break
+      case 'crit':
+        if (mine || e.src === 0) add(1, 0.9, 420)
+        break
+      case 'crash':
+        if (mine) add(0.9, 0.5, 260)
+        break
       case 'guardbreak':
         if (mine) add(0.9, 0.7, 260)
         break

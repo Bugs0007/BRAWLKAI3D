@@ -6,7 +6,8 @@ import { portrait } from './portraits'
 import { heroDef } from '../../data/heroes'
 import { sound } from '../../audio/sound'
 import { QUALITY_KEY, remember, type Tier } from '../quality'
-import { rememberPowerCam, rememberWallCam, storedPowerCam, storedWallCam } from '../wallcam'
+import { rememberVoice, storedVoice } from '../master'
+import { firstPerson, rememberFirstPerson, rememberPowerCam, rememberWallCam, storedPowerCam, storedWallCam } from '../wallcam'
 import { cameraRows, controlsTabs, inputRows } from './controls'
 import { prompt } from './prompts'
 
@@ -46,7 +47,7 @@ export function controlsHtml(): string {
     ['WASD', 'Move'], ['LMB', 'Light string'], ['SPACE', 'Jump, double jump'], ['RMB', 'Heavy (hold to charge)'],
     ['SHIFT', 'Hold: hero movement (uses stamina)'], ['LMB LMB RMB', 'Launch into the air, then LMB'], ['CAPS', 'Hold: block (or X). In a combo: break free (45 power)'], ['T', 'Power bar full: transform'], ['E  F', 'Abilities (hold: they grow). Skills cost mana'],
     ['1  2', 'Attack skills'], ['R', 'Super (new with every form)'], ['3  4', 'Defence skills'], ['V', 'Element dragon / special'],
-    ['C', 'Slide. In the air: landing smash'], ['Q', 'Lock on an enemy (or middle mouse)'], ['WHEEL', 'Camera distance'],
+    ['C', 'Slide. In the air: landing smash'], ['Q', 'Lock on an enemy (or middle mouse)'], ['WHEEL', 'Camera distance'], ['G', 'First person / behind the hero'],
     ['M', 'Mute sound'], ['ESC', 'Pause, free the mouse'],
   ]
   return controlsTabs(`<div class="bk-keys">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`)
@@ -113,6 +114,18 @@ export function settingsBlock(): HTMLDivElement {
     }
     return b
   })
+  el('span', '', 'View (key G)', box)
+  const vs = el('div', 'bk-seg', '', box)
+  const vb = ([false, true] as const).map(on => {
+    const b = el('button', 'bk-btn' + (firstPerson() === on ? ' on' : ''), on ? 'FIRST PERSON' : 'BEHIND', vs)
+    b.title = on ? 'You see the fight through the eyes of your hero' : 'The camera is behind your hero'
+    b.onclick = () => {
+      rememberFirstPerson(on)
+      for (const o of vb) o.classList.toggle('on', o === b)
+      sound.uiClick()
+    }
+    return b
+  })
   el('span', '', 'Wall run camera', box)
   const ws = el('div', 'bk-seg', '', box)
   const wb = (['steady', 'roll'] as const).map(q => {
@@ -132,6 +145,18 @@ export function settingsBlock(): HTMLDivElement {
     b.onclick = () => {
       rememberPowerCam(on)
       for (const o of pb) o.classList.toggle('on', o === b)
+      sound.uiClick()
+    }
+    return b
+  })
+  el('span', '', 'Game master voice', box)
+  const gs = el('div', 'bk-seg', '', box)
+  const gb = ([true, false] as const).map(on => {
+    const b = el('button', 'bk-btn' + (storedVoice() === on ? ' on' : ''), on ? 'ON' : 'OFF', gs)
+    b.title = on ? 'A voice says what happens in the fight' : 'You only read it'
+    b.onclick = () => {
+      rememberVoice(on)
+      for (const o of gb) o.classList.toggle('on', o === b)
       sound.uiClick()
     }
     return b
@@ -256,6 +281,9 @@ export class Intro {
   readonly root: HTMLDivElement
   active = false
   private timers: number[] = []
+  /** what comes between the click and the count */
+  before: (then: () => void) => void = then => then()
+  shows = false
 
   constructor(host: HTMLElement) {
     this.root = screen(host, 'bk-intro', false)
@@ -273,7 +301,12 @@ export class Intro {
       this.root.style.cursor = ''
       this.root.style.pointerEvents = 'none'
       onClick()
-      this.count()
+      // the fighters show themselves first (render/entrance.ts), then the count
+      this.before(() => {
+        this.root.hidden = false
+        this.count()
+      })
+      if (this.shows) this.root.hidden = true
     }
   }
 

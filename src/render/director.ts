@@ -39,8 +39,10 @@ type Shot = {
 const V = (): THREE.Vector3 => new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 const CHEST = 1.15
-/** least time between two cuts, seconds */
-const MIN_CUT = 1.3
+/** least time between two shots, seconds: the camera needs almost two to travel (glide.ts), and then the eye wants rest */
+const MIN_CUT = 4.5
+/** a big moment may come sooner */
+const MIN_BIG = 3
 /** metres between the two from which the picture stays with one of them: two dots far away are no picture */
 const FAR = 18
 const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
@@ -132,21 +134,43 @@ export class Director {
           this.shake(0.6)
           this.slow(0.28, 0.8)
           break
+        case 'sky':
+          // the island comes nearer: the end of the flight through the eyes of the one who flies, or of the one who comes after him
+          if (src >= 0) this.peek(this.rnd() < 0.5 ? e.f : src, e.a / 60 + 1, 0.45, 0.2)
+          // over the void: along with him, and then with the one who comes after him
+          if (src >= 0) this.call({ kind: 'chase', a: e.f, b: src, prio: 9, dur: e.a / 60 + 1.5 })
+          break
+        case 'crash':
+          if (e.a > 1) {
+            this.shake(0.9)
+            this.slow(0.3, 0.35)
+          }
+          break
+        case 'crit':
+          // the fist, and then he flies backwards; or the one who strikes
+          if (this.rnd() < 0.55 && !events.some(q => q.kind === 'sky')) this.peek(this.rnd() < 0.6 ? e.f : src, 4, 1)
+          else {
+            this.call({ kind: this.rnd() < 0.55 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 4 })
+            this.kick = 1
+          }
+          this.slow(0.16, 0.65)
+          this.shake(0.7)
+          break
         case 'smash':
-          this.call({ kind: this.rnd() < 0.55 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 1.9 })
+          this.call({ kind: this.rnd() < 0.55 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 4 })
           this.slow(0.16, 0.65)
           this.kick = 1
           this.shake(0.7)
           break
         case 'throw':
           if (e.a > 20 || this.rnd() < 0.5) {
-            this.call({ kind: this.rnd() < 0.5 ? 'catch' : 'chase', a: e.f, b: src, prio: 5, dur: 1.6 })
+            this.call({ kind: this.rnd() < 0.5 ? 'catch' : 'chase', a: e.f, b: src, prio: 5, dur: 4 })
             this.slow(0.26, 0.4)
           }
           this.shake(0.5)
           break
         case 'ko':
-          this.call({ kind: 'ko', a: e.f, b: src, prio: 10, dur: 3.2 })
+          this.call({ kind: 'ko', a: e.f, b: src, prio: 10, dur: 4.5 })
           this.slow(0.13, 1.7)
           this.shake(0.8)
           break
@@ -155,7 +179,7 @@ export class Director {
           this.call({ kind: 'winner', a: e.f, b: e.f, prio: 9, dur: 1e9 }, true)
           break
         case 'dragon':
-          if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 8, dur: 3 })
+          if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 8, dur: 4.5 })
           if (e.a === 4) {
             this.spot.set(e.x, e.y, e.z)
             this.slow(0.14, 1.1)
@@ -163,16 +187,16 @@ export class Director {
           }
           if (e.a === 0) this.slow(0.4, 0.6)
           if (e.a === 2) this.slow(0.25, 0.4)
-          if (e.a === 0) this.call({ kind: 'crane', a: e.f, prio: 6, dur: 2.6 })
+          if (e.a === 0) this.call({ kind: 'crane', a: e.f, prio: 6, dur: 4.5 })
           if (e.a === 1) this.warm(e.f, 1.5)
           this.shake((e.a === 1 ? 0.3 : 0.5) * k)
           break
         case 'mix':
-          if (e.a === 1) this.call({ kind: 'side', a: e.f, b: src, prio: 5, dur: 2 })
+          if (e.a === 1) this.call({ kind: 'side', a: e.f, b: src, prio: 5, dur: 4 })
           if (e.a < 12) this.shake((e.a === 2 ? 0.8 : 0.35) * k)
           break
         case 'follow':
-          this.call({ kind: 'side', a: src >= 0 ? src : e.f, b: e.f, prio: 3, dur: 2.2 })
+          this.call({ kind: 'side', a: src >= 0 ? src : e.f, b: e.f, prio: 3, dur: 4.5 })
           break
         case 'through':
           this.kick = 1
@@ -180,11 +204,18 @@ export class Director {
           this.shake(0.85 * k)
           break
         case 'slip':
+          this.peek(e.f, 4, 0.35)
           this.slow(0.25, 0.4)
-          this.call({ kind: 'side', a: e.f, b: w.fighters[e.f]?.lastHitBy ?? src, prio: 4, dur: 1.5 })
+          this.call({ kind: 'side', a: e.f, b: w.fighters[e.f]?.lastHitBy ?? src, prio: 4, dur: 4 })
           break
         case 'warded':
           if (e.a === 4) this.slow(0.2, 0.5)
+          break
+        case 'castgo':
+          this.peek(e.f, 4.2, e.a === 2 ? 0.6 : 0.25)
+          break
+        case 'pad':
+          this.peek(e.f, 5, 0.55, 0.3)
           break
         case 'pound':
           if (e.a > 3.8) this.slow(0.2, 0.3)
@@ -205,12 +236,13 @@ export class Director {
             this.lastFall = this.clock
             this.house.set(e.x, e.y, e.z)
             this.slow(0.35, 0.6)
-            this.call({ kind: 'fall', a: this.shot.a, b: this.shot.b, prio: 5, dur: 2.3 })
+            this.call({ kind: 'fall', a: this.shot.a, b: this.shot.b, prio: 5, dur: 4 })
           }
           break
         case 'collapse':
         case 'blast':
         case 'breakout':
+          if (e.kind === 'breakout') this.peek(e.f, 4, 0.35)
           this.shake(0.4 * k)
           break
       }
@@ -256,6 +288,46 @@ export class Director {
   }
 
   private after: typeof this.pending = null
+  /** a look through the eyes of a fighter between two shots: who, seconds so far, length */
+  private look1: { who: number; t: number; dur: number } | null = null
+  /** looks that are asked for: at this time (clock), of this fighter */
+  private cues: { at: number; who: number; dur: number }[] = []
+  private lastLook = -9
+  /** first person comes `chance` of the time */
+  private peek(who: number, dur: number, chance: number, wait = 0): void {
+    if (this.mode === 'director' && this.rnd() < chance) this.cues.push({ at: this.clock + wait, who, dur })
+  }
+  /** Is this frame seen through his eyes? Starts and ends the looks. */
+  private looking(w: World, dt: number): boolean {
+    const can = (id: number): boolean => {
+      const f = w.fighters[id]
+      return !!f && f.act !== ACT.DEAD && f.clone === 0 && w.winner < 0
+    }
+    const l = this.look1
+    if (l) {
+      l.t += dt
+      const big = this.pending !== null && this.pending.prio >= 8 && l.t > 3.2
+      if (l.t < l.dur && can(l.who) && !big) return true
+      this.look1 = null
+      this.lastLook = this.clock
+      this.shot.t = this.shot.dur // the next picture is a new shot
+      this.shot.prio = 0
+      this.sinceCut = MIN_CUT + 1
+      this.cues.length = 0
+      return false
+    }
+    // a wish that is too old is forgotten
+    this.cues = this.cues.filter(c => this.clock < c.at + 2.6)
+    if (this.shot.prio >= 9 && this.shot.kind !== 'chase') return false
+    const c = this.cues.find(q => this.clock >= q.at)
+    if (!c || !can(c.who) || this.sinceCut < 2.6 || this.clock - this.lastLook < 4) return false
+    this.cues.length = 0
+    this.look1 = { who: c.who, t: 0, dur: c.dur }
+    this.who = c.who
+    this.pending = null
+    this.cuts++
+    return true
+  }
   /** what stops the camera itself. Props that turn see-through do not. */
   private hard: Clear = () => 1e9
   private through = false
@@ -272,8 +344,12 @@ export class Director {
     this.freePitch = Math.max(-1.45, Math.min(1.45, this.freePitch - dy * 0.0032))
   }
 
+  /** pov.ts makes the picture now: the viewer chose it, or the director looks through the eyes of a fighter */
   get pov(): boolean {
-    return this.mode === 'play' || this.mode === 'eyes'
+    return this.mode === 'play' || this.mode === 'eyes' || this.look1 !== null
+  }
+  get eyes(): boolean {
+    return this.mode === 'eyes' || (this.mode === 'director' && this.look1 !== null)
   }
 
   /** The free camera and the next shot start where the picture is now. */
@@ -290,6 +366,8 @@ export class Director {
       this.freePitch = Math.asin(Math.max(-1, Math.min(1, this.tmp.y)))
     }
     this.mode = m
+    this.look1 = null
+    this.cues.length = 0
     this.pending = null
     this.shot.t = this.shot.dur // take a new shot at once
     this.shot.prio = 0
@@ -312,6 +390,10 @@ export class Director {
     this.tremor = Math.max(0, this.tremor - dt * 0.8)
     this.dtNow = dt
     this.groundAt = ground
+    if (this.mode === 'director') {
+      this.wishes(w)
+      this.looking(w, dt)
+    }
     if (this.pov) {
       // pov.ts holds the camera. The time, the feet and the focus stay with the director
       const f = w.fighters[this.who] ?? w.fighters[0]!
@@ -322,12 +404,27 @@ export class Director {
       at(o.id, this.feet[1]!)
       this.focus.copy(this.feet[0]!)
       this.focus.y += CHEST
-      this.pending = this.after = null
+      if (!this.look1) this.pending = this.after = null
       return
     }
     if (this.mode === 'free') this.fly(dt, ground)
     else this.direct(w, at, dt, cam.aspect, clear, ground)
     this.apply(cam)
+  }
+
+  /** An everyday shot ends, somebody dives or runs at his enemy: a good time for his eyes. */
+  private wishes(w: World): void {
+    if (this.look1 || this.cues.length > 0) return
+    for (const f of w.fighters) if (f.clone === 0 && f.state === 'pound' && f.st === 2 && f.hitstop <= 0) this.peek(f.id, 3.6, 0.35)
+    const s = this.shot
+    const over = s.t >= s.dur || ((this.blocked > (this.through ? 2.4 : 0.6) || this.lost) && this.sinceCut > MIN_CUT)
+    if (s.prio < 9 && over && !this.pending && !this.after) {
+      const [a, b] = this.pair(w)
+      const fa = w.fighters[a], fb = w.fighters[b]
+      if (!fa || !fb) return
+      const d = Math.hypot(fa.pos.x - fb.pos.x, fa.pos.z - fb.pos.z)
+      if (d < 26) this.peek(this.rnd() < 0.5 ? a : b, 5 + 2 * this.rnd(), 0.6)
+    }
   }
 
   private direct(w: World, at: (i: number, out: THREE.Vector3) => THREE.Vector3, dt: number, aspect: number, clear: Clear, ground: (x: number, z: number) => number): void {
@@ -336,15 +433,15 @@ export class Director {
     if (this.mode === 'director') {
       for (const f of w.fighters) {
         if (f.clone > 0 || f.act !== ACT.CAST || f.castT > 3) continue
-        if (f.cast === 9) this.call({ kind: 'reveal', a: f.id, prio: 8, dur: 2.7 })
-        else if (f.cast === 3) this.call({ kind: 'crane', a: f.id, prio: 6, dur: 3.4 })
+        if (f.cast === 9) this.call({ kind: 'reveal', a: f.id, prio: 8, dur: 4 })
+        else if (f.cast === 3) this.call({ kind: 'crane', a: f.id, prio: 6, dur: 5 })
       }
     }
     const s0 = this.shot
     const over = s0.t >= s0.dur
     let cut = !this.started
     if (this.mode === 'director') {
-      if (this.pending && (this.sinceCut > MIN_CUT || this.pending.prio >= 7)) {
+      if (this.pending && (this.sinceCut > MIN_CUT || (this.pending.prio >= 7 && this.sinceCut > MIN_BIG) || this.pending.prio >= 10)) {
         this.take(w, at, aspect, clear, this.pending)
         this.pending = null
         cut = true
@@ -607,16 +704,16 @@ export class Director {
     const base = (kind: ShotKind, az: number, side: number): Shot => {
       const r = this.rnd()
       const swing = (r < 0.5 ? -1 : 1) * (0.15 + 0.17 * this.rnd())
-      const s: Shot = { kind, a, b, t: 0, dur: 4.6 + 2.4 * this.rnd(), prio: 0, az, turn: swing, side, elev: 0.16, fov: 42 }
+      const s: Shot = { kind, a, b, t: 0, dur: 7.5 + 3.5 * this.rnd(), prio: 0, az, turn: swing, side, elev: 0.16, fov: 42 }
       switch (kind) {
         case 'side': s.elev = 0.06 + 0.12 * this.rnd(); s.fov = 36 + 8 * this.rnd(); break
         case 'orbit': s.elev = 0.25 + 0.35 * this.rnd(); s.turn = (r < 0.5 ? -1 : 1) * (0.4 + 0.25 * this.rnd()); s.fov = 46; break
-        case 'rush': s.elev = 0.1 + 0.2 * this.rnd(); s.fov = 44; s.dur = 1.9 + 0.7 * this.rnd(); s.turn *= 1.3; break
-        case 'sky': s.elev = 1.12; s.fov = 48; s.dur = 2.4 + 0.6 * this.rnd(); s.turn = side * (0.45 + 0.2 * this.rnd()); break
-        case 'track': s.fov = 54; s.dur = 2.8 + 1 * this.rnd(); break
-        case 'close': s.elev = 0.02 + 0.08 * this.rnd(); s.fov = 40; s.dur = 2 + 0.7 * this.rnd(); s.turn = side * 0.45; break
+        case 'rush': s.elev = 0.1 + 0.2 * this.rnd(); s.fov = 44; s.dur = 5 + 1 * this.rnd(); s.turn *= 1.3; break
+        case 'sky': s.elev = 1.12; s.fov = 48; s.dur = 5.2 + 0.8 * this.rnd(); s.turn = side * (0.3 + 0.2 * this.rnd()); break
+        case 'track': s.fov = 54; s.dur = 6 + 1.5 * this.rnd(); break
+        case 'close': s.elev = 0.02 + 0.08 * this.rnd(); s.fov = 40; s.dur = 5 + 1 * this.rnd(); s.turn = side * 0.3; break
         case 'shoulder': s.fov = 46; break
-        case 'low': s.elev = -0.02; s.fov = 52; s.dur = 2.2 + 1.2 * this.rnd(); s.turn = side * 0.24; break
+        case 'low': s.elev = -0.02; s.fov = 52; s.dur = 5.5 + 1.5 * this.rnd(); s.turn = side * 0.16; break
         case 'chase': s.fov = 58; break
         case 'catch': s.fov = 36; break
         case 'fall': s.elev = 0.05; s.fov = 56; s.turn = side * 0.12; break

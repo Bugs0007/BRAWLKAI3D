@@ -15,6 +15,8 @@ import { groundProbe } from '../sim/physics/controller'
 import { Animator } from './char/animator'
 import { padTicks } from '../sim/level/flowlines'
 import { Actor, ACTORS } from './char/actor'
+import { FLY, LIE, RISE, SKY } from '../sim/combat/crit'
+import { RISE_T } from './char/rise'
 import { Ragdoll } from './char/ragdoll'
 import { FormLook } from './char/form-look'
 import { Vfx } from './vfx'
@@ -30,7 +32,7 @@ const ease3 = (x: number): number => x * x * (3 - 2 * x)
 
 type View = {
   hero: string
-  anim: Pick<Animator, 'state' | 'machine' | 'groundAt' | 'setForce' | 'update' | 'bone' | 'rag'>
+  anim: Pick<Animator, 'state' | 'machine' | 'groundAt' | 'setForce' | 'update' | 'bone' | 'rag'> & { enter?: number; still?: boolean; lie?: number; turnRag?(a: number): void }
   form: FormLook | null // parts of the power-up forms
   element: string // the view is rebuilt when the fighter's element changes (lab hero switch)
   color: number
@@ -51,6 +53,8 @@ type View = {
   press: number
   squash: number // > 0 squash, < 0 stretch, decays to 0
   dead: boolean // the ragdoll runs
+  turn: number // he got up from lying another way round: this much of the turn is left
+  turnT: number
   ko: boolean // it is a knocked-out body
   size: number // body scale shown now
   heroScale: number // render scale from the hero's model.heightM (render only; the sim capsule never changes)
@@ -96,9 +100,20 @@ export class FighterViews {
     const out = f.act === ACT.DEAD && f.corpse > 0
     const fast = f.state === 'launched' && (f.smash > 0 || Math.hypot(f.vel.x, f.vel.z) > 14)
     // a living fighter: from the hard throw until just before he gets up. An air combo keeps its own poses (he hangs there)
-    const thrown = f.act !== ACT.DEAD && f.hang <= 0 && (fast || (v.dead && (f.state === 'launched' || f.downT > 10)))
+    const blown = f.act !== ACT.DEAD && (f.crit === FLY || f.crit === LIE || f.crit === SKY)
+    const thrown = blown || (f.act !== ACT.DEAD && f.crit === 0 && f.hang <= 0 && (fast || (v.dead && (f.state === 'launched' || f.downT > 10))))
     if (!out && !thrown) {
-      if (v.dead) v.anim.rag?.stop(f.act !== ACT.DEAD && !v.ko)
+      if (v.dead) {
+        const up = f.act !== ACT.DEAD && !v.ko
+        if (up && v.anim.rag) {
+          const l = v.anim.rag.lies()
+          v.anim.lie = l.side
+          v.turnT = 0
+          v.turn = Math.atan2(Math.sin(l.yaw - f.facing), Math.cos(l.yaw - f.facing))
+          v.anim.turnRag?.(-v.turn)
+        }
+        v.anim.rag?.stop(up)
+      }
       v.dead = v.ko = false
       return
     }
@@ -137,7 +152,7 @@ export class FighterViews {
     spin.add(ch.root)
     root.add(body)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, ko: false, size: 1, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, turn: 0, turnT: 0, ko: false, size: 1, heroScale: ch.heroScale ?? 1 }
     // a finished anime model replaces the code-built body and its animator
     const url = ACTORS[f.hero]
     if (url) {
@@ -268,15 +283,25 @@ export class FighterViews {
       // squash (+) / stretch (-), volume kept
       v.root.visible = f.act !== ACT.DEAD || f.corpse > 0 || (f.clone > 0 && v.anim.state === 'ko' && v.anim.machine.t < 2.2)
       this.limp(world, f, v, dt)
+      v.anim.still = this.entrance !== null
+      v.anim.enter = this.entrance?.id === f.id ? this.entrance.t : -1
+      if (this.entrance) {
+        const g = groundProbe(world.geo, { x: f.pos.x, y: f.pos.y + 0.5, z: f.pos.z }, ctrlParams(world.profiles[f.hero]!), 1)?.y
+        if (g !== undefined) v.root.position.y = g
+      }
+      if (v.turn !== 0) {
+        // he stands up the way he lies, and turns to the fight when he is on his feet
+        const free = f.act !== ACT.NONE && f.act !== ACT.STAGGER ? 4 : 1
+        v.turnT = v.dead ? 0 : v.turnT + dt * free
+        const k = 1 - ease3(Math.max(0, Math.min(1, (v.turnT - 0.36) / 0.42)))
+        if (k <= 0) v.turn = 0
+        else v.root.rotateY(v.turn * k)
+      }
       if (!v.anim.groundAt) {
         const prof = world.profiles[f.hero]!
         v.anim.groundAt = (x, z) => v.wall > 0 ? v.root.position.y : groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y
       }
-      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : null)
-      if (v.anim instanceof Actor) {
-        const q = world.living.rides?.on.find(r => r.f === f.id && r.kind === 0)
-        v.anim.ride = q ? q.at / padTicks(world.level.pads![q.i]!) : -1
-      }
+      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : f.crit === RISE ? 'getup' : null)
       if (this.clips) v.anim.update(f, this.clips, dt)
       v.form?.update(f, dt)
       this.hideHead(v, f.id === this.headless)
@@ -326,6 +351,13 @@ export class FighterViews {
   /** Drawn body size of a fighter (forms and giants grow). */
   /** the fighter whose eyes the camera looks through: his head is not drawn. -1: nobody */
   headless = -1
+  /** before a fight: who shows himself, seconds (entrance.ts) */
+  entrance: { id: number; t: number } | null = null
+  /** the element of a fighter bursts out for a show */
+  flourish(id: number): void {
+    const v = this.views[id]
+    if (v) this.fx.flourish(v.hero, v.root.position, v.root.rotation.y, v.anim.bone)
+  }
 
   private headBone(v: View): THREE.Object3D | undefined {
     return v.anim.bone(v.anim instanceof Actor ? 'Head' : 'head')

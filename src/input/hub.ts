@@ -13,6 +13,7 @@ import { rumbleOf } from './rumble'
 import { TouchInput } from './touch'
 
 const PITCH_MAX = 1.35
+/** far, near, normal. After the last one: first person */
 const ZOOMS = [160, -320, 160]
 
 /** Buttons of all sources together; the stick that is pushed furthest moves the hero. */
@@ -46,7 +47,11 @@ export class InputHub {
 
   constructor(canvas: HTMLElement) {
     this.km = new KeyboardMouse(canvas)
-    this.pad.onZoom = () => this.km.onZoom(ZOOMS[this.zoomStep++ % ZOOMS.length]! * 2)
+    this.pad.onZoom = () => {
+      const n = this.zoomStep++ % (ZOOMS.length + 2)
+      if (n < ZOOMS.length) this.km.onZoom(ZOOMS[n]! * 2)
+      else this.km.onView()
+    }
     this.km.onLock = () => (this.wantLock = true)
     this.pad.onLock = () => (this.wantLock = true)
     // the pad went away in a fight: wait for the player
@@ -77,6 +82,9 @@ export class InputHub {
   }
   set onZoom(f: (d: number) => void) {
     this.km.onZoom = f
+  }
+  set onView(f: () => void) {
+    this.km.onView = f
   }
   /** The game has the input (no "click to play" text). */
   get locked(): boolean {
