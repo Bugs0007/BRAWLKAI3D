@@ -224,12 +224,30 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   let eyesOf = -1
   // every fighter shows himself before the fight. &intro=0: dev
   const entrance = new Entrance(world, views, !cine)
+  /** the loading screen is still there: nothing begins */
+  let curtain = false
   {
     const q = new URLSearchParams(location.search)
     const show = !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial && q.get('intro') !== '0'
-    if (show && director) entrance.start(() => {
-      if (cine) cine.card = null
-    })
+    if (show && director) {
+      const go = (): void => entrance.start(() => {
+        if (cine) cine.card = null
+      })
+      // not behind the loading screen: when it fades, the first fighter comes on. The video maker shows no loading screen
+      if (opts.cine?.make) go()
+      else {
+        curtain = true
+        const wait = window.setInterval(() => {
+          const box = document.getElementById('loading')
+          if (box && !box.classList.contains('done')) return
+          window.clearInterval(wait)
+          window.setTimeout(() => {
+            curtain = false
+            go()
+          }, 200)
+        }, 50)
+      }
+    }
     else if (show && playHud instanceof PlayHud) playHud.onReady(then => entrance.start(then))
   }
   if (playHud instanceof PlayHud) playHud.victory.replay = () => recorder?.recipe?.id
@@ -479,7 +497,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
 
     km.poll(dt, playHud.paused, world)
     let skipped = 0
-    if (cine && !playHud.paused) {
+    if (cine && !playHud.paused && !curtain) {
       card()
       cine.pace(world.tick, dt)
       skipped = cine.skip
@@ -490,7 +508,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
       cine.skip = 0
     }
-    if (!opts.capture && !playHud.paused && !entrance.active) {
+    if (!opts.capture && !playHud.paused && !entrance.active && !curtain) {
       if (holdT > 0) holdT -= dt
       else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * flowOf() : slowmo.update(dt))
       const player = km.sample()
