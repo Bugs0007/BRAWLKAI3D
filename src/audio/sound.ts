@@ -12,6 +12,7 @@ import { Synth, type Out } from './synth'
 import { sfx, type ElementSound } from './sfx'
 import { makeRoom } from './heavy'
 import { Music } from './music'
+import { bufferOf, storedVoice, take } from './voice'
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from './settings'
 
 export type Listener = { position: { x: number; y: number; z: number }; matrixWorld: { elements: ArrayLike<number> } }
@@ -39,6 +40,9 @@ class Sound {
   private hush!: GainNode
   /** the music steps back for a big hit */
   private duck!: GainNode
+  private voiceBus!: GainNode
+  private talk: { src: AudioBufferSourceNode; g: GainNode; prio: number; end: number } | null = null
+  private waiting: [string, number] | null = null
   private music: Music | null = null
   private analyser: AnalyserNode | null = null
   /** fixed spatial buses (pan x distance), so no node is built per sound for placement */
@@ -47,6 +51,9 @@ class Sound {
   /** three looping voices for live dragons, built once, silent until used */
   private flights: Flight[] = []
   private flightT = 0
+  private growlAt = 0
+  /** loud everywhere */
+  private valley: GainNode | null = null
   private last: { x: number; z: number }[] = []
   /** form hums: the own fighter and the two nearest others. The last loop is the rumble of a growing skill. */
   private hums: Loop[] = []
@@ -78,16 +85,34 @@ class Sound {
       if (document.hidden) void c.suspend()
       else void c.resume()
     })
+    // Every mode is a page of its own. The browser lets a page sound at once if the click that opened it was on this site, but only
+    // if the page asks for it: do not wait for one more click. (The page that makes a video builds its own, see record.)
+    if (!new URLSearchParams(location.search).has('make')) try {
+      const c = (this.early = new AudioContext({ latencyHint: 'interactive' }))
+      c.onstatechange = () => {
+        if (c.state === 'running') this.unlock()
+      }
+    } catch {
+      /* no sound on this machine */
+    }
+  }
+
+  /** The browser wants a click first. */
+  get blocked(): boolean {
+    return !this.off && !this.settings.muted && (!this.synth || this.synth.ctx.state === 'suspended') && !document.hidden
   }
 
   /** A film is made: the sound is computed as fast as the pictures, not played. */
   private off = false
+  /** made with the page: it runs at once if the browser allows it */
+  private early: AudioContext | null = null
   private pulses = 0
   /** Build everything in an offline context. Call it before the first click. */
   record(ctx: OfflineAudioContext): void {
     if (this.synth) return
     this.off = true
     this.build(ctx as unknown as AudioContext)
+    if (this.waiting) this.say(this.waiting[0], this.waiting[1])
   }
   /** One picture of a film that is made. */
   pulse(dt: number): void {
@@ -106,7 +131,7 @@ class Sound {
     }
     let ctx: AudioContext
     try {
-      ctx = new AudioContext({ latencyHint: 'interactive' })
+      ctx = this.early ?? new AudioContext({ latencyHint: 'interactive' })
     } catch {
       return
     }
@@ -148,6 +173,10 @@ class Sound {
     this.ui.connect(comp)
     this.duck = ctx.createGain()
     this.musicBus.connect(this.duck).connect(this.hush)
+    // the game master stands above the fight: past the held breath, and the game steps back a little under him
+    this.voiceBus = ctx.createGain()
+    this.voiceBus.gain.value = 1.5
+    this.voiceBus.connect(comp)
     this.fx.connect(this.hush)
     // the valley answers: a dark echo behind every game sound
     const room = ctx.createConvolver(), [rl, rr] = makeRoom(ctx.sampleRate)
@@ -158,6 +187,9 @@ class Sound {
     const wet = ctx.createGain()
     wet.gain.value = 0.3
     this.fx.connect(room).connect(wet).connect(this.hush)
+    this.valley = ctx.createGain()
+    this.valley.gain.value = 0.8
+    this.valley.connect(this.fx)
     this.buses = PANS.map(p =>
       DIST.map((d, i) => {
         const gain = ctx.createGain()
@@ -373,6 +405,11 @@ class Sound {
         v.filter.frequency.setTargetAtTime(d.elem === 4 ? 1100 : d.elem === 3 ? 280 : d.elem === 2 ? 750 : 520, c.currentTime, 0.1)
       }
       v.gain.gain.setTargetAtTime(level, c.currentTime, d ? 0.12 : 0.2)
+      if (d && c.currentTime > this.growlAt) {
+        this.growlAt = c.currentTime + 2.2 + Math.random() * 2.4
+        const s = this.ready(), o = s && this.at(d.x, d.y, d.z)
+        if (s && o) sfx.growl(s, o, ELEMENTS[d.elem] ?? 'spark')
+      }
     }
   }
 
@@ -443,6 +480,52 @@ class Sound {
     if (!s) return
     if (this.music && this.settings.music > 0) this.music.finale(win)
     else sfx.fanfare(s, this.ui, win)
+  }
+
+  /**
+   * The game master says a recorded line (audio/voice.ts). A weaker line stays silent while he talks, a stronger one cuts him off.
+   * crowd: 0..1, how loud the arena answers.
+   */
+  say(id: string, prio: number, crowd = 0): void {
+    const t0 = take(id)
+    if (!t0 || !storedVoice()) return
+    if (!this.synth) {
+      this.waiting = [id, prio]
+      return
+    }
+    this.waiting = null
+    const s = this.ready(), b = bufferOf(id)
+    if (!s || !b) return
+    const c = s.ctx, t = c.currentTime + 0.01, [, from, sec, all] = t0
+    if (this.talk && this.talk.end > t) {
+      if (prio <= this.talk.prio) return
+      this.talk.g.gain.setTargetAtTime(0, t, 0.03)
+      this.talk.src.stop(t + 0.2)
+    }
+    const g = c.createGain(), src = c.createBufferSource()
+    src.buffer = b
+    src.connect(g).connect(this.voiceBus)
+    g.gain.value = 1
+    src.start(t, from, all)
+    src.onended = () => g.disconnect()
+    this.talk = { src, g, prio, end: t + sec }
+    this.room(sec, 0.34)
+    this.fx.gain.cancelScheduledValues(t)
+    this.fx.gain.setTargetAtTime(0.52, t, 0.05)
+    this.fx.gain.setTargetAtTime(0.75, t + sec, 0.25)
+    if (crowd > 0) this.crowd(crowd, Math.max(0, sec - 0.9))
+  }
+  /** The arena shouts. */
+  crowd(v: number, at = 0): void {
+    const s = this.ready(), b = bufferOf('crowd'), c0 = take('crowd')
+    if (!s || !b || !c0 || !storedVoice()) return
+    const src = s.ctx.createBufferSource(), g = s.ctx.createGain()
+    src.buffer = b
+    src.playbackRate.value = 0.95 + Math.random() * 0.1
+    g.gain.value = v * 0.5
+    src.connect(g).connect(this.voiceBus)
+    src.start(s.ctx.currentTime + at, c0[1], c0[3])
+    src.onended = () => g.disconnect()
   }
 
   /** Music down for a moment, so the hit has the room for itself. */
@@ -609,9 +692,19 @@ class Sound {
         case 'dragon': {
           const el = ELEMENTS[w.dragons.find(d => d.owner === e.f)?.elem ?? 0]!
           const kind = el === 'spark' ? this.element(w, e.f) : el
-          if (e.a === 0 || e.a === 3) sfx.roar(s, o, kind)
+          // a roar fills the valley: also far away it is loud, and the music makes room for it
+          const near = e.a === 0 || e.a === 3 ? this.valley ?? o : o
+          if (e.a === 0) sfx.roar(s, near, kind)
+          else if (e.a === 3) sfx.challenge(s, near, kind)
           else if (e.a === 1) sfx.bite(s, o)
-          else sfx.burstOf(s, o, kind)
+          else {
+            sfx.burstOf(s, o, kind)
+            if (e.a === 2) sfx.fallen(s, o, kind)
+          }
+          if (e.a === 0 || e.a === 3) {
+            this.room(e.a === 3 ? 2.6 : 2, 0.16)
+            this.growlAt = s.ctx.currentTime + 4.5
+          }
           break
         }
         case 'defend':
@@ -698,10 +791,15 @@ class Sound {
           break
         case 'ko':
           sfx.ko(s, o)
+          sfx.melt(s, o, this.element(w, e.f))
           this.room(1.4, 0.12)
           break
+        case 'gather':
+          sfx.gather(s, o, this.element(w, e.f), e.a / 60)
+          break
         case 'respawn':
-          sfx.chime(s, o, 392)
+          sfx.cast(s, o, this.element(w, e.f), 1)
+          sfx.whoosh(s, o, 1)
           break
         case 'orb':
           sfx.chime(s, o, 784)

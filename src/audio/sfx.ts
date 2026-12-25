@@ -197,15 +197,48 @@ export const sfx = {
   hover(s: Synth, o: Out): void {
     s.tone(o, { f: 1320, dur: 0.04, gain: 0.04, type: 'triangle' })
   },
+  /** The size of the animal: stone is the biggest, wind the lightest. */
+  throat: (e: ElementSound): number => (e === 'earth' ? 0.76 : e === 'water' ? 0.9 : e === 'air' ? 1.12 : 0.98),
+  /** two of them see each other */
+  challenge(s: Synth, o: Out, e: ElementSound): void {
+    s.hit(o, 'dragon', 1.1, sfx.throat(e))
+    s.hit(o, 'dragon', 0.9, sfx.throat(e) * 1.24, 0.75)
+    s.hit(o, 'dragon', 0.6, 0.5, 0.2, 380)
+    s.hit(o, 'boom', 0.45, 0.7, 0.36)
+  },
+  /** it turns in the air: a short growl */
+  growl(s: Synth, o: Out, e: ElementSound): void {
+    s.hit(o, 'roar', 0.5, sfx.throat(e) * 0.8, 0, 900)
+  },
+  /** the last breath */
+  fallen(s: Synth, o: Out, e: ElementSound): void {
+    s.hit(o, 'dragon', 0.7, sfx.throat(e) * 0.72, 0.04, 1300)
+  },
   /** A dragon is called: a deep roar that rises, coloured by its element. */
   roar(s: Synth, o: Out, e: ElementSound): void {
-    s.hit(o, 'roar', 0.95, 0.82)
-    s.hit(o, 'roar', 0.4, 1.18, 0.05)
-    s.hit(o, 'boom', 0.4, 0.8)
-    sfx.cast(s, o, e, 0.8)
+    const big = sfx.throat(e)
+    s.hit(o, 'dragon', 1.15, big)
+    // the body of it: the same throat again, much deeper and a little later
+    s.hit(o, 'dragon', 0.7, big * 0.56, 0.06, 420)
+    s.hit(o, 'boom', 0.45, 0.7, 0.36)
+    sfx.cast(s, o, e, 0.5)
+  },
+  /** A body turns into its element. */
+  melt(s: Synth, o: Out, e: ElementSound): void {
+    s.hiss(o, { f: 500, to: e === 'earth' ? 220 : 2600, dur: 1.1, gain: 0.1, type: 'bandpass', at: 0.8 })
+    if (e === 'fire') s.hit(o, 'flame', 0.5, 0.8, 0.9)
+    else if (e === 'water') s.hit(o, 'splash', 0.4, 0.75, 1.3)
+    else if (e === 'earth') s.hit(o, 'stone', 0.55, 0.9, 0.9)
+    else s.hit(o, 'gust', 0.6, 0.6, 0.9)
+  },
+  /** The element runs together in the sky: a rumble that climbs, sec seconds long. */
+  gather(s: Synth, o: Out, e: ElementSound, sec: number): void {
+    s.tone(o, { f: 38, to: 118, dur: sec, gain: 0.34, type: 'sawtooth', lp: 420, attack: sec * 0.7 })
+    s.hiss(o, { f: 240, to: e === 'earth' ? 700 : 2400, dur: sec, gain: 0.2, type: 'bandpass' })
+    for (let k = 0; k < 3; k++) sfx.cast(s, o, e, 0.15 + k * 0.15)
   },
   bite(s: Synth, o: Out): void {
-    s.hit(o, 'roar', 0.4, 1.7)
+    s.hit(o, 'dragon', 0.55, 1.75)
     s.hit(o, 'slam', 0.6, 1.1, 0.02)
     s.hit(o, 'wood', 0.4, 1.3, 0.03)
   },

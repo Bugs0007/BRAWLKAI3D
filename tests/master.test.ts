@@ -33,7 +33,7 @@ describe('game master', () => {
     for (let k = 0; k < 40; k++) m.update(0.1)
     expect(l[2]!.text).toBe('MATCH POINT: EMBER')
     for (let k = 0; k < 40; k++) m.update(0.1)
-    m.onEvents([ev('respawn', 1)], w)
+    m.onEvents([ev('gather', 1)], w)
     expect(l[3]!.text).toBe('TIDE IS BACK')
     m.onEvents([ev('victory', 0)], w)
     expect(m.now!.text).toBe('EMBER WINS THE FIGHT')
@@ -44,7 +44,7 @@ describe('game master', () => {
     w.fighters[0]!.hp = 10
     m.onEvents([ev('demolish', -1, 0)], w, true)
     expect(l.length).toBe(0)
-    m.onEvents([ev('respawn', 0)], w)
+    m.onEvents([ev('gather', 0)], w)
     expect(l[0]!.text).toBe('YOU ARE BACK')
   })
 
@@ -61,7 +61,7 @@ describe('game master', () => {
     expect(l.length).toBeGreaterThan(6)
     expect(l.length).toBeLessThan(45)
     expect(on / n).toBeLessThan(0.6)
-    expect(l.every(q => q.text === q.text.toUpperCase() && q.say.length > 4)).toBe(true)
+    expect(l.every(q => q.text === q.text.toUpperCase() && q.clip.length > 2)).toBe(true)
     void killFighter
   }, 30000)
 })

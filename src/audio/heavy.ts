@@ -2,7 +2,7 @@
 // One hit = a crack (the first 10 ms), a body that drops in pitch (the thump in the chest), grit and a dark tail.
 // The soft clip adds overtones, so the bass is also heard on small speakers. No downloaded sounds.
 
-export type Heavy = 'thump' | 'slam' | 'boom' | 'stone' | 'wood' | 'roar' | 'gust' | 'splash' | 'flame'
+export type Heavy = 'thump' | 'slam' | 'boom' | 'stone' | 'wood' | 'roar' | 'gust' | 'splash' | 'flame' | 'dragon'
 
 type Rnd = () => number
 const rng = (seed: number): Rnd => {
@@ -47,9 +47,69 @@ function knocks(d: Float32Array, sr: number, n: number, len: number, f0: number,
   }
 }
 
+/** A curve through points [x, y, x, y ...], soft between them. */
+function curve(p: readonly number[], x: number): number {
+  if (x <= p[0]!) return p[1]!
+  for (let i = 2; i < p.length; i += 2) if (x < p[i]!) {
+    const k = (x - p[i - 2]!) / (p[i]! - p[i - 2]!)
+    return p[i - 1]! + (p[i + 1]! - p[i - 1]!) * k * k * (3 - 2 * k)
+  }
+  return p[p.length - 1]!
+}
+
+/**
+ * The roar of a dragon, 4.4 seconds. Four throats at once: a growl whose pulses stumble (two of three are weak: that is the rattle),
+ * the same an octave below for the chest, a trumpet that breaks over it at the top, and the breath. The mouth opens and closes
+ * (three moving formants), the throat is driven hard, and the mountains answer three times.
+ */
+function makeDragon(sr: number, seed: number): Float32Array {
+  const r = rng(seed * 57 + 5), n = Math.floor(4.4 * sr), d = new Float32Array(n), v = 1 + r() * 0.05
+  const f1 = new Band(sr, 0.34), f2 = new Band(sr, 0.3), f3 = new Band(sr, 0.42), t1 = new Band(sr, 0.24), t2 = new Band(sr, 0.3)
+  const jit = new Low(sr), wob = new Low(sr), air = new Low(sr), chest = new Low(sr), soft = new Low(sr)
+  // the shape of it: a short breath in the throat, then it breaks out, holds, and falls down into the chest
+  const pitch = [0, 58, 0.16, 74, 0.42, 128, 0.95, 142, 1.6, 112, 2.4, 70, 3.1, 44], loud = [0, 0, 0.05, 0.34, 0.2, 0.42, 0.36, 1, 1.3, 1, 1.9, 0.72, 2.6, 0.4, 3.15, 0]
+  const open = [0, 0.1, 0.2, 0.2, 0.5, 1, 1.4, 0.9, 2.2, 0.35, 3, 0.05], top = [0, 0, 0.34, 0, 0.5, 1, 1.15, 0.8, 1.7, 0.15, 2.1, 0]
+  let ph = r(), low = 0, scream = 0, beat = 0, weak = 1
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, x = r(), e = curve(loud, t)
+    let y = 0
+    if (e > 0) {
+      const f = curve(pitch, t) * v * (1 + jit.run(x, 34) * 2.6 + wob.run(x, 5) * 3)
+      ph += f / sr
+      if (ph >= 1) {
+        ph -= 1
+        beat++
+        weak = beat % 3 === 0 ? 1 : 0.42 + Math.abs(r()) * 0.4
+      }
+      low += (TAU * f * 0.5) / sr
+      scream += (TAU * f * (4.02 + 0.5 * Math.sin(TAU * 7.3 * t)) * (1 + 0.05 * Math.sin(ph * TAU))) / sr
+      // a pulse of the throat: opens slowly, closes at once
+      const glot = (ph < 0.62 ? ph / 0.62 : (1 - ph) / 0.38 - 0.35 * (1 - ph)) * 2 - 1
+      const breath = x * (0.35 + 0.65 * Math.max(0, glot))
+      const src = glot * weak * 1.2 + breath * 0.8
+      const o = curve(open, t), hi = curve(top, t)
+      y = f1.run(src, 210 + 470 * o) * 0.95 + f2.run(src, 620 + 640 * o) * 0.6 + f3.run(src, 2100 + 700 * o) * 0.28 * (0.3 + o)
+      y += Math.sin(low) * 1.25 + chest.run(src, 130) * 2.2
+      const cry = Math.sin(scream) * 0.7 + Math.sin(scream * 1.503 + 1) * 0.45 + breath * 0.9
+      y += (t1.run(cry, 560 + 260 * o) * 0.5 + t2.run(cry, 1500 + 500 * o) * 0.3) * hi
+      y += air.run(breath, 1500 + 3200 * o) * 0.8 * (0.3 + 0.7 * o)
+      y = Math.tanh(y * 1.9) * e
+    }
+    d[i] = y
+  }
+  // the answer of the mountains, darker every time
+  const dry = d.slice()
+  for (const [s, g] of [[0.31, 0.3], [0.62, 0.2], [1.05, 0.12]] as const) {
+    const at = Math.floor(s * sr)
+    for (let i = at; i < n; i++) d[i] = d[i]! + soft.run(dry[i - at]!, 900 - s * 420) * g
+  }
+  return d
+}
+
 export function makeHeavy(kind: Heavy, sr: number, seed: number): Float32Array {
+  if (kind === 'dragon') return even(makeDragon(sr, seed), sr)
   const r = rng(seed + kind.length * 31 + kind.charCodeAt(0))
-  const len = { thump: 0.42, slam: 1.3, boom: 3, stone: 1.5, wood: 0.9, roar: 2.1, gust: 0.7, splash: 1.3, flame: 1.4 }[kind]
+  const len = { thump: 0.42, slam: 1.3, boom: 3, stone: 1.5, wood: 0.9, roar: 2.1, gust: 0.7, splash: 1.3, flame: 1.4, dragon: 0 }[kind]
   const n = Math.floor(len * sr), d = new Float32Array(n)
   const l1 = new Low(sr), l2 = new Low(sr), l3 = new Low(sr), b1 = new Band(sr, 0.5), b2 = new Band(sr, 0.4), b3 = new Band(sr, 0.35)
   let ph = 0, ph2 = 0, px = 0
@@ -101,7 +161,12 @@ export function makeHeavy(kind: Heavy, sr: number, seed: number): Float32Array {
     }
     d[i] = y
   }
-  // same loudness for all, no click at the end
+  return even(d, sr)
+}
+
+/** Same loudness for all, no click at the end. */
+function even(d: Float32Array, sr: number): Float32Array {
+  const n = d.length
   let top = 1e-6
   for (const q of d) top = Math.max(top, Math.abs(q))
   const fade = Math.floor(sr * 0.05)

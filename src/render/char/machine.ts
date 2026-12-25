@@ -125,7 +125,7 @@ export class Machine {
     if (this.wasDead) {
       this.wasDead = false
       this.launched = false
-      return 'respawn'
+      if (i.move !== 'pound') return 'respawn' // he dives back into the fight
     }
     if (cur === 'respawn' && this.sticky('respawn')) return 'respawn'
     // --- sticky one-shots that nothing may cut short (but a hit or an attack)

@@ -14,6 +14,7 @@ import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
 import { blowAway, CRIT, rollCrit } from './crit'
 import { duelSpot } from '../level/nav'
+import { gather, plunge, REBIRTH } from './rebirth'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { coiled } from '../abilities/dragon'
 import { SHIFT_STATES } from '../movement/flow'
@@ -501,6 +502,7 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
   }
   // the body flies on (physics, no input) until he comes back. The hit that follows gives the direction
   t.corpse = ringout ? 0 : 1
+  t.born = 0
   if (!ringout) {
     const k = w.fighters[t.lastHitBy]
     let dx = k ? t.pos.x - k.pos.x : -sin(t.facing), dz = k ? t.pos.z - k.pos.z : -cos(t.facing)
@@ -546,6 +548,7 @@ export function startBody(t: Fighter): void {
 
 /** After movement: ring-out check, respawn timer. Returns true while the fighter is out of play. */
 export function combatPost(w: World, f: Fighter, fallsBefore: number): void {
+  if (f.born === 2 && f.state !== 'pound' && f.dive === 0) f.born = 0
   if (f.falls !== fallsBefore && f.act !== ACT.DEAD) {
     f.invuln = 0
     ko(w, f, true)
@@ -556,22 +559,20 @@ export function combatPost(w: World, f: Fighter, fallsBefore: number): void {
 export function deadTick(w: World, f: Fighter): void {
   if (w.winner >= 0 && f.corpse > 0) return // the match is over: he stays down
   f.respawnT -= 1
-  if (f.respawnT > 0) return
+  if (f.respawnT > 0) {
+    if (f.born !== 1 && f.respawnT <= REBIRTH.form) gather(w, f, duelSpot(w, f) ?? f.spawn)
+    return
+  }
   f.corpse = 0
   f.smash = f.launchT = f.stagger = f.hitstop = f.downT = f.burst = 0
   f.grounded = false
-  const at = duelSpot(w, f) ?? f.spawn
-  f.pos.x = at.x
-  f.pos.y = at.y
-  f.pos.z = at.z
-  f.vel.x = f.vel.y = f.vel.z = 0
+  if (f.born !== 1) gather(w, f, duelSpot(w, f) ?? f.spawn)
   f.kbT = 0
   f.hp = f.maxHp
   f.act = ACT.NONE
-  f.state = 'air'
-  f.st = 0
   f.airTopY = f.pos.y
   f.invuln = ticks(C.respawn_invuln)
+  plunge(f)
   f.lastHitBy = -1
   f.guardHp = C.guard.max
   f.poise = heroCombat(f.hero).poise

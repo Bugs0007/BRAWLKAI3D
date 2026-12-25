@@ -36,6 +36,9 @@ export type RagRay = (o: THREE.Vector3, d: THREE.Vector3, max: number) => number
 const t0 = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), t3 = new THREE.Vector3()
 const q0 = new THREE.Quaternion()
 const m0 = new THREE.Matrix4()
+/** metres per second: a flight is a trail from here on, and until here */
+const TRAIL = { from: 15, end: 9 } as const
+const wind = new THREE.Vector3()
 const DOWN = new THREE.Vector3(0, -1, 0)
 
 /** q stays within `most` radians of `at`. */
@@ -46,6 +49,15 @@ function hold(q: THREE.Quaternion, at: THREE.Quaternion, most: number): void {
 
 export class Ragdoll {
   on = false
+  /**
+   * Two ways to fly. Trail: the hips and the back lead, and head, arms and legs stream behind against the wind, as in a fighting
+   * anime. It ends when he gets slow or meets something, and then he rolls. Else he tumbles from the start. 0..1 = how much of it now.
+   */
+  trail = 0
+  /** how often a fast flight is a trail (1 always, 0 never) */
+  static chance = 0.6
+  private trailOn = false
+  private sway = 0
   /** 1 when it has just ended and he gets up from the pose where he lay, 0 = no blend (he came back at another place) */
   rise = 0
   /** world rotation of the bones that the ragdoll moves */
@@ -114,7 +126,13 @@ export class Ragdoll {
     this.fresh = true
     // the blow: the whole body moves, and the head side moves more than the feet, so he turns over
     const v = Math.hypot(b.vx, b.vz)
-    const w = Math.min(8, 2.5 + v * 0.2)
+    // back first: only then the front is open for the arms and the legs. Not on a weak throw
+    this.axes(true)
+    const speed = Math.hypot(v, b.vy)
+    this.trailOn = speed > TRAIL.from && (fz.x * b.vx + fz.z * b.vz) / Math.max(0.1, v) > 0.1 && Math.random() < Ragdoll.chance
+    this.trail = 0
+    this.sway = Math.random() * 9
+    const w = this.trailOn ? 1.2 : Math.min(8, 2.5 + v * 0.2)
     const ax = v > 0.1 ? b.vz / v : 1, az = v > 0.1 ? -b.vx / v : 0
     for (let i = 0; i < N; i++) {
       const r = t0.copy(this.p[i]!).sub(this.p[PEL]!)
@@ -207,6 +225,7 @@ export class Ragdoll {
       }
     }
     this.muscles(b.grounded)
+    this.stream(b)
     for (let it = 0; it < 7; it++) {
       for (let r = 0; r < RODS.length; r++) {
         const [a, c, st] = RODS[r]!
@@ -277,6 +296,63 @@ export class Ragdoll {
     }
     this.fresh = false
   }
+
+  /** The flight against the wind: see `trail`. */
+  private stream(b: RagBody): void {
+    const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz)
+    if (this.trailOn && (v < TRAIL.end || b.grounded || v < this.lastV * 0.6)) {
+      // slow, or against a wall: now he rolls
+      this.trailOn = false
+      const l = Math.hypot(b.vx, b.vz) || 1, roll = Math.min(6, 2 + v * 0.16)
+      t1.set(b.vz / l, 0, -b.vx / l).multiplyScalar(roll)
+      for (let i = 0; i < N; i++) this.o[i]!.addScaledVector(t2.copy(t1).cross(t0.subVectors(this.p[i]!, this.p[PEL]!)), -STEP)
+    }
+    this.lastV = v
+    this.trail += ((this.trailOn ? 1 : 0) - this.trail) * (this.trailOn ? 0.09 : 0.06)
+    const k = this.trail
+    if (k < 0.02) return
+    const p = this.p, o = this.o
+    this.sway += STEP
+    wind.set(-b.vx, -b.vy, -b.vz).divideScalar(v || 1)
+    // the trunk turns its back to the way he flies, and the turning stops
+    for (const [arm, l, r, from, to] of [[true, SHL, SHR, CHE, NEC], [false, HIL, HIR, PEL, CHE]] as const) {
+      this.axes(arm)
+      for (const [i, j, ax] of [[l, r, fx], [from, to, fy]] as const) {
+        const A = p[i]!, B = p[j]!, along = ax.dot(wind), h = A.distanceTo(B) * 0.5
+        // out of the wind: this line stands across it. The shoulders hang back a little, so the back is round
+        const f = (along - (arm && ax === fy ? 0.42 : ax === fy ? -0.1 : 0)) * h * 0.05 * k
+        A.addScaledVector(wind, f)
+        B.addScaledVector(wind, -f)
+        t0.subVectors(B, A).sub(t1.subVectors(o[j]!, o[i]!)).multiplyScalar(0.03 * k) // how fast it turns
+        o[j]!.add(t0)
+        o[i]!.sub(t0)
+      }
+    }
+    const K = 0.05 * k, D = 0.1 * k
+    const go = (i: number, at: THREE.Vector3): void => {
+      const q = p[i]!, w = o[i]!
+      const mx = this.mean(0), my = this.mean(1), mz = this.mean(2)
+      w.x += (q.x - w.x - mx) * D
+      w.y += (q.y - w.y - my) * D
+      w.z += (q.z - w.z - mz) * D
+      q.x += (at.x - q.x) * K
+      q.y += (at.y - q.y) * K
+      q.z += (at.z - q.z) * K
+    }
+    for (let n = 0; n < HINGES.length; n++) {
+      const [a, m, c, arm, s] = HINGES[n]!
+      if (n % 2 === 0) this.axes(arm)
+      // every limb flaps in the wind in its own time
+      const f1 = Math.sin(this.sway * (23 + n * 3.1) + n * 2) * 0.13, f2 = Math.sin(this.sway * (31 + n * 2.3) + n) * 0.2
+      const M = t1.copy(wind).multiplyScalar(1).addScaledVector(fx, s * (arm ? 0.34 : 0.16) + f1).addScaledVector(fy, arm ? 0.3 + f2 : -0.42 + f1).normalize().multiplyScalar(this.len[n * 2]!).add(p[a]!)
+      go(m, M)
+      const C = t2.copy(wind).addScaledVector(fx, s * 0.12 - f1).addScaledVector(fy, arm ? 0.12 + f1 : -0.3 + f2).normalize().multiplyScalar(this.len[n * 2 + 1]!).add(p[m]!)
+      go(c, C)
+    }
+    this.axes(true)
+    go(TIP, t1.copy(wind).addScaledVector(fy, 0.5 + 0.12 * Math.sin(this.sway * 27)).normalize().multiplyScalar(p[NEC]!.distanceTo(p[TIP]!)).add(p[NEC]!))
+  }
+  private lastV = 0
 
   /** fx, fy, fz = right, up and back of the chest or of the hips */
   private axes(arm: boolean): void {

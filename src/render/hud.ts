@@ -845,7 +845,7 @@ export class PlayHud {
     }
     this.updateDefence(f)
 
-    const dead = f.act === ACT.DEAD
+    const dead = f.act === ACT.DEAD && f.born !== 1 // his element comes together: look at that, not at a number
     this.put('dead', String(dead), v => (this.banner.style.display = v === 'true' ? 'flex' : 'none'))
     if (dead) this.put('respawn', String(Math.ceil(f.respawnT / 60)), v => (this.bannerCount.textContent = `BACK IN ${v}`))
 

@@ -6,7 +6,7 @@ import { NO_INPUT, type Intent } from '../../sim/input'
 import { createWorld, snapshotHash, step, type WorldSetup } from '../../sim/world'
 
 /** Goes up when the rules of the fight change: an old replay would show another fight. The golden test guards it. */
-export const SIM_VERSION = 'e3bdd65c'
+export const SIM_VERSION = 'f36695a4'
 
 export type Recipe = {
   id: string
@@ -84,7 +84,7 @@ export async function playTape(r: Pick<Recipe, 'setup' | 'keys' | 'hash' | 'tick
   progress(1)
   return tape
 }
-const KEEP = new Set<SimEvent['kind']>(['hitfx', 'smash', 'crit', 'crash', 'sky', 'throw', 'through', 'splat', 'demolish', 'ko', 'transform', 'dragon', 'cast', 'pound', 'slip', 'breakout', 'pad', 'follow', 'groundbounce', 'victory', 'respawn', 'solid', 'warded'])
+const KEEP = new Set<SimEvent['kind']>(['hitfx', 'smash', 'crit', 'crash', 'sky', 'throw', 'through', 'splat', 'demolish', 'ko', 'transform', 'dragon', 'cast', 'pound', 'slip', 'breakout', 'pad', 'follow', 'groundbounce', 'victory', 'gather', 'respawn', 'solid', 'warded'])
 
 // ---- the keys of a player, packed: only the changes, as numbers in a string -----------------------------------------------
 /** [ticks this stays, buttons, mx, mz, yaw, pitch] ... Yaw and pitch as the change since the last entry. */

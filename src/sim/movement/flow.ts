@@ -1401,6 +1401,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
     f.vel.y = 0
     f.vel.z = 0
     f.falls += 1
+    f.born = 0
     setState(f, 'air')
     f.airTopY = f.pos.y
   }
@@ -1424,7 +1425,9 @@ function land(c: Ctx): void {
     setState(f, 'ground')
     // from high up the smash is wider (stepped in world.ts: it hits all enemies near)
     emit(c, 'pound', t.flow.ground_pound_shock_radius + Math.min(3, Math.max(0, fall - 2) * 0.3))
-    f.dive = Math.max(1, fall)
+    // back in the fight: it looks big, but it is a landing and not an attack out of nothing
+    f.dive = f.born === 2 ? 1 : Math.max(1, fall)
+    f.born = 0
     if (heroDef(f.hero).rocks) thump(c.w, f, f.pos.x, f.pos.z, 5)
     // the slam is an impact: it breaks and throws what is near (fall height = energy)
     hurtWorld(c.w, f.pos.x, f.pos.y + 0.3, f.pos.z, t.flow.ground_pound_shock_radius * 0.6, Math.min(60, 14 + fall * 2), f.element === 'earth' ? 3 : 0)

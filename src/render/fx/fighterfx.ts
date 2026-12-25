@@ -20,6 +20,7 @@ import { SpecialShots } from './shots'
 import type { Hub } from './hub'
 import { PLATE, WALL } from './shapes'
 import { Supers } from './supers'
+import { Spirit } from './spirit'
 import { Auras } from './auras'
 import { TILE } from './noise'
 import { AIR, STORM as CLEAR, BY_ELEM, DIRT, DUST, elementPal, energyPal, FIRE, GOLD, GUARD, HIT, ICE, STEAM, WATER, type Pal, type RGB } from './palette'
@@ -88,6 +89,7 @@ export class FighterFx {
   private orbT: number[] = []
   private sup: Supers
   private auras: Auras
+  private spirit: Spirit
 
   constructor(private h: Hub, private v: Vfx) {
     this.road = new IceRoad(h, v)
@@ -101,6 +103,7 @@ export class FighterFx {
     this.mix = new Mix(h, v)
     this.sup = new Supers(h, v, this.atk)
     this.auras = new Auras(h, v)
+    this.spirit = new Spirit(h, v)
     this.special = new SpecialShots(h, v, this.atk, this.def)
     this.build = new Buildup(h, v, this.special)
     h.group.add(this.road.mesh)
@@ -133,6 +136,26 @@ export class FighterFx {
       v.pebbles(p.x, p.y + 0.1, p.z, 16, 5, 0.13, p.y)
       v.dust(p.x, p.y + 0.1, p.z, 1.5)
     } else v.energyBlast(p.x, p.y + 1, p.z, 1, HIT)
+  }
+
+  /** The body turns into the element (render/fighters.ts spirit()). end: the last piece */
+  melting(f: Fighter, k: number, at: () => { x: number; y: number; z: number }, dt: number, end: boolean): void {
+    this.spirit.melt(this.palOf(f), k, at, dt)
+    if (end) {
+      const p = at()
+      this.spirit.gone(this.palOf(f), p.x, p.y, p.z)
+    }
+  }
+  forming(f: Fighter, k: number, x: number, y: number, z: number, dt: number): void {
+    this.spirit.form(this.palOf(f), k, x, y, z, { x: f.mkx, y: f.mky, z: f.mkz }, f.id * 1.7 + 0.4, dt)
+  }
+  diving(f: Fighter, x: number, y: number, z: number, dt: number): void {
+    this.spirit.comet(this.palOf(f), x, y, z, f.modeX, f.modeY, f.modeZ, dt)
+  }
+  burnOf(f: Fighter, out: THREE.Color): void {
+    const p = this.palOf(f), c = p.kind === 'earth' ? p.core : p.mid
+    out.setRGB(c[0], c[1], c[2])
+    if (p.kind === 'earth') out.multiplyScalar(0.35)
   }
 
   palOf(f: Fighter): Pal {
@@ -314,7 +337,7 @@ export class FighterFx {
           this.awk.fall(f, pal, e.x, e.y, e.z)
           break
         case 'respawn':
-          this.power(e.x, e.y, e.z, energyPal(e.f === 0 ? 0x4ad6ff : 0xffb06a, 0xffffff), 0.9)
+          this.spirit.burst(pal, e.x, e.y, e.z)
           break
         case 'jump':
         case 'slidejump':

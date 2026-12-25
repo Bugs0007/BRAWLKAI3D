@@ -60,7 +60,8 @@ describe('joints', () => {
     for (let k = 0; k < NB * 4; k++) expect(good.q[k]!).toBeCloseTo(keep[k]!, 3)
   })
 
-  it('the ragdoll keeps them too, thrown in all directions', async () => {
+  it.each([0, 1])('the ragdoll keeps them too, thrown in all directions (trail %i)', async chance => {
+    Ragdoll.chance = chance
     const { actor, root } = await makeActor('gale')
     const w = createWorld({ seed: 1, map: 'greybox', fighters: [{ hero: 'gale' }] }), f = w.fighters[0]!
     const buf = new Bones(), ray = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => (d.y < -0.01 ? Math.min(max, Math.max(0, o.y / -d.y)) : max)
@@ -101,5 +102,42 @@ describe('joints', () => {
       rag.stop()
     }
     expect(far / n).toBeLessThan(0.18) // a joint needs time to follow a blow
+  }, 60000)
+
+  it('a fast flight: hips and back lead, head, arms and legs stream behind, then he rolls', async () => {
+    Ragdoll.chance = 1
+    const { actor, root } = await makeActor('ember')
+    const w = createWorld({ seed: 1, map: 'greybox', fighters: [{ hero: 'ember' }] }), f = w.fighters[0]!
+    f.facing = 0 // he looks to -z
+    root.updateMatrixWorld()
+    const rag = (actor.rag = new Ragdoll()), b = { x: 0, y: 6, z: 0, vx: 0, vy: 4, vz: 30, grounded: false }
+    for (let t = 0; t < 20; t++) actor.update(f, null, 1 / 60)
+    root.position.set(0, 6, 0)
+    root.updateMatrixWorld()
+    expect(rag.start(actor.bone, b, 1)).toBe(true)
+    let behind = 0, n = 0
+    const fly = (sec: number, see: boolean): void => {
+      for (let t = 0; t < sec * 60; t++) {
+        b.vy -= 12 / 60
+        b.x += b.vx / 60; b.y += b.vy / 60; b.z += b.vz / 60
+        root.position.set(b.x, b.y, b.z)
+        root.updateMatrixWorld()
+        rag.update(b, 1 / 60, (_o, _d, m) => m)
+        actor.update(f, null, 1 / 60)
+        if (!see) continue
+        n++
+        const mid = rag.p[1]!.clone().lerp(rag.p[0]!, 0.5)
+        const lag = [3, 8, 9, 14, 15].map(i => mid.z - rag.p[i]!.z)
+        if (process.env.SHOW && t % 6 === 0) console.log(t, rag.trail.toFixed(2), lag.map(q => q.toFixed(2)).join(' '))
+        if (lag.filter(q => q > (0.2)).length >= 4) behind++
+      }
+    }
+    fly(0.25, false)
+    fly(0.7, true)
+    expect(behind / n).toBeGreaterThan(0.8)
+    b.vz = 5
+    fly(0.3, false)
+    expect(rag.trail).toBeLessThan(0.3)
+    Ragdoll.chance = 0.6
   }, 60000)
 })

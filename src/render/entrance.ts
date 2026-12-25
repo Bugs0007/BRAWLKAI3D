@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu'
 import { heroDef } from '../data/heroes'
 import { sound } from '../audio/sound'
+import { take } from '../audio/voice'
 import type { World } from '../sim/world'
 import type { FighterViews } from './fighters'
 import { BEAT } from './char/enter'
@@ -61,16 +62,15 @@ export class Entrance {
     this.card = card
   }
 
-  /** seconds of all of it */
+  /** seconds of the fighter who is on the screen: the game master calls his name to the end */
   get seconds(): number {
-    return this.list.length * this.len
+    return this.len
   }
 
   start(done: () => void = () => {}): void {
     this.list = castList(this.w)
     if (this.list.length === 0) return done()
     this.done = done
-    this.len = this.list.length > 2 ? 2.1 : 2.5
     this.active = true
     this.i = -1
     if (this.card) {
@@ -100,8 +100,11 @@ export class Entrance {
     this.beat = false
     this.side = 0
     sound.drum(0.8)
+    const f = this.w.fighters[this.who]!
+    this.len = Math.max(2.5, (take(`intro-${f.hero}`)?.[2] ?? 0) + 0.45)
+    sound.say(`intro-${f.hero}`, 9 + this.i, 0.8)
     if (!this.card) return
-    const f = this.w.fighters[this.who]!, a = accentOf(f.hero)
+    const a = accentOf(f.hero)
     this.card.className = 'bk' + (this.i % 2 ? ' r' : '')
     this.card.innerHTML = `<div class="c">${title(heroDef(f.hero).name, 92, { fill: a.light })}<b>${lineOf(f.hero)}</b></div><div class="s">ANY KEY: SKIP</div>`
     const c = this.card.firstElementChild as HTMLElement, s = this.i % 2 ? 1 : -1

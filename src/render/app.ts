@@ -12,6 +12,8 @@ import { ReplayHud } from './cine/replay-hud'
 import { Director } from './director'
 import { EYE } from './fx/cards'
 import { GameMaster, MasterBar } from './master'
+import { loadVoices } from '../audio/voice'
+import { soundHint } from './ui/soundhint'
 import { Glide } from './glide'
 import { Entrance } from './entrance'
 import { Pov } from './pov'
@@ -208,14 +210,16 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   film.on = director !== null
   const replayHud = cine ? new ReplayHud(document.body, cine, opts.cine!.make) : null
   const watchHud = director && !cine ? new WatchHud(document.body, world, director) : null
+  if (director && !opts.cine?.make && !opts.capture) soundHint()
   if (watchHud) watchHud.replay = () => recorder?.recipe?.id
   const flowOf = (): number => watchHud?.flow ?? replayHud?.flow ?? 1
   const playHud: MatchHud = watchHud ?? replayHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
   playHud.setCamera(rig.camera)
   const card = (): void => {
     const f = cine && entrance.active ? world.fighters[entrance.who] : undefined
-    if (cine) cine.card = f ? { hero: f.hero, t: entrance.t, len: entrance.seconds / 2, right: entrance.who === 1 } : null
+    if (cine) cine.card = f ? { hero: f.hero, t: entrance.t, len: entrance.seconds, right: entrance.who === 1 } : null
   }
+  if (!lab && !opts.capture && !opts.script) void loadVoices([...world.fighters.map(f => f.hero), 'you'])
   // the game master says what happens (a replay has its own, in the picture: cine/overlay.ts)
   const announced = !cine && !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial
   const masterBar = announced ? new MasterBar(document.body, new GameMaster(director ? -1 : 0), director !== null) : null
@@ -364,6 +368,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         post.punch.value = 0.6
         holdT = 0.06
       }
+      else if (e.kind === 'gather' && e.f === my && !director) {
+        // in the sky: look down at the enemy
+        km.yaw = world.fighters[my]!.facing
+        km.pitch = -0.5
+      }
+      else if (e.kind === 'respawn' && mine) rig.punch(14)
       else if (e.kind === 'ko') {
         rig.shake(0.9 * near)
         if (mine) {

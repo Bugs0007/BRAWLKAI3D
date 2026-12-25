@@ -25,7 +25,7 @@ describe('sound made from maths', () => {
     expect(cents(makeInst(k, SR), octave)).toBeLessThan(18)
   })
   it('all instruments and hits are finite, loud and end in silence', () => {
-    const all = [...(['taiko', 'tom', 'rim', 'spicc', 'brass', 'braam', 'choir', 'koto', 'flute', 'cymbal', 'riser'] as Inst[]).map(k => makeInst(k, SR)), ...(['thump', 'slam', 'boom', 'stone', 'wood', 'roar', 'gust', 'splash', 'flame'] as Heavy[]).map(k => makeHeavy(k, SR, 1))]
+    const all = [...(['taiko', 'tom', 'rim', 'spicc', 'brass', 'braam', 'choir', 'koto', 'flute', 'cymbal', 'riser'] as Inst[]).map(k => makeInst(k, SR)), ...(['thump', 'slam', 'boom', 'stone', 'wood', 'roar', 'gust', 'splash', 'flame', 'dragon'] as Heavy[]).map(k => makeHeavy(k, SR, 1))]
     for (const d of all) {
       let top = 0
       let bad = 0

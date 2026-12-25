@@ -207,6 +207,7 @@ export type Fighter = {
   cmbN: number // hits in this combo
   cmbGap: number // ticks since the last hit
   cmbFree: number // ticks of freedom since the last stun
+  born: number // the way back: 1 his element comes together in the air (still ACT.DEAD), 2 he dives down, 0 he is here
   corpse: number // knocked out: 1 the flight starts in the next tick, 2 his body flies or lies in the arena
   fling: [number, number, number] // speed of that flight, m/s
   smash: number // ticks left of a SMASH flight: he breaks through walls
@@ -281,6 +282,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     cmbGap: 999,
     cmbFree: 0,
     brkCd: 0,
+    born: 0,
     corpse: 0,
     fling: [0, 0, 0],
     smash: 0,

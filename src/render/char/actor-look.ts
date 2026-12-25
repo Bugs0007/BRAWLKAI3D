@@ -36,9 +36,12 @@ export type FormLook = {
   skinMix: number
   /** 0..1: white-hot flash of the whole body (hits use it; it is set by Actor every frame) */
   flash: number
+  /** 0..1: this much of the body has turned into his element. burn: the bright edge of the holes */
+  gone: number
+  burn: THREE.Color
 }
 export const neutralForm = (): FormLook => ({
-  hair: new THREE.Color(1, 1, 1), hairMix: 0, eye: new THREE.Color(1, 1, 1), eyeMix: 0, glow: new THREE.Color(1, 1, 1), glowMix: 0, skin: new THREE.Color(1, 1, 1), skinMix: 0, flash: 0,
+  hair: new THREE.Color(1, 1, 1), hairMix: 0, eye: new THREE.Color(1, 1, 1), eyeMix: 0, glow: new THREE.Color(1, 1, 1), glowMix: 0, skin: new THREE.Color(1, 1, 1), skinMix: 0, flash: 0, gone: 0, burn: new THREE.Color(1, 0.5, 0.1),
 })
 const NEUTRAL = neutralForm()
 
@@ -55,6 +58,22 @@ const FORM = {
   glow: perHero((f, o) => o.set(f.glow.r, f.glow.g, f.glow.b, f.glowMix)),
   skin: perHero((f, o) => o.set(f.skin.r, f.skin.g, f.skin.b, f.skinMix)),
   misc: perHero((f, o) => o.set(f.flash, 0, 0, 0)),
+  burn: perHero((f, o) => o.set(f.burn.r, f.burn.g, f.burn.b, f.gone)),
+}
+/** Soft noise 0..1 that sticks to the body: which piece goes first. */
+const crumb = ((): F => {
+  const p = positionGeometry
+  const a = sin(p.x.mul(17).add(sin(p.y.mul(13)).mul(1.7))).mul(sin(p.y.mul(16).add(sin(p.z.mul(15)).mul(1.9)))).mul(sin(p.z.mul(19).add(sin(p.x.mul(11)).mul(1.3))))
+  const b = sin(p.x.mul(61).add(p.y.mul(37))).mul(sin(p.y.mul(53).sub(p.z.mul(47)))).mul(sin(p.z.mul(59).add(p.x.mul(31))))
+  return saturate(a.mul(0.46).add(b.mul(0.07)).add(0.5)) as unknown as F
+})()
+/** > 0: this piece is still there */
+const left = crumb.sub(FORM.burn.a.mul(1.12).sub(0.06)) as unknown as F
+const ember = (): V3 => FORM.burn.rgb.mul(smoothstep(0.13, 0.0, left)).mul(step(0.001, FORM.burn.a)).mul(3.2) as unknown as V3
+/** Holes in the body, in its shadow too. */
+function fades<T extends THREE.NodeMaterial>(m: T): T {
+  m.maskNode = (FORM.burn.a.lessThan(0.001) as unknown as { or(x: unknown): THREE.Node }).or(left.greaterThan(0)) as never
+  return m
 }
 
 const paint = attribute('color', 'vec4') as unknown as { rgb: V3; a: F }
@@ -178,8 +197,8 @@ function bodyMaterial(): THREE.Material {
   const albedo = rgb.mul(glow.oneMinus()) as unknown as V3
   m.surface = { albedo, light: baked, skin, hair, ice, metal, wobble: wave.mul(0.045).mul(cloth.add(hair.mul(0.4))) as unknown as F, flat: false }
   m.colorNode = vec4(albedo as never, 1)
-  m.emissiveNode = marks.mul(glow).mul(FORM.glow.a.mul(1.3).add(1.7)).add(rgb.mul(ice).mul(edge.mul(edge).mul(0.75).add(0.16))).add(aura()) as never
-  return m
+  m.emissiveNode = marks.mul(glow).mul(FORM.glow.a.mul(1.3).add(1.7)).add(rgb.mul(ice).mul(edge.mul(edge).mul(0.75).add(0.16))).add(aura()).add(ember()) as never
+  return fades(m)
 }
 
 /** The iris sits in this part of the eye picture (u from, v to); see Hero.head in tools/make-heroes.py. */
@@ -196,18 +215,18 @@ function faceMaterial(map: THREE.Texture, flat: boolean): THREE.Material {
     // the brows live in the lower right corner of the picture and go with the hair
     const brow = step(0.5, uv().x).mul(step(0.75, uv().y)) as unknown as F
     albedo = mix(albedo, tint(albedo, FORM.hair, 0.16), brow) as unknown as V3
-    m.emissiveNode = lit.mul(iris).mul(FORM.eye.a).mul(1.6) as never
+    m.emissiveNode = lit.mul(iris).mul(FORM.eye.a).mul(1.6).add(ember()) as never
     m.side = THREE.DoubleSide
   } else {
     // paint darker than the skin (lines, brows) keeps its colour
     albedo = tint(albedo, FORM.skin, 0.42)
-    m.emissiveNode = aura() as never
+    m.emissiveNode = aura().add(ember()) as never
   }
   m.colorNode = vec4(albedo as never, t.a)
   // the face reads its baked light from the alpha of the picture (1 = open)
   m.surface = { albedo, light: (flat ? float(1) : float(0.8)) as unknown as F, skin: float(1) as unknown as F, hair: zero, ice: zero, metal: zero, wobble: zero, flat }
   m.outputNode = keepHue() as never
-  return m
+  return fades(m)
 }
 
 function inkMaterial(): THREE.Material {
@@ -218,7 +237,7 @@ function inkMaterial(): THREE.Material {
   m.positionNode = positionLocal.add(normalLocal.mul(w)) as never
   const c = mix(linear(paint.rgb), tint(linear(paint.rgb), FORM.hair, 0.16), is(2)) as unknown as V3
   m.colorNode = vec4(c.mul(0.13).add(vec3(0.007, 0.003, 0.006)) as never, 1)
-  return m
+  return fades(m)
 }
 const INK = uniform(0.0019)
 

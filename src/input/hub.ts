@@ -80,6 +80,9 @@ export class InputHub {
   get pitch(): number {
     return this.km.pitch
   }
+  set pitch(v: number) {
+    this.km.pitch = v
+  }
   set onZoom(f: (d: number) => void) {
     this.km.onZoom = f
   }

@@ -38,10 +38,10 @@ export const CRIT = {
 export const FLY = 1, LIE = 2, RISE = 3, SKY = 4
 
 // --- the arc to another island ------------------------------------------------------------
-type Spot = { x: number; y: number; z: number }
+export type Spot = { x: number; y: number; z: number }
 const flat = (a: Spot, b: Spot): number => Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z))
 /** Open ground at (x, z), or null: a roof, a tree or the void. */
-function open(w: World, x: number, z: number): Spot | null {
+export function open(w: World, x: number, z: number): Spot | null {
   const g = terrainAt(w.geo.hf, x, z)
   if (!g || g.h < -20 || !footing(w, x, g.h + 0.5, z)) return null
   const t = raycast(w.geo, { x, y: g.h + 40, z }, { x: 0, y: -1, z: 0 }, 60)

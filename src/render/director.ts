@@ -8,7 +8,7 @@ import type { SimEvent } from '../sim/events'
 import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
 
-export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel' | 'rush' | 'sky' | 'track' | 'close' | 'catch' | 'fall'
+export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel' | 'rush' | 'sky' | 'track' | 'close' | 'catch' | 'fall' | 'return'
 /** play: behind one fighter as if you play him. eyes: what he sees (both: pov.ts) */
 export type CamMode = 'director' | 'orbit' | 'a' | 'b' | 'play' | 'eyes' | 'free'
 type P3 = { x: number; y: number; z: number }
@@ -174,6 +174,20 @@ export class Director {
           this.slow(0.13, 1.7)
           this.shake(0.8)
           break
+        case 'gather': {
+          // he comes back: over the shoulder of his enemy up to the sky, and down with him. One picture, no cut
+          let foe = -1, near = 1e9
+          const f = w.fighters[e.f]!
+          for (const o of w.fighters) if (o.team !== f.team && o.clone === 0 && o.act !== ACT.DEAD) {
+            const d = Math.hypot(o.pos.x - f.mkx, o.pos.z - f.mkz)
+            if (d < near) {
+              near = d
+              foe = o.id
+            }
+          }
+          if (foe >= 0 && w.winner < 0) this.call({ kind: 'return', a: e.f, b: foe, prio: 10, dur: e.a / 60 + 2.3 })
+          break
+        }
         case 'victory':
           // e.f won. First the knock-out shot, then a long turn around him
           this.call({ kind: 'winner', a: e.f, b: e.f, prio: 9, dur: 1e9 }, true)
@@ -488,7 +502,7 @@ export class Director {
       this.goal = goal
       this.smoke = this.fireBetween(w, this.want)
       const seen = this.sees(this.want, this.pa, clear) + (s.a === s.b ? 1 : this.sees(this.want, this.pb, clear))
-      this.bad = goal < 0.5 || seen < (s.kind === 'chase' || s.kind === 'catch' || s.kind === 'reveal' || s.kind === 'ko' ? 1 : s.kind === 'duel' || s.kind === 'fall' ? 0 : 2)
+      this.bad = goal < 0.5 || seen < (s.kind === 'chase' || s.kind === 'catch' || s.kind === 'reveal' || s.kind === 'ko' || s.kind === 'return' ? 1 : s.kind === 'duel' || s.kind === 'fall' ? 0 : 2)
     }
     this.blocked = cut ? 0 : this.bad ? this.blocked + dt : Math.max(0, this.blocked - dt * 2)
     this.pull += (this.goal - this.pull) * damp(this.goal < this.pull ? 0.07 : 0.5, dt)
@@ -513,7 +527,7 @@ export class Director {
       this.aside = 0
     } else {
       const quick = (f: Fighter): boolean => f.state === 'launched' && Math.hypot(f.vel.x, f.vel.z) > 11
-      const fast = s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' || quick(fa) || quick(fb)
+      const fast = s.kind === 'return' || s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' || quick(fa) || quick(fb)
       const far = this.pos.distanceTo(this.want)
       // how fast the goal moves: the camera goes with it instead of running behind it
       if (dt > 1e-5) {
@@ -523,7 +537,7 @@ export class Director {
       const w = s.kind === 'catch' ? 9 : fast ? 12.5 : s.kind === 'track' ? 9.5 : s.kind === 'rush' ? 10.5 : 7
       this.spring(this.pos, this.posV, this.want, this.wantV, w, 0.9, dt)
       this.spring(this.look, this.lookV, this.focus, this.focusV, fast ? 17 : 11.5, 1, dt)
-      if (s.kind !== 'duel' && s.kind !== 'intro') this.keepIn(this.trk[0]!.p, aspect, s.kind === 'fall' ? 0.8 : s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' ? 0.55 : 0.74, dt)
+      if (s.kind !== 'duel' && s.kind !== 'intro') this.keepIn(this.trk[0]!.p, aspect, s.kind === 'fall' ? 0.8 : s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' ? 0.55 : s.kind === 'return' ? 0.86 : 0.74, dt)
       // over the shoulder both must stay in front of the camera: if he falls behind, take a new shot
       if (s.kind === 'shoulder' && this.mode === 'director') {
         const bx = this.pa.x - this.pos.x, bz = this.pa.z - this.pos.z
@@ -722,6 +736,7 @@ export class Director {
         case 'ko': s.elev = 0.14; s.fov = 40; s.turn = side * 0.35; break
         case 'duel': s.elev = 0.02; s.fov = 52; s.turn = side * 0.3; break
         case 'winner': s.elev = 0.02; s.fov = 40; s.turn = 0.22; break
+        case 'return': s.fov = 58; s.turn = 0; break
         case 'intro': break
       }
       return s
@@ -739,6 +754,7 @@ export class Director {
           case 'track': for (const o of [0.55, 0.9]) tries.push(base(k, line + side * o, side)); break
           case 'low': for (const o of [0.75, 1.05]) tries.push(base(k, line + side * o, side)); break
           case 'reveal': case 'winner': for (const o of [0.5, 1, 0.15]) tries.push(base(k, f.facing + Math.PI + side * o, side)); break
+          case 'return': for (const o of [2.3, 3.6, 1.2]) tries.push({ ...base(k, 0, side), hx: f.mkx, hy: f.mky, hz: f.mkz, elev: o }); break
           case 'catch': {
             // stand where he will go, beside the line of his flight
             const v = Math.hypot(f.vel.x, f.vel.z)
@@ -854,6 +870,16 @@ export class Director {
         const hx = a.x - this.house.x, hz = a.z - this.house.z, l = Math.hypot(hx, hz) || 1
         const c = Math.cos(0.45 * s.side), q = Math.sin(0.45 * s.side)
         W.set(a.x + ((hx * c - hz * q) / l) * 8.5, a.y + 0.6 + 1.1 * ease(s.t / s.dur), a.z + ((hx * q + hz * c) / l) * 8.5)
+        return
+      }
+      case 'return': {
+        // behind the enemy, low: he stands in the picture, and above him the sky opens
+        const x = b.x - (s.hx ?? a.x), z = b.z - (s.hz ?? a.z), l = Math.hypot(x, z) || 1
+        const ex = x / l, ez = z / l
+        W.set(b.x + ex * 4.4 * kb - ez * s.elev * s.side, b.y + 0.15, b.z + ez * 4.4 * kb + ex * s.elev * s.side)
+        // the middle between the two directions
+        const ta = this.dir.copy(a).sub(W).normalize()
+        F.copy(b).sub(W).normalize().multiplyScalar(0.42).addScaledVector(ta, 0.58).normalize().multiplyScalar(9).add(W)
         return
       }
       case 'reveal': case 'winner': case 'ko': {

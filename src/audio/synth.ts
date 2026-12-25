@@ -26,8 +26,8 @@ export class Synth {
   /** Make the heavy sounds: three of the hits, so two blows never sound the same. */
   prepare(): void {
     const sr = this.ctx.sampleRate
-    for (const k of ['thump', 'slam', 'boom', 'stone', 'wood', 'roar', 'gust', 'splash', 'flame'] as const) {
-      const many = k === 'thump' ? 3 : k === 'slam' || k === 'stone' ? 2 : 1
+    for (const k of ['thump', 'slam', 'boom', 'stone', 'wood', 'roar', 'gust', 'splash', 'flame', 'dragon'] as const) {
+      const many = k === 'thump' ? 3 : k === 'slam' || k === 'stone' || k === 'dragon' ? 2 : 1
       this.heavy.set(k, Array.from({ length: many }, (_, i) => {
         const d = makeHeavy(k, sr, i + 1), b = this.ctx.createBuffer(1, d.length, sr)
         b.copyToChannel(d as Float32Array<ArrayBuffer>, 0)

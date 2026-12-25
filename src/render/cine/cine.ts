@@ -300,6 +300,18 @@ export class Cine extends Director {
         fov = 54
         break
       }
+      case 'back': { // behind the enemy, low: he stands in the picture, and above him the sky opens (director.ts 'return')
+        const h = V().set(c.at![0], c.at![1], c.at![2]), b = this.at(c.foe, now, 10, V()), a = this.at(c.who, now, 3, V())
+        const e = V().copy(b).sub(h).setY(0)
+        if (e.lengthSq() < 0.01) e.set(1, 0, 0)
+        e.normalize()
+        p.set(b.x + e.x * 4.4 - e.z * 2.4 * s, b.y + 1.2, b.z + e.z * 4.4 + e.x * 2.4 * s)
+        a.y += 1
+        b.y += 1.1
+        l.copy(b).sub(p).normalize().multiplyScalar(0.42).addScaledVector(a.sub(p).normalize(), 0.58).normalize().multiplyScalar(9).add(p)
+        fov = 58
+        break
+      }
       case 'dive': {
         const h = this.at(c.who, c.hit ?? c.t1, 0, V()), e = this.way(c.who, (c.hit ?? c.t1) - 30, c.hit ?? c.t1, V())
         p.copy(h).addScaledVector(new THREE.Vector3(-e.z, 0, e.x), 4.8 * s).addScaledVector(e, 3.4)

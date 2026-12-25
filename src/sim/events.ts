@@ -45,7 +45,8 @@ export type EventKind =
   | 'charge'
   | 'shoot' // a = charge 0..1
   | 'ko' // a = 1 ring-out
-  | 'respawn'
+  | 'gather' // knocked out before: his element comes together at x, y, z. a = ticks until he is whole
+  | 'respawn' // he is whole and dives down
   | 'orb' // a = new form layers
   | 'formbreak'
   | 'cast' // a = slot 0..3

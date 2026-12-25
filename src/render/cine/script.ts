@@ -8,7 +8,7 @@ export type CutKind =
   | 'open' | 'side' | 'low' | 'orbit' | 'shoulder' | 'play' | 'eyes' | 'crane' // while they fight
   | 'launch' | 'chase' | 'catch' | 'inside' | 'land' // one is thrown
   | 'power' | 'hero' | 'over' // transformation, big attack
-  | 'ruin' | 'dive' | 'ride' | 'ko' | 'winner'
+  | 'ruin' | 'dive' | 'back' | 'ride' | 'ko' | 'winner'
 export type Cut = {
   /** first and last tick */
   t0: number
@@ -23,7 +23,7 @@ export type Cut = {
   /** tick of the impact */
   hit?: number
 }
-export type Moment = { t0: number; t1: number; t: number; ti: number; kind: 'flight' | 'power' | 'super' | 'cast' | 'ruin' | 'dive' | 'ride' | 'dodge'; who: number; foe: number; score: number; at: [number, number, number]; through: boolean; ko: boolean; last: boolean; /** he flies to another island */ sky?: boolean; /** the tick at which the other one leaps after him */ leap?: number }
+export type Moment = { t0: number; t1: number; t: number; ti: number; kind: 'flight' | 'power' | 'super' | 'cast' | 'ruin' | 'dive' | 'back' | 'ride' | 'dodge'; who: number; foe: number; score: number; at: [number, number, number]; through: boolean; ko: boolean; last: boolean; /** he flies to another island */ sky?: boolean; /** the tick at which the other one leaps after him */ leap?: number }
 export type Script = {
   cuts: Cut[]
   /** speed of the fight at every tick: 1 = normal */
@@ -82,7 +82,7 @@ export function findMoments(tp: Tape): Moment[] {
     const far = Math.hypot(p(v, rest, 0) - p(v, e.t, 0), p(v, rest, 2) - p(v, e.t, 2))
     if (far < 5 && !ko && ti < 0) continue
     const score = 4 + (e.kind === 'smash' ? 2 : e.kind === 'crit' ? 2.5 : 0) + (sky ? 6 : 0) + (ti >= 0 ? 2 : 0) + (wall ? 3 : 0) + (house ? 3 : 0) + (ko ? 5 : 0) + Math.min(2, far / 20) + (ko && ko === lastKo ? 10 : 0)
-    add({ t0: e.t - 26, t1: Math.max(rest, ti + 40) + (ko ? 40 : 16), t: e.t, ti, kind: 'flight', who: v, foe: base(e.src) ? e.src : other(v), score, at: at0, through: wall, ko: !!ko, last: !!ko && ko === lastKo, sky, leap: sky ? tp.ev.find(q => q.kind === 'sky' && (q.src ?? -1) < 0 && q.f !== v && q.t > e.t && q.t < e.t + 90)?.t ?? -1 : -1 })
+    add({ t0: e.t - 26, t1: Math.max(rest, ti + 40, ko && ko !== lastKo ? ko.t + 108 : 0) + (ko ? 40 : 16), t: e.t, ti, kind: 'flight', who: v, foe: base(e.src) ? e.src : other(v), score, at: at0, through: wall, ko: !!ko, last: !!ko && ko === lastKo, sky, leap: sky ? tp.ev.find(q => q.kind === 'sky' && (q.src ?? -1) < 0 && q.f !== v && q.t > e.t && q.t < e.t + 90)?.t ?? -1 : -1 })
     done = e.t + 40
   }
   for (const e of tp.ev) {
@@ -93,7 +93,11 @@ export function findMoments(tp: Tape): Moment[] {
     else if (e.kind === 'cast' && (e.a < 2 || e.a === 4 || e.a === 5)) {
       const hit = tp.ev.find(q => q.kind === 'hitfx' && q.src === e.f && q.t > e.t + 18 && q.t < e.t + 95 && q.a > 14)
       add({ t0: e.t - 3, t1: hit ? hit.t + 16 : e.t + 62, t: hit ? hit.t : e.t + 40, kind: 'cast', who: e.f, score: hit ? 4.5 + Math.min(2, hit.a / 40) : 2.4, at: at(e) })
-    } else if (e.kind === 'pound' && e.a > 4) add({ t0: e.t - 34, t1: e.t + 30, t: e.t, kind: 'dive', who: e.f, score: 5.5, at: at(e) })
+    } else if (e.kind === 'gather') {
+      // his way back into the fight: his element comes together in the sky, and he dives
+      const down = tp.ev.find(q => q.kind === 'pound' && q.f === e.f && q.t > e.t && q.t < e.t + 160)
+      if (down) add({ t0: e.t + 6, t1: down.t + 40, t: down.t, ti: down.t, kind: 'back', who: e.f, score: 8.6, at: at(down) })
+    } else if (e.kind === 'pound' && e.a > 4 && !tp.ev.some(q => q.kind === 'gather' && q.f === e.f && q.t < e.t && q.t > e.t - 160)) add({ t0: e.t - 34, t1: e.t + 30, t: e.t, kind: 'dive', who: e.f, score: 5.5, at: at(e) })
     else if (e.kind === 'pad') add({ t0: e.t - 8, t1: e.t + 96, t: e.t, kind: 'ride', who: e.f, score: 3.2, at: at(e) })
     else if (e.kind === 'slip' || e.kind === 'breakout') add({ t0: e.t - 14, t1: e.t + 26, t: e.t, kind: 'dodge', who: e.f, score: 3, at: at(e) })
   }
@@ -127,7 +131,7 @@ function pick(all: Moment[], least: number): Moment[] {
 /** Seconds on the screen that every picture gets at least. The camera travels from one to the next (glide.ts) and needs time for it. */
 export const REST = 3.4
 /** What stays when two short pictures become one. */
-const WEIGHT: Record<CutKind, number> = { winner: 20, ko: 12, chase: 9, eyes: 7, catch: 4, power: 8, over: 6, dive: 7, ruin: 6, inside: 5, land: 4, hero: 5, launch: 3, ride: 4, open: 5, play: 3, shoulder: 2, side: 2, low: 2, orbit: 2, crane: 2 }
+const WEIGHT: Record<CutKind, number> = { winner: 20, ko: 12, chase: 9, eyes: 7, catch: 4, power: 8, over: 6, dive: 7, back: 9, ruin: 6, inside: 5, land: 4, hero: 5, launch: 3, ride: 4, open: 5, play: 3, shoulder: 2, side: 2, low: 2, orbit: 2, crane: 2 }
 
 /**
  * Fewer and longer pictures. A film with a new angle every second gives a headache (Bhagath, 25 Dec 2026), so a short picture joins
@@ -301,6 +305,10 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
         break
       }
       case 'ruin': put(t0, t1, 'ruin', who, foe, { at: q.at }); slow(t + 6, t + 34, 0.5, 8, 24); break
+      case 'back':
+        slow(t - 3, t + 7, 0.35, 8, 14)
+        put(t0, t1, 'back', who, foe, { at: q.at, hit: t })
+        break
       case 'dive':
         // down on him with his own eyes, and the blow from outside
         if (rnd() < 0.6) {

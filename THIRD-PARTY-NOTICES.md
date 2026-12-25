@@ -240,3 +240,7 @@ All sources are CC0 1.0 (public domain). Credit is not required. We give it here
 
 - VRoid sample models "Sakurada Fumiriya" and "Victoria Rubin", pixiv Inc. The licence is CC0 (see the VRoid Hub help page and the metadata inside each .vrm file). Copy used: https://github.com/madjin/vrm-samples, folder vroid/beta.
 - "Universal Animation Library" 1 and 2 (Standard), Quaternius. CC0 1.0. Copy used: https://github.com/WaviestSun/atelier-packs, releases characters-1 and packs-2.
+
+## Voice of the game master (public/voice/*.mp3, made by tools/voice)
+
+Spoken by the text-to-speech model Kokoro-82M v1.0 (hexgrad), Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0), run with kokoro-onnx (thewh1teagle, MIT). The model is a tool and is not shipped: the game has only the finished recordings, changed by tools/voice/caster.py. No voice of a real announcer was copied.

@@ -2,6 +2,7 @@
 // a second. The sound is computed at the same time in an offline audio context that waits at every picture. The browser's own
 // encoders pack both (H.264 and AAC where it has them, else VP9 and Opus); mp4.ts writes the file.
 import { sound } from '../../audio/sound'
+import { voicesReady } from '../../audio/voice'
 import { writeMp4, type AudioTrack, type Sample, type VideoTrack } from './mp4'
 
 export const FPS = 60
@@ -70,6 +71,7 @@ export async function saveFilm(m: Making): Promise<Blob | null> {
 
   // more room than the film needs: the end is cut off
   const room = m.seconds * 1.25 + 12
+  await voicesReady()
   const ctx = new OfflineAudioContext(2, Math.ceil(room * RATE), RATE)
   sound.record(ctx)
   const began = performance.now()

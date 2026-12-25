@@ -19,3 +19,4 @@ coverage/
 graphify-out/
 tools/model-cache/
 __pycache__/
+tools/voice/model-cache/

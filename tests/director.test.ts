@@ -77,7 +77,7 @@ describe('director', () => {
     expect(s.nan).toBe(0)
     expect(s.under).toBe(0)
     expect(s.lead / s.n).toBeGreaterThan(0.9)
-    expect(s.both / s.n).toBeGreaterThan(0.55) // big throws take them far apart
+    expect(s.both / s.n).toBeGreaterThan(0.5) // big throws take them far apart, and a knocked-out one goes away
     expect(s.clearLead / s.n).toBeGreaterThan(0.85)
     expect(s.jump).toBeLessThan(1.1)
     expect(s.sec / s.cuts).toBeGreaterThan(3.4) // calm: the camera travels, and then it rests

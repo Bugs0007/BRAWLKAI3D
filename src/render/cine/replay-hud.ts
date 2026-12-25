@@ -51,8 +51,7 @@ export class ReplayHud implements MatchHud {
     this.root.appendChild(c)
     this.g = c.getContext('2d')!
     this.overlay = new Overlay(cine)
-    // the voice of the browser cannot be recorded: the file has the lines, but not the voice
-    if (!making) this.overlay.master.onLine = speak
+    this.overlay.master.onLine = speak
     this.end = el('div', 'end', '', this.root)
     this.end.hidden = true
     this.strip = el('div', 'strip', '', this.root)

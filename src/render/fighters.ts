@@ -25,9 +25,12 @@ import { buildHero } from './char/heroes'
 import { heroDef } from '../data/heroes'
 import { makeHub } from './fx/hub'
 import { FighterFx } from './fx/fighterfx'
+import { REBIRTH } from '../sim/combat/rebirth'
 
 const ELEMENT_COLOR: Record<string, number> = { fire: 0xe0603a, water: 0x3a8fe0, earth: 0xa07a4a, air: 0xbfe3ee }
 
+/** the parts of the body, from joint to joint */
+const BODY: [string, string][] = [['pelvis', 'spine_03'], ['spine_01', 'neck_01'], ['spine_03', 'Head'], ['upperarm_l', 'lowerarm_l'], ['lowerarm_l', 'hand_l'], ['upperarm_r', 'lowerarm_r'], ['lowerarm_r', 'hand_r'], ['thigh_l', 'calf_l'], ['calf_l', 'foot_l'], ['thigh_r', 'calf_r'], ['calf_r', 'foot_r'], ['pelvis', 'spine_03']]
 const ease3 = (x: number): number => x * x * (3 - 2 * x)
 
 type View = {
@@ -56,6 +59,8 @@ type View = {
   turn: number // he got up from lying another way round: this much of the turn is left
   turnT: number
   ko: boolean // it is a knocked-out body
+  out: number // seconds since the knock-out
+  gone: number // this much of him has turned into his element, 0..1
   size: number // body scale shown now
   heroScale: number // render scale from the hero's model.heightM (render only; the sim capsule never changes)
 }
@@ -93,6 +98,53 @@ export class FighterViews {
   private readonly ray = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => {
     const t = raycast(this.near, o, d, max)
     return t < 0 ? max : t
+  }
+
+  private readonly spot = { x: 0, y: 0, z: 0 }
+  private readonly pa = new THREE.Vector3()
+  private readonly pb = new THREE.Vector3()
+  /** Knocked out: the body turns into his element. On the way back the element becomes the body again (sim/combat/rebirth.ts). */
+  private spirit(world: World, f: Fighter, v: View, dt: number): void {
+    const was = v.gone
+    if (f.clone > 0) return
+    const last = world.winner >= 0 // the body that ends the match lies there a little longer
+    const s = v.root.position
+    if (f.act === ACT.DEAD && f.born === 1) {
+      const k = Math.max(0, Math.min(1, 1 - f.respawnT / REBIRTH.form))
+      v.out = 0
+      v.gone = 1 - ease3(Math.max(0, Math.min(1, (k - 0.56) / 0.4)))
+      this.fx.forming(f, k, s.x, s.y, s.z, dt)
+    } else if (f.act === ACT.DEAD) {
+      v.out = f.corpse > 0 ? v.out + dt : 9
+      v.gone = f.corpse > 0 ? Math.max(0, Math.min(1, (v.out - (last ? 1.5 : 0.72)) / (last ? 1.5 : 0.95))) : 1
+      if (v.gone > 0 && was < 1) {
+        const at = (): { x: number; y: number; z: number } => {
+          const [n, m] = BODY[Math.floor(Math.random() * BODY.length)]!
+          const a = v.anim.bone(n), b = v.anim.bone(m), p = this.spot
+          if (!a || !b) {
+            p.x = s.x + Math.random() * 0.4 - 0.2
+            p.y = s.y + Math.random() * 1.6
+            p.z = s.z + Math.random() * 0.4 - 0.2
+            return p
+          }
+          this.pa.setFromMatrixPosition(a.matrixWorld).lerp(this.pb.setFromMatrixPosition(b.matrixWorld), Math.random())
+          p.x = this.pa.x + (Math.random() - 0.5) * 0.2
+          p.y = this.pa.y + (Math.random() - 0.5) * 0.2
+          p.z = this.pa.z + (Math.random() - 0.5) * 0.2
+          return p
+        }
+        this.fx.melting(f, v.gone, at, dt, v.gone >= 1)
+      }
+    } else {
+      v.out = 0
+      v.gone = 0
+      if (f.born === 2 && f.state === 'pound') this.fx.diving(f, s.x, s.y, s.z, dt)
+    }
+    const form = (v.anim as Partial<Actor>).form
+    if (form) {
+      form.gone = v.gone
+      if (v.gone > 0) this.fx.burnOf(f, form.burn)
+    }
   }
 
   /** A knocked-out body, or a fighter who is thrown hard: the sim moves it, the ragdoll bends it. */
@@ -152,7 +204,7 @@ export class FighterViews {
     spin.add(ch.root)
     root.add(body)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, turn: 0, turnT: 0, ko: false, size: 1, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, turn: 0, turnT: 0, ko: false, out: 0, gone: 0, size: 1, heroScale: ch.heroScale ?? 1 }
     // a finished anime model replaces the code-built body and its animator
     const url = ACTORS[f.hero]
     if (url) {
@@ -281,8 +333,9 @@ export class FighterViews {
         v.root.quaternion.copy(this.q).slerp(v.wq, ease3(v.wall))
       }
       // squash (+) / stretch (-), volume kept
-      v.root.visible = f.act !== ACT.DEAD || f.corpse > 0 || (f.clone > 0 && v.anim.state === 'ko' && v.anim.machine.t < 2.2)
+      v.root.visible = f.act !== ACT.DEAD || (f.corpse > 0 && v.gone < 1) || (f.born === 1 && v.gone < 1) || (f.clone > 0 && v.anim.state === 'ko' && v.anim.machine.t < 2.2)
       this.limp(world, f, v, dt)
+      this.spirit(world, f, v, dt)
       v.anim.still = this.entrance !== null
       v.anim.enter = this.entrance?.id === f.id ? this.entrance.t : -1
       if (this.entrance) {
@@ -301,7 +354,7 @@ export class FighterViews {
         const prof = world.profiles[f.hero]!
         v.anim.groundAt = (x, z) => v.wall > 0 ? v.root.position.y : groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y
       }
-      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : f.crit === RISE ? 'getup' : null)
+      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : f.crit === RISE ? 'getup' : f.born === 1 ? 'pound_start' : null)
       if (this.clips) v.anim.update(f, this.clips, dt)
       v.form?.update(f, dt)
       this.hideHead(v, f.id === this.headless)
@@ -376,7 +429,7 @@ export class FighterViews {
   private hideHead(v: View, hide: boolean): void {
     const b = this.headBone(v)
     if (b && hide === b.scale.x > 0.5) b.scale.setScalar(hide ? 0.001 : 1)
-    if (v.form) v.form.shownTo(!hide)
+    if (v.form) v.form.shownTo(!hide && v.gone < 0.3)
   }
 
   sizeOf(i: number): number {

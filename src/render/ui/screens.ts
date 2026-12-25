@@ -316,17 +316,18 @@ export class Intro {
     }
     const at = (ms: number, f: () => void): void => void this.timers.push(window.setTimeout(f, ms))
     ;['3', '2', '1'].forEach((n, i) =>
-      at(i * 600, () => {
+      at(i * 680, () => {
         say(n, 120, 'bk-count')
+        sound.say(`n${n}`, 10 + i)
         sound.drum(0.7)
       }),
     )
-    at(1800, () => {
+    at(2040, () => {
       say('FIGHT!', 130, 'bk-go')
       sound.drum(1)
-      sound.uiClick()
+      sound.say('fight', 14, 1)
       this.active = false
     })
-    at(2700, () => (this.root.hidden = true))
+    at(2940, () => (this.root.hidden = true))
   }
 }
