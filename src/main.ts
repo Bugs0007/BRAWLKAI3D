@@ -22,6 +22,7 @@ import { startApp, type Probe } from './render/app'
 import { showMenu } from './render/menu'
 import { initialTier } from './render/quality'
 import { PLAYABLE } from './data/heroes'
+import { parseTeams, placeTeams } from './data/teams'
 import { HERO_IDS, type HeroId } from './sim/movement/tuning'
 import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent, goldenPre } from './sim/script'
 import { NO_INPUT } from './sim/input'
@@ -69,6 +70,15 @@ function setup(): WorldSetup {
   const pool = PLAYABLE
   const pick = (k: number): HeroId => pool[(Math.max(0, pool.indexOf(hero)) + k) % pool.length]!
   const mode = params.get('mode')
+  const roster = mode === 'watch' ? parseTeams(params.get('teams'), open) : null
+  if (roster) {
+    const level = botParam !== null ? bot : 90
+    return {
+      killLimit: Math.min(20, Math.max(1, Number(params.get('ko') ?? 5) | 0)), crit: critChance,
+      seed: params.has('seed') ? Number(params.get('seed')) | 0 : (Math.random() * 2 ** 31) | 0, map: params.get('map') ?? 'sky-temple',
+      fighters: placeTeams(roster, 8).map(q => ({ hero: q.hero as HeroId, bot: level, team: q.team, spawn: q.spawn })),
+    }
+  }
   if (mode === 'watch') {
     const foe = params.get('foe')
     const second: HeroId = open.includes(foe as HeroId) ? (foe as HeroId) : pick(1)

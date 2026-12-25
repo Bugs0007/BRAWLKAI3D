@@ -6,9 +6,10 @@ import * as THREE from 'three/webgpu'
 import { bodyScale } from '../sim/abilities/forms'
 import type { SimEvent } from '../sim/events'
 import { ACT, type Fighter } from '../sim/fighter'
+import { vantage } from './vantage'
 import type { World } from '../sim/world'
 
-export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel' | 'rush' | 'sky' | 'track' | 'close' | 'catch' | 'fall' | 'return'
+export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel' | 'rush' | 'sky' | 'track' | 'close' | 'catch' | 'fall' | 'return' | 'wide'
 /** play: behind one fighter as if you play him. eyes: what he sees (both: pov.ts) */
 export type CamMode = 'director' | 'orbit' | 'a' | 'b' | 'play' | 'eyes' | 'free'
 type P3 = { x: number; y: number; z: number }
@@ -150,21 +151,21 @@ export class Director {
           // the fist, and then he flies backwards; or the one who strikes
           if (this.rnd() < 0.55 && !events.some(q => q.kind === 'sky')) this.peek(this.rnd() < 0.6 ? e.f : src, 4, 1)
           else {
-            this.call({ kind: this.rnd() < 0.55 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 4 })
+            this.call({ kind: this.rnd() < 0.7 ? 'wide' : this.rnd() < 0.5 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 4 })
             this.kick = 1
           }
           this.slow(0.16, 0.65)
           this.shake(0.7)
           break
         case 'smash':
-          this.call({ kind: this.rnd() < 0.55 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 4 })
+          this.call({ kind: this.rnd() < 0.7 ? 'wide' : this.rnd() < 0.5 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 4 })
           this.slow(0.16, 0.65)
           this.kick = 1
           this.shake(0.7)
           break
         case 'throw':
           if (e.a > 20 || this.rnd() < 0.5) {
-            this.call({ kind: this.rnd() < 0.5 ? 'catch' : 'chase', a: e.f, b: src, prio: 5, dur: 4 })
+            this.call({ kind: this.rnd() < 0.7 ? 'wide' : this.rnd() < 0.5 ? 'catch' : 'chase', a: e.f, b: src, prio: 5, dur: 4 })
             this.slow(0.26, 0.4)
           }
           this.shake(0.5)
@@ -193,7 +194,14 @@ export class Director {
           this.call({ kind: 'winner', a: e.f, b: e.f, prio: 9, dur: 1e9 }, true)
           break
         case 'dragon':
-          if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 8, dur: 4.5 })
+          if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 8, dur: 6 })
+          if (e.a === 5) {
+            this.slow(0.3, 0.3)
+            this.shake(0.7 * k)
+            this.kick = 1
+          }
+          // the last blow throws both fighters away: from far enough to see all of it
+          if (e.a === 4 && this.shot.kind !== 'wide') this.call({ kind: 'wide', a: e.f, b: src >= 0 ? src : w.fighters.find(q => q.team !== w.fighters[e.f]!.team)?.id ?? e.f, prio: 9, dur: 4 })
           if (e.a === 4) {
             this.spot.set(e.x, e.y, e.z)
             this.slow(0.14, 1.1)
@@ -213,6 +221,8 @@ export class Director {
           this.call({ kind: 'side', a: src >= 0 ? src : e.f, b: e.f, prio: 3, dur: 4.5 })
           break
         case 'through':
+          // through a house: from far enough away that you see the house, the hole and him
+          if (this.shot.kind !== 'wide' && this.shot.prio < 9) this.call({ kind: 'wide', a: e.f, b: src >= 0 ? src : w.fighters[e.f]?.lastHitBy ?? e.f, prio: 8, dur: 4 })
           this.kick = 1
           this.slow(0.18, 0.4)
           this.shake(0.85 * k)
@@ -310,6 +320,10 @@ export class Director {
   /** first person comes `chance` of the time */
   private peek(who: number, dur: number, chance: number, wait = 0): void {
     if (this.mode === 'director' && this.rnd() < chance) this.cues.push({ at: this.clock + wait, who, dur })
+  }
+  /** what this shot shows if it is not a fighter: the place where two dragons fight */
+  sight(w: World): THREE.Vector3 | null {
+    return this.shot.kind === 'duel' && w.dragons.length > 1 ? this.spot : null
   }
   /** Is this frame seen through his eyes? Starts and ends the looks. */
   private looking(w: World, dt: number): boolean {
@@ -431,7 +445,7 @@ export class Director {
     if (this.look1 || this.cues.length > 0) return
     for (const f of w.fighters) if (f.clone === 0 && f.state === 'pound' && f.st === 2 && f.hitstop <= 0) this.peek(f.id, 3.6, 0.35)
     const s = this.shot
-    const over = s.t >= s.dur || ((this.blocked > (this.through ? 2.4 : 0.6) || this.lost) && this.sinceCut > MIN_CUT)
+    const over = s.t >= s.dur || ((this.blocked > (this.through ? 0.6 : 0.4) || this.lost) && this.sinceCut > 3.4)
     if (s.prio < 9 && over && !this.pending && !this.after) {
       const [a, b] = this.pair(w)
       const fa = w.fighters[a], fb = w.fighters[b]
@@ -459,7 +473,7 @@ export class Director {
         this.take(w, at, aspect, clear, this.pending)
         this.pending = null
         cut = true
-      } else if (over || ((this.blocked > (this.through ? 2.4 : 0.6) || this.lost) && this.sinceCut > MIN_CUT && s0.prio < 9)) {
+      } else if (over || ((this.blocked > (this.through ? 0.6 : 0.4) || this.lost) && this.sinceCut > 3.4 && s0.prio < 9)) {
         if (this.after) {
           this.take(w, at, aspect, clear, this.after)
           this.after = null
@@ -502,7 +516,7 @@ export class Director {
       this.goal = goal
       this.smoke = this.fireBetween(w, this.want)
       const seen = this.sees(this.want, this.pa, clear) + (s.a === s.b ? 1 : this.sees(this.want, this.pb, clear))
-      this.bad = goal < 0.5 || seen < (s.kind === 'chase' || s.kind === 'catch' || s.kind === 'reveal' || s.kind === 'ko' || s.kind === 'return' ? 1 : s.kind === 'duel' || s.kind === 'fall' ? 0 : 2)
+      this.bad = goal < 0.5 || seen < (s.kind === 'chase' || s.kind === 'catch' || s.kind === 'reveal' || s.kind === 'ko' || s.kind === 'return' || s.kind === 'wide' ? 1 : s.kind === 'duel' || s.kind === 'fall' ? 0 : 2)
     }
     this.blocked = cut ? 0 : this.bad ? this.blocked + dt : Math.max(0, this.blocked - dt * 2)
     this.pull += (this.goal - this.pull) * damp(this.goal < this.pull ? 0.07 : 0.5, dt)
@@ -537,7 +551,7 @@ export class Director {
       const w = s.kind === 'catch' ? 9 : fast ? 12.5 : s.kind === 'track' ? 9.5 : s.kind === 'rush' ? 10.5 : 7
       this.spring(this.pos, this.posV, this.want, this.wantV, w, 0.9, dt)
       this.spring(this.look, this.lookV, this.focus, this.focusV, fast ? 17 : 11.5, 1, dt)
-      if (s.kind !== 'duel' && s.kind !== 'intro') this.keepIn(this.trk[0]!.p, aspect, s.kind === 'fall' ? 0.8 : s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' ? 0.55 : s.kind === 'return' ? 0.86 : 0.74, dt)
+      if (s.kind !== 'duel' && s.kind !== 'intro') this.keepIn(this.trk[0]!.p, aspect, s.kind === 'fall' ? 0.8 : s.kind === 'chase' || s.kind === 'catch' || s.kind === 'ko' ? 0.55 : s.kind === 'return' ? 0.86 : s.kind === 'wide' ? 0.6 : 0.74, dt)
       // over the shoulder both must stay in front of the camera: if he falls behind, take a new shot
       if (s.kind === 'shoulder' && this.mode === 'director') {
         const bx = this.pa.x - this.pos.x, bz = this.pa.z - this.pos.z
@@ -546,7 +560,7 @@ export class Director {
         else this.aside = 0
         if (this.aside > 0.35) this.lost = true
       }
-      if (far > 16 && s.kind !== 'intro' && s.kind !== 'fall') this.lost = true
+      if (far > 16 && s.kind !== 'wide' && s.kind !== 'intro' && s.kind !== 'fall') this.lost = true
       this.fov += (this.lens(s) - this.fov) * damp(0.2, dt)
       const g = ground(this.pos.x, this.pos.z) + 0.25
       if (g - this.pos.y > 1) {
@@ -734,8 +748,9 @@ export class Director {
         case 'reveal': s.elev = -0.05; s.fov = 46; s.turn = side * 0.55; break
         case 'crane': s.elev = 0.05; s.fov = 52; s.turn = side * 0.16; break
         case 'ko': s.elev = 0.14; s.fov = 40; s.turn = side * 0.35; break
-        case 'duel': s.elev = 0.02; s.fov = 52; s.turn = side * 0.3; break
+        case 'duel': s.elev = 0.02; s.fov = 54; s.turn = side * 0.16; break
         case 'winner': s.elev = 0.02; s.fov = 40; s.turn = 0.22; break
+        case 'wide': s.fov = 50; s.turn = 0; break
         case 'return': s.fov = 58; s.turn = 0; break
         case 'intro': break
       }
@@ -754,6 +769,17 @@ export class Director {
           case 'track': for (const o of [0.55, 0.9]) tries.push(base(k, line + side * o, side)); break
           case 'low': for (const o of [0.75, 1.05]) tries.push(base(k, line + side * o, side)); break
           case 'reveal': case 'winner': for (const o of [0.5, 1, 0.15]) tries.push(base(k, f.facing + Math.PI + side * o, side)); break
+          case 'wide': {
+            // the start of his flight, the middle and the end as far as one can know it, and the one who hit him
+            if (side !== both[0]) break
+            const v = Math.hypot(f.vel.x, f.vel.z), far = Math.min(34, v * 1.1), dx = v > 1 ? f.vel.x / v : 0, dz = v > 1 ? f.vel.z / v : 0
+            const way = V().set(dx, 0, dz), pts = [0, 0.45, 1].map(q => V().set(pa.x + dx * far * q, pa.y + 1.1 + 1.5 * Math.sin(q * 3), pa.z + dz * far * q))
+            for (const q of pts) q.y = Math.max(q.y, this.groundAt(q.x, q.z) > pa.y - 9 ? this.groundAt(q.x, q.z) + 1 : q.y)
+            if (sep < 14) pts.push(V().set(pb.x, pb.y + 1.1, pb.z))
+            const p = vantage(pts, 10, this.pos, v > 1 ? way : null, clear, this.groundAt)
+            tries.push({ ...base(k, 0, side), hx: p.at.x, hy: p.at.y, hz: p.at.z })
+            break
+          }
           case 'return': for (const o of [2.3, 3.6, 1.2]) tries.push({ ...base(k, 0, side), hx: f.mkx, hy: f.mky, hz: f.mkz, elev: o }); break
           case 'catch': {
             // stand where he will go, beside the line of his flight
@@ -780,7 +806,7 @@ export class Director {
       const reach = this.want.distanceTo(this.focus)
       this.ray.copy(this.want).sub(this.focus).divideScalar(Math.max(reach, 1e-3))
       const free = Math.min(1, this.hard(this.focus, this.ray, reach) / Math.max(reach, 1e-3))
-      const q = this.through ? 0.5 : 1 // props in the way turn see-through: a clean view is better, but it is not all
+      const q = this.through ? 0.85 : 1 // props in the way turn see-through only after a while: a clean view is much better
       let v = q * (3 * this.sees(this.want, this.pa, clear) + 2.5 * this.sees(this.want, this.pb, clear)) + 3 * free + this.rnd() * 1.6
       if (s.kind === 'duel' || s.kind === 'fall') v = 8 * free + this.rnd() // the dragons matter, not the fighters
       if (s.kind === this.last) v -= 2.2 // variety
@@ -872,6 +898,20 @@ export class Director {
         W.set(a.x + ((hx * c - hz * q) / l) * 8.5, a.y + 0.6 + 1.1 * ease(s.t / s.dur), a.z + ((hx * q + hz * c) / l) * 8.5)
         return
       }
+      case 'wide': {
+        W.set(s.hx ?? a.x, s.hy ?? a.y + 8, s.hz ?? a.z + 14)
+        F.copy(a)
+        if (sep < 16) F.lerp(b, 0.25)
+        // he flies out of reach: go after him, but keep the size of the picture
+        const far = this.dir.copy(W).sub(a).length()
+        if (far > 34) {
+          W.sub(a).multiplyScalar(34 / far).add(a)
+          s.hx = W.x
+          s.hy = W.y
+          s.hz = W.z
+        }
+        return
+      }
       case 'return': {
         // behind the enemy, low: he stands in the picture, and above him the sky opens
         const x = b.x - (s.hx ?? a.x), z = b.z - (s.hz ?? a.z), l = Math.hypot(x, z) || 1
@@ -891,8 +931,9 @@ export class Director {
         return
       }
       case 'duel': {
-        F.copy(this.spot)
-        W.set(F.x + Math.sin(az) * 15, Math.max(F.y - 3, Math.min(a.y, b.y) + 0.6), F.z + Math.cos(az) * 15)
+        // the dragons fight around the two: all four in one picture
+        F.copy(this.spot).lerp(a, 0.25).lerp(b, 0.2)
+        W.set(F.x + Math.sin(az) * 15, F.y + 2.6, F.z + Math.cos(az) * 15)
         return
       }
       case 'track': {

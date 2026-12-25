@@ -80,7 +80,7 @@ describe('dragons', () => {
     let t = 0
     run(w, 700, () => {
       t++
-      for (const e of w.events) if (e.kind === 'dragon' && e.a >= 2) seen.push(e.a, t)
+      for (const e of w.events) if (e.kind === 'dragon' && e.a >= 2 && e.a !== 5) seen.push(e.a, t)
     })
     expect(seen.filter((_, i) => i % 2 === 0)).toEqual([3, 4, 4])
     expect(seen[3]).toBe(seen[5])

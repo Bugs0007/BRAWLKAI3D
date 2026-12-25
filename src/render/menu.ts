@@ -1,6 +1,8 @@
 // Title screen: logo, hero select, mode, map, settings and controls. Shown when
 // the page is opened with no address options. It sits over the running game and
 // starts a match by loading the page with the chosen options.
+import { parseTeams, writeTeams } from '../data/teams'
+import { teamEditor } from './ui/team-editor'
 import { HERO_DEFS, PLAYABLE } from '../data/heroes'
 import type { Ability } from '../data/heroes/types'
 import { heroHp } from '../sim/combat/tuning'
@@ -152,12 +154,12 @@ export function showMenu(host: HTMLElement): void {
   const top = el('div', 'top', '', stage)
   const pop = el('div', 'pop', '', root)
   pop.hidden = true
-  const openPop = (name: string, body: HTMLElement): void => {
+  const openPop = (name: string, body: HTMLElement, close = 'DONE'): void => {
     pop.innerHTML = ''
     const sheet = el('div', '', title(name, 34), pop)
     sheet.appendChild(body)
-    const b = button('bk-btn bk-cta', title('DONE', 16, { fill: 'url(#bk-pale)' }), sheet, () => (pop.hidden = true))
-    b.setAttribute('aria-label', 'DONE')
+    const b = button('bk-btn bk-cta', title(close, 16, { fill: 'url(#bk-pale)' }), sheet, () => (pop.hidden = true))
+    b.setAttribute('aria-label', close)
     pop.hidden = false
     b.focus()
   }
@@ -297,6 +299,16 @@ export function showMenu(host: HTMLElement): void {
     }),
   )
   let vs: HTMLElement | null = null
+  /** WATCH: any fighters in any teams */
+  function openTeams(): void {
+    const last = parseTeams(load('teams', ''), PLAYABLE) ?? [[hero, foe], [PLAYABLE.find(h => h !== hero && h !== foe) ?? foe, PLAYABLE.filter(h => h !== hero && h !== foe)[1] ?? hero]]
+    openPop('YOUR TEAMS', teamEditor(last, Number(load('teamko', '5')), (r, ko) => {
+      const list = writeTeams(r)
+      save('teams', list)
+      save('teamko', String(ko))
+      location.search = `?mode=watch&teams=${list}&ko=${ko}${map === 'sky-temple' ? '' : `&map=${map}`}`
+    }), 'BACK')
+  }
   function paintVs(): void {
     if (!vs) return
     vs.hidden = mode !== 'watch'
@@ -312,6 +324,9 @@ export function showMenu(host: HTMLElement): void {
       b.classList.toggle('on', corner === c)
       if (c === 0) el('span', '', 'VS', vs)
     }
+    const t = button('bk-btn', '<span>TEAMS</span>', vs, openTeams)
+    t.style.padding = '8px 16px'
+    t.title = 'Your own teams: any fighters, up to four teams'
   }
   const paintModes = (): void => {
     modeBtns.forEach((b, i) => {

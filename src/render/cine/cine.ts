@@ -3,6 +3,7 @@
 // before he comes. Two pictures (behind the fighter, his eyes) are made by pov.ts, all others here. Render only.
 import * as THREE from 'three/webgpu'
 import type { SimEvent } from '../../sim/events'
+import { vantage } from '../vantage'
 import type { World } from '../../sim/world'
 import { Director } from '../director'
 import type { Cut, Script } from './script'
@@ -137,6 +138,8 @@ export class Cine extends Director {
     return l > 0.4 ? out.divideScalar(l) : out.set(-Math.sin(this.tape.face[i]![Math.floor(t0)] ?? 0), 0, -Math.cos(this.tape.face[i]![Math.floor(t0)] ?? 0))
   }
 
+  private wideOf: Cut | null = null
+  private readonly wideAt = new THREE.Vector3()
   /** Where the lens stands and looks. k: 0..1 of the cut, now: the tick with its part. */
   private pose(c: Cut, s: 1 | -1, k: number, now: number, clear: Clear, floor: (x: number, z: number) => number): { fov: number; roll: number; inside: boolean } {
     const p = this.p, l = this.l
@@ -298,6 +301,23 @@ export class Cine extends Director {
         p.y = Math.max(floor(p.x, p.z), mid.y - 2) + 1.6
         l.set(x, mix(y + 5, y + 1.5, k), z)
         fov = 54
+        break
+      }
+      case 'wide': { // the whole flight: where he starts, the house, where he lands
+        if (this.wideOf !== c) {
+          this.wideOf = c
+          const e = c.hit ?? c.t1, pts = [mix(c.t0, e, 0.3), e, mix(c.t0, e, 0.65), Math.min(c.t1, e + 30)].map(t => {
+            const q = this.at(c.who, t, 0, V())
+            q.y += CHEST
+            return q
+          })
+          const v = vantage(pts, 10, null, this.way(c.who, c.t0, e, V()), clear, floor)
+          this.wideAt.copy(v.at)
+        }
+        p.copy(this.wideAt)
+        l.copy(A).setY(A.y + 1)
+        l.lerp(this.at(c.who, c.hit ?? c.t1, 0, V()), 0.3)
+        fov = 50 - 4 * k
         break
       }
       case 'back': { // behind the enemy, low: he stands in the picture, and above him the sky opens (director.ts 'return')

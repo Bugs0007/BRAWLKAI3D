@@ -174,6 +174,7 @@ export type Fighter = {
   crit: number // blown away by a critical hit: 0 no, 1 flies, 2 lies, 3 gets up, 4 flies to another island (combat/crit.ts)
   critT: number // ticks in this part
   critD: number // 1: he has hit the ground in this flight
+  critH: number // he was hit while he lay there (once for each fall)
   /** a flight over the void to another island: start, end, ticks so far (0 = none; below 0: he waits to leap after the other one), length */
   arc: { x: number; y: number; z: number; tx: number; ty: number; tz: number; n: number; t: number }
   critW: number // tick from which the next hit on him has a chance to be critical
@@ -387,6 +388,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     crit: 0,
     critT: 0,
     critD: 0,
+    critH: 0,
     arc: { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, n: 0, t: 0 },
     critW: 0,
     wakeT: 0,

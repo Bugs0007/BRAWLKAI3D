@@ -9,6 +9,9 @@ import { hurtWorld } from '../level/living'
 import { BTN, NO_INPUT, type Intent } from '../input'
 import { raycast, terrainAt } from '../physics/geom'
 import { throwFar, THROW, type Throw } from '../physics/throw'
+import { cos, sin, TWO_PI } from '../dmath'
+import { startDive } from '../movement/flow'
+import { rollAway } from './breakout'
 import { ACT, type Fighter } from '../fighter'
 import { next } from '../rng'
 import type { World } from '../world'
@@ -31,6 +34,10 @@ export const CRIT = {
   toward: 0.25,
   /** ticks until the other one leaps after him */
   follow: 34,
+  /** ticks that he slides after the crash */
+  slide: 22,
+  /** a landing smash this near hits one who lies there */
+  stomp: 3.4,
   /** a flight that finds no floor ends here */
   most: 300,
 } as const
@@ -120,6 +127,15 @@ export function chaseTick(w: World, f: Fighter, i: Intent): Intent {
     setArc(f, { x: a.tx, y: a.ty, z: a.tz }, 0)
     w.events.push({ kind: 'sky', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: f.arc.t, src: -1 })
   }
+  // near the end of the leap he does not land beside him: he comes down on him
+  if (a.n > a.t * 0.74 && f.state === 'air') {
+    const t = w.fighters.find(q => q.team !== f.team && isDown(q) && flat(q.pos, f.pos) < 20 && f.pos.y - q.pos.y > 4)
+    if (t && t.critH === 0) {
+      a.n = 0
+      startDive(w, f, { x: t.pos.x, y: t.pos.y, z: t.pos.z })
+      return { ...NO_INPUT, yaw: i.yaw, pitch: i.pitch }
+    }
+  }
   if (f.state !== 'air' || !onArc(f)) {
     f.arc.n = 0
     f.vel.x *= 0.35
@@ -163,7 +179,7 @@ export function blowAway(w: World, a: Fighter, t: Fighter, dx: number, dz: numbe
   else throwFar(w, t, 1, 0, p)
   t.crit = FLY
   t.arc.n = 0
-  t.critT = t.critD = 0
+  t.critT = t.critD = t.critH = 0
   t.follow = 0
   t.hang = 0
   t.invuln = Math.max(t.invuln, 3)
@@ -172,8 +188,35 @@ export function blowAway(w: World, a: Fighter, t: Fighter, dx: number, dz: numbe
   if (l > 0.05) skyThrow(w, a, t, dx / l, dz / l)
 }
 
-/** Every tick, before the fighter moves. */
-export function critTick(w: World, f: Fighter): void {
+/** He is on the floor: he slides, lies or gets up. */
+export const isDown = (t: Fighter): boolean => t.crit === LIE || t.crit === RISE || (t.crit === FLY && t.critD > 5 && t.grounded)
+/**
+ * Nobody stands there and waits until the other one is up. A landing smash also hits an enemy who lies there: it throws him up, and
+ * the fight goes on. Once for each fall. He sees it come, and he can roll away from under it.
+ */
+export function pursue(w: World, a: Fighter): void {
+  for (const t of w.fighters) {
+    if (t.team === a.team || !isDown(t) || t.critH > 0) continue
+    const x = t.pos.x - a.pos.x, y = t.pos.y - a.pos.y, z = t.pos.z - a.pos.z
+    if (x * x + z * z > CRIT.stomp * CRIT.stomp || y > 1.6 || y < -2) continue
+    free(t)
+    t.critH = 1
+    t.invuln = 0
+    t.critW = w.tick + 100 // not one critical hit after the other
+  }
+}
+/** An enemy comes down on him now. */
+function threat(w: World, f: Fighter): Fighter | null {
+  for (const o of w.fighters) {
+    if (o.team === f.team || o.state !== 'pound') continue
+    const x = o.pos.x - f.pos.x, z = o.pos.z - f.pos.z
+    if (x * x + z * z < 11 * 11) return o
+  }
+  return null
+}
+
+/** Every tick, before the fighter moves. i: his keys. */
+export function critTick(w: World, f: Fighter, i: Intent = NO_INPUT): void {
   if (f.crit === 0) return
   if (f.act === ACT.DEAD) {
     f.crit = 0
@@ -203,12 +246,18 @@ export function critTick(w: World, f: Fighter): void {
     w.events.push({ kind: 'crash', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: 2 })
   }
   if (f.crit === FLY) {
+    if (f.critD > 0) f.critD += 1
     if (f.grounded && f.critD === 0 && f.critT > 6) {
       f.critD = 1
       w.events.push({ kind: 'crash', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: 1 })
     }
     if (f.state === 'launched') {
       const hs = Math.sqrt(f.vel.x * f.vel.x + f.vel.z * f.vel.z)
+      // he does not slide for seconds
+      if (f.critD > CRIT.slide && f.grounded) {
+        f.vel.x *= 0.8
+        f.vel.z *= 0.8
+      }
       f.launchT = f.grounded && hs < 2.5 ? Math.min(f.launchT, 2) : Math.max(f.launchT, 30)
       // no cheap ring-out: over the edge of an island the air holds him back
       const n = w.level.nav
@@ -230,6 +279,16 @@ export function critTick(w: World, f: Fighter): void {
       f.critT = 0
     }
     if (f.crit === FLY && f.critT > CRIT.most) free(f)
+    return
+  }
+  // somebody comes down on him: a key (Shift, jump or block) and he rolls away. Bots see it about every second time
+  const o = threat(w, f)
+  if (o && (f.bot > 0 ? next(w.rng) < 0.05 : (i.buttons & ~f.prevButtons & (BTN.SHIFT | BTN.JUMP | BTN.GUARD)) !== 0)) {
+    free(f)
+    const mx = i.mx / 127, mz = i.mz / 127, yaw = (i.yaw / 65536) * TWO_PI
+    const s = (f.id + Math.floor(w.tick / 16)) % 2 ? 1 : -1, x = f.pos.x - o.pos.x, z = f.pos.z - o.pos.z, l = Math.sqrt(x * x + z * z) || 1
+    if (f.bot > 0 || (mx === 0 && mz === 0)) rollAway(w, f, (-z / l) * s + (x / l) * 0.5, (x / l) * s + (z / l) * 0.5)
+    else rollAway(w, f, mx * cos(yaw) - mz * sin(yaw), -mx * sin(yaw) - mz * cos(yaw))
     return
   }
   f.downT = 0

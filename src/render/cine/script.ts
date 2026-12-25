@@ -8,7 +8,7 @@ export type CutKind =
   | 'open' | 'side' | 'low' | 'orbit' | 'shoulder' | 'play' | 'eyes' | 'crane' // while they fight
   | 'launch' | 'chase' | 'catch' | 'inside' | 'land' // one is thrown
   | 'power' | 'hero' | 'over' // transformation, big attack
-  | 'ruin' | 'dive' | 'back' | 'ride' | 'ko' | 'winner'
+  | 'ruin' | 'dive' | 'back' | 'wide' | 'ride' | 'ko' | 'winner'
 export type Cut = {
   /** first and last tick */
   t0: number
@@ -131,7 +131,7 @@ function pick(all: Moment[], least: number): Moment[] {
 /** Seconds on the screen that every picture gets at least. The camera travels from one to the next (glide.ts) and needs time for it. */
 export const REST = 3.4
 /** What stays when two short pictures become one. */
-const WEIGHT: Record<CutKind, number> = { winner: 20, ko: 12, chase: 9, eyes: 7, catch: 4, power: 8, over: 6, dive: 7, back: 9, ruin: 6, inside: 5, land: 4, hero: 5, launch: 3, ride: 4, open: 5, play: 3, shoulder: 2, side: 2, low: 2, orbit: 2, crane: 2 }
+const WEIGHT: Record<CutKind, number> = { winner: 20, ko: 12, chase: 9, eyes: 7, catch: 4, power: 8, over: 6, dive: 7, back: 9, wide: 8, ruin: 6, inside: 5, land: 4, hero: 5, launch: 3, ride: 4, open: 5, play: 3, shoulder: 2, side: 2, low: 2, orbit: 2, crane: 2 }
 
 /**
  * Fewer and longer pictures. A film with a new angle every second gives a headache (Bhagath, 25 Dec 2026), so a short picture joins
@@ -255,6 +255,13 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
               break
             }
             put(ti + 20, t1, 'land', who, foe, { at: q.at, side: s })
+            break
+          }
+          if (q.through && !q.last && view < 0.8) {
+            // through a house: a blow from near, and then the whole way of it from outside
+            if (t - t0 > 16) put(t0, t + 5, view < 0.4 ? 'eyes' : 'launch', view < 0.4 ? foe : who, view < 0.4 ? who : foe, { side: s })
+            put(t - t0 > 16 ? t + 5 : t0, q.ko ? ti + 44 : t1, 'wide', who, foe, { at: q.at, hit: ti, side: s })
+            if (q.ko) put(ti + 44, t1, 'ko', who, foe, { at: q.at, side: s })
             break
           }
           if (ti - t > 34) {
@@ -401,6 +408,11 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
       if (calm[q.i - 1]?.kind === 'eyes' || calm[q.i + 1]?.kind === 'eyes' || !alive(q.c)) continue
       q.c.kind = 'eyes'
       own += q.s
+    }
+    // a fight full of big moments has no calm part: one picture at least is seen from behind a fighter, as in a match
+    if (!calm.some(c => c.kind === 'play')) {
+      const q = list.find(o => o.c.kind !== 'eyes' && alive(o.c))
+      if (q) q.c.kind = 'play'
     }
   }
   let seconds = 0

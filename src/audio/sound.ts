@@ -408,7 +408,7 @@ class Sound {
       if (d && c.currentTime > this.growlAt) {
         this.growlAt = c.currentTime + 2.2 + Math.random() * 2.4
         const s = this.ready(), o = s && this.at(d.x, d.y, d.z)
-        if (s && o) sfx.growl(s, o, ELEMENTS[d.elem] ?? 'spark')
+        if (s && o && !this.clip('growl', o, 0.8, d.elem === 3 ? 0.8 : d.elem === 4 ? 1.15 : 1)) sfx.growl(s, o, ELEMENTS[d.elem] ?? 'spark')
       }
     }
   }
@@ -514,6 +514,19 @@ class Sound {
     this.fx.gain.setTargetAtTime(0.52, t, 0.05)
     this.fx.gain.setTargetAtTime(0.75, t + sec, 0.25)
     if (crowd > 0) this.crowd(crowd, Math.max(0, sec - 0.9))
+  }
+  /** A recorded sound of the world (the dragons). False: it is not loaded. */
+  private clip(id: string, out: AudioNode, gain: number, rate = 1, at = 0): boolean {
+    const s = this.ready(), b = bufferOf(id), t0 = take(id)
+    if (!s || !b || !t0) return false
+    const src = s.ctx.createBufferSource(), g = s.ctx.createGain()
+    src.buffer = b
+    src.playbackRate.value = rate * (0.96 + Math.random() * 0.08)
+    g.gain.value = gain
+    src.connect(g).connect(out)
+    src.start(s.ctx.currentTime + at, t0[1], t0[3])
+    src.onended = () => g.disconnect()
+    return true
   }
   /** The arena shouts. */
   crowd(v: number, at = 0): void {
@@ -693,16 +706,36 @@ class Sound {
           const el = ELEMENTS[w.dragons.find(d => d.owner === e.f)?.elem ?? 0]!
           const kind = el === 'spark' ? this.element(w, e.f) : el
           // a roar fills the valley: also far away it is loud, and the music makes room for it
-          const near = e.a === 0 || e.a === 3 ? this.valley ?? o : o
-          if (e.a === 0) sfx.roar(s, near, kind)
-          else if (e.a === 3) sfx.challenge(s, near, kind)
-          else if (e.a === 1) sfx.bite(s, o)
+          const near = e.a !== 1 ? this.valley ?? o : o
+          const own = `roar-${kind === 'spark' || kind === 'blade' ? 'fire' : kind}`
+          if (e.a === 0) {
+            if (this.clip(own, near, 1.25)) {
+              s.hit(near, 'boom', 0.4, 0.7, 0.35)
+              sfx.cast(s, o, kind, 0.5)
+            } else sfx.roar(s, near, kind)
+          } else if (e.a === 3) {
+            // the one, and the answer of the other
+            const other = ELEMENTS[w.dragons.find(d => d.owner === e.src)?.elem ?? 0]!
+            if (this.clip(own, near, 1.2, 1.04)) this.clip(`roar-${other === 'spark' || other === 'blade' ? 'earth' : other}`, near, 1.1, 0.94, 1.1)
+            else sfx.challenge(s, near, kind)
+          } else if (e.a === 1) {
+            if (!this.clip(Math.random() < 0.5 ? 'bite' : 'bite-2', o, 0.9)) sfx.bite(s, o)
+            else s.hit(o, 'slam', 0.5, 1.1, 0.02)
+          } else if (e.a === 5) {
+            if (this.clip('bite', near, 1.2, 0.8)) {
+              this.clip('bite-2', near, 1.1, 0.92, 0.12)
+              s.hit(near, 'slam', 0.9, 0.8)
+              s.hit(near, 'boom', 0.45, 1)
+              this.clip(own, near, 0.7, 1.35, 0.3)
+            } else sfx.jaws(s, o, kind)
+          }
           else {
             sfx.burstOf(s, o, kind)
-            if (e.a === 2) sfx.fallen(s, o, kind)
+            if (e.a === 2 && !this.clip('roar-end', near, 0.8)) sfx.fallen(s, o, kind)
+            if (e.a === 4) this.clip('roar-end', near, 1, 0.8, 0.1)
           }
           if (e.a === 0 || e.a === 3) {
-            this.room(e.a === 3 ? 2.6 : 2, 0.16)
+            this.room(e.a === 3 ? 3.6 : 2.6, 0.12)
             this.growlAt = s.ctx.currentTime + 4.5
           }
           break

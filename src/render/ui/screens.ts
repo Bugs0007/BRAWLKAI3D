@@ -6,7 +6,7 @@ import { portrait } from './portraits'
 import { heroDef } from '../../data/heroes'
 import { sound } from '../../audio/sound'
 import { QUALITY_KEY, remember, type Tier } from '../quality'
-import { rememberVoice, storedVoice } from '../master'
+import { ANNOUNCER, rememberVoice, storedVoice } from '../master'
 import { firstPerson, rememberFirstPerson, rememberPowerCam, rememberWallCam, storedPowerCam, storedWallCam } from '../wallcam'
 import { cameraRows, controlsTabs, inputRows } from './controls'
 import { prompt } from './prompts'
@@ -149,8 +149,8 @@ export function settingsBlock(): HTMLDivElement {
     }
     return b
   })
-  el('span', '', 'Game master voice', box)
-  const gs = el('div', 'bk-seg', '', box)
+  if (ANNOUNCER) el('span', '', 'Game master voice', box)
+  const gs = el('div', 'bk-seg', '', ANNOUNCER ? box : undefined)
   const gb = ([true, false] as const).map(on => {
     const b = el('button', 'bk-btn' + (storedVoice() === on ? ' on' : ''), on ? 'ON' : 'OFF', gs)
     b.title = on ? 'A voice says what happens in the fight' : 'You only read it'

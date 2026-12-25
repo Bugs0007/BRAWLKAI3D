@@ -1,5 +1,5 @@
 """The game master of BRAWLKAI 3D: an arena announcer. The voice model Kokoro-82M (Apache-2.0) reads a line, and this file directs it:
-weight on the words that count, a pitch that falls, a big chest (an octave below him), drive, the hall around him, and the crowd.
+the energy of a live commentator: fast, loud, the pitch jumps on the words that count, a big chest (an octave below him), drive, the hall, and the crowd.
 Used by make-voice.py. It needs two files in ./model-cache (git-ignored), see make-voice.py."""
 import os, numpy as np, onnxruntime as ort, soundfile as sf
 from scipy.signal import butter, sosfilt, sosfiltfilt, resample_poly, fftconvolve, resample
@@ -34,14 +34,14 @@ _v=np.load(f'{M}/voices-v1.0.bin')
 _so=ort.SessionOptions(); _so.intra_op_num_threads=2
 LOOK=ort.InferenceSession(f'{M}/look.onnx',_so); ACT=ort.InferenceSession(f'{M}/act.onnx',_so)
 # how long the stressed vowel is, 1 = as the model says it
-LONG={'':0.88,'hit':1.0,'up':1.05,'down':1.12,'name':1.2}
-MIX={'am_fenrir':.5,'am_onyx':.35,'am_michael':.15}
+LONG={'':0.84,'hit':0.96,'up':0.98,'down':1.05,'name':1.12}
+MIX={'am_adam':.55,'am_fenrir':.45}
 VOW=set('aɑɐɒæəɚɛɜɝiɪoɔuʊʌeAIOWYᵊ')
-DEEP=1.1   # everything is spoken this much higher and faster, and then played slower: a bigger chest
+DEEP=1.06   # spoken a little higher and faster, and then played slower: a bigger chest
 WEAK={'the':'ðə','is':'ɪz','of':'ʌv','for':'fɔːɹ','a':'ɐ','to':'tə','in':'ɪn','by':'baɪ','on':'ɔn','are':'ɑːɹ','and':'ænd'}
 def st(x): return 2**(x/12)
 
-def speak(words, base=86, long=1.0, reach=1.0):
+def speak(words, base=124, long=1.0, reach=1.0):
     """words: [(text, mark)]. mark: '' quick · 'up' the word that counts · 'hit' short and hard · 'down' the last word, it falls · 'name' a name, with the most weight"""
     text=' '.join(w for w,_ in words)
     ph=_k.tokenizer.phonemize(text,'en-us')
@@ -56,15 +56,15 @@ def speak(words, base=86, long=1.0, reach=1.0):
             if t: tok+=t; own.append((gi,c))
     n=len(tok); ids=np.array([[0,*tok,0]],np.int64)
     style=sum(w*_v[v][min(n,509)] for v,w in MIX.items()).astype(np.float32)
-    # No word is stretched: that sounds like a joke. The weight comes from the pitch, the force and the pauses. Only the stressed
+    # No word is stretched: that sounds like a joke. The life comes from the pitch, the force and the pace. Only the stressed
     # vowel of a word that counts is a little longer than in normal speech, and the end of a name is cut short.
-    mul=np.ones(n+2,np.float32)*0.9
+    mul=np.ones(n+2,np.float32)*0.86*long
     stress=False
     for i,(gi,c) in enumerate(own):
         m=marks[gi]
         if c in 'ˈˌ': stress=(c=='ˈ'); continue
         if c in VOW:
-            mul[i+1]=(LONG[m] if stress else 0.88 if m else 0.84)*long
+            mul[i+1]=(LONG[m] if stress else 0.84 if m else 0.8)*long
             stress=False
         elif c==' ': mul[i+1]=0.75
     one=np.array([1.0],np.float32)
@@ -77,24 +77,24 @@ def speak(words, base=86, long=1.0, reach=1.0):
     voiced=f>45; med=np.median(f[voiced])
     x=12*np.log2(np.maximum(f,30)/med)              # semitones around his middle
     k=np.hanning(9); k/=k.sum()
-    x=np.convolve(np.pad(x,4,'edge'),k,'valid')*1.35
+    x=np.clip(np.convolve(np.pad(x,4,'edge'),k,'valid')*1.75*reach,-9,10)   # his own melody, much bigger: this is the excitement
     aim=np.zeros_like(x); push=np.zeros_like(x)
     T=len(x)
     for gi,m in enumerate(marks):
         idx=[i for i,(g,c) in enumerate(own) if g==gi]
         a,b=at[idx[0]+1],at[idx[-1]+2]; L=max(1,b-a); u=np.arange(b-a)/L
-        # low and heavy: a blow at the start of the word, and then it falls. Nothing climbs at the end, nothing trembles
-        if m=='up':   c=reach*(4.5*np.minimum(1,u/0.2)-2.0*np.maximum(0,(u-.6)/.4)); p=.5
-        elif m=='down': c=reach*(3.5*np.minimum(1,u/0.15)-8.5*np.maximum(0,(u-.3)/.7)); p=.6
-        elif m=='name': c=reach*(5.5*np.minimum(1,u/0.15)-10*np.maximum(0,(u-.3)/.7)); p=.8
-        elif m=='hit': c=reach*(4.0-3.0*u); p=.65
-        else: c=np.zeros(L)-1; p=0
-        x[a:b]*=.6 if m else .9
+        # a man who shouts into a microphone at the side of the cage: every word that counts jumps up
+        if m=='up':   c=reach*4.5*np.minimum(1,u/0.15); p=.85
+        elif m=='down': c=reach*(4.5*np.minimum(1,u/0.12)-7*np.maximum(0,(u-.35)/.65)); p=.85
+        elif m=='name': c=reach*(7*np.minimum(1,u/0.12)-6*np.maximum(0,(u-.4)/.6)); p=1.05
+        elif m=='hit': c=reach*(7.5*np.minimum(1,u/0.1)-3.0*u); p=1.05
+        else: c=np.zeros(L); p=.35
+        x[a:b]*=.7 if m else 1
         aim[a:b]=c; push[a:b]=p
-    k=np.hanning(13); k/=k.sum()
-    aim=np.convolve(np.pad(aim,6,'edge'),k,'valid'); push=np.convolve(np.pad(push,6,'edge'),k,'valid')
+    k=np.hanning(9); k/=k.sum()
+    aim=np.convolve(np.pad(aim,4,'edge'),k,'valid'); push=np.convolve(np.pad(push,4,'edge'),k,'valid')
     new=base*DEEP*st(x+aim)
-    new=np.clip(new,62,330)
+    new=np.clip(new,70,400)
     new=np.where(voiced,new,f)
     a=ACT.run(['audio'],{'tokens':ids,'style':style,'speed':one,'dur_mul':mul[None],'f0_in':new[None].astype(np.float32),'n_in':(e+push)[None].astype(np.float32)})[0].ravel()
     # play it slower: deeper throat
@@ -124,7 +124,7 @@ def arena(a, wet=.09):
     sub=sosfiltfilt(butter(3,[42,240],'band',fs=SR,output='sos'),sub)
     x=a+sub*.9
     x=sosfiltfilt(butter(2,48,'high',fs=SR,output='sos'),x)
-    x=_shelf(x,170,4.5); x=_peak(x,360,-3.5); x=_peak(x,2700,5.5); x=_shelf(x,5200,3.5,False)
+    x=_shelf(x,170,4.5); x=_peak(x,360,-3.5); x=_peak(x,2700,6.5); x=_shelf(x,5200,3.5,False)
     # compressor
     env=np.sqrt(sosfilt(butter(1,14,'low',fs=SR,output='sos'),x**2).clip(1e-9)); th=.10
     x=x*np.where(env>th,(env/th)**(-.68),1); x/=np.abs(x).max()
@@ -143,7 +143,7 @@ def say(segs,b,l,r):
     A=[];F=[]
     for n,w in enumerate(segs):
         a,i=speak(w,b,l,r); a=trim(a); a=a/np.sqrt((a**2).mean())*.12
-        if n: A.append(np.zeros(int(.26*SR)))   # the pause before a name
+        if n: A.append(np.zeros(int(.14*SR)))
         A.append(a); F.append(i['f0'])
     return np.concatenate(A),dict(f0=np.concatenate(F))
 

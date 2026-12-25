@@ -1,6 +1,9 @@
 // The voice of the game master: recorded lines (public/voice, made by tools/voice). One file per fighter, one for the player, one
-// for everything else; voice.json says where each line is. The lines run through the sound engine, so they are in a saved video too.
+// for everything else, one for the dragons (make-roars.py); voice.json says where each line is. The lines run through the sound engine, so they are in a saved video too.
 import book from './voice.json'
+
+/** The game master (voice, crowd and his lines on the screen) is switched off for now (Bhagath, 2026-12-25). true brings all of it back. */
+export const ANNOUNCER: boolean = false
 
 /** [file, start, seconds until he stops, seconds with the echo] */
 export type Take = [string, number, number, number]
@@ -23,7 +26,7 @@ const here = new Map<string, AudioBuffer>()
 
 /** Load the files of these fighters ('you' = the player). */
 export function loadVoices(who: readonly string[], base = '/voice/'): Promise<unknown> {
-  const names = [...new Set(Object.values(TAKES).map(t => t[0]))].filter(n => n === 'all' || who.includes(n))
+  const names = [...new Set(Object.values(TAKES).map(t => t[0]))].filter(n => n === 'dragon' || (ANNOUNCER && (n === 'all' || who.includes(n))))
   return Promise.all(names.map(n => {
     let p = files.get(n)
     if (!p) {
@@ -50,6 +53,7 @@ export const bufferOf = (id: string): AudioBuffer | undefined => here.get(TAKES[
 const KEY = 'bk3d.voice'
 let on: boolean | null = null
 export function storedVoice(): boolean {
+  if (!ANNOUNCER) return false
   if (on !== null) return on
   try {
     on = localStorage.getItem(KEY) !== 'off'

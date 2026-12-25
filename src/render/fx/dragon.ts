@@ -401,6 +401,16 @@ export class Dragons {
       h.flash(x, y + 1, z, pal.light, 110, 15, 0.9)
       if (elem === 3) for (let k = 0; k < 10; k++) this.atk.stone(x + Math.cos(k * 0.628) * 2.6, g, z + Math.sin(k * 0.628) * 2.6, 1.571 - k * 0.628, 0.4 + R() * 0.25, 1.4, 0.5)
       if (elem === 1) this.atk.wave(x, g, z, 0.8, 3.4, 0.4, 0.7, 1.6)
+    } else if (a === 5) {
+      // jaw against jaw
+      for (const s of this.vis.values()) s.bite = 0.45
+      v.hit(x, y, z, 1, HIT, 0, 0.3, 0)
+      v.pieces(x, y, z, 1, pal, 0, 0.6, 0)
+      h.cards.star.add(x, y, z, { life: 0.16, w0: 2.4, w1: 4.2, a: HIT.core, b: pal.mid, rot: R() * 6, add: 0.3 })
+      v.shell(x, y, z, 2.6, pal, 0.28)
+      v.dust(x, h.groundAt(x, z, y), z, 1.4)
+      h.flash(x, y, z, pal.light, 120, 16, 0.35)
+      h.punch = Math.max(h.punch, 0.4)
     } else if (a === 1) {
       for (const s of this.vis.values()) if (s.id === owner) s.bite = 0.35
       v.hit(x, y, z, 0.85, pal, 0, 0.3, 0)

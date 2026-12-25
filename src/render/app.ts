@@ -12,9 +12,10 @@ import { ReplayHud } from './cine/replay-hud'
 import { Director } from './director'
 import { EYE } from './fx/cards'
 import { GameMaster, MasterBar } from './master'
-import { loadVoices } from '../audio/voice'
+import { ANNOUNCER, loadVoices } from '../audio/voice'
 import { soundHint } from './ui/soundhint'
 import { Glide } from './glide'
+import { Keeper } from './vantage'
 import { Entrance } from './entrance'
 import { Pov } from './pov'
 import { WatchHud, type MatchHud } from './watch-hud'
@@ -212,6 +213,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const watchHud = director && !cine ? new WatchHud(document.body, world, director) : null
   if (director && !opts.cine?.make && !opts.capture) soundHint()
   if (watchHud) watchHud.replay = () => recorder?.recipe?.id
+  // more than two fighters: teams
+  const crowd = watchHud !== null && world.fighters.filter(f => f.clone === 0).length > 2
   const flowOf = (): number => watchHud?.flow ?? replayHud?.flow ?? 1
   const playHud: MatchHud = watchHud ?? replayHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
   playHud.setCamera(rig.camera)
@@ -221,10 +224,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
   if (!lab && !opts.capture && !opts.script) void loadVoices([...world.fighters.map(f => f.hero), 'you'])
   // the game master says what happens (a replay has its own, in the picture: cine/overlay.ts)
-  const announced = !cine && !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial
+  const announced = ANNOUNCER && !cine && !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial
   const masterBar = announced ? new MasterBar(document.body, new GameMaster(director ? -1 : 0), director !== null) : null
   // the film camera travels between two shots (glide.ts)
-  const glide = new Glide(), glideA = new THREE.Vector3(), glideB = new THREE.Vector3(), headM = new THREE.Matrix4()
+  const glide = new Glide(), keeper = new Keeper(), glideA = new THREE.Vector3(), glideB = new THREE.Vector3(), headM = new THREE.Matrix4()
   let eyesOf = -1
   // every fighter shows himself before the fight. &intro=0: dev
   const entrance = new Entrance(world, views, !cine)
@@ -404,6 +407,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     lview.onEvents(world.events)
     cview.onEvents(world.events)
     if (director) director.onEvents(world.events, world)
+    keeper.onEvents(world.events)
     if (!director || director.pov) feel(world.events)
     hb.onEvents(world.events)
     tp?.tick(world.events)
@@ -595,7 +599,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     tp?.update()
     const me = world.fighters[0]
     film.on = director !== null || entrance.active // no health bars over the heads
+    film.teams = crowd && !entrance.active && !watchHud!.plain
     if (entrance.active) {
+      // nobody's eyes: a replay may have begun behind the eyes of the first fighter, and then he had no head here
+      pov.stop()
+      views.headless = eyesOf = -1
+      EYE.on = false
       if (!playHud.paused || !director) entrance.update(dt, rig.camera, clear, floorAt)
       card()
       target.copy(entrance.at)
@@ -618,7 +627,14 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         const n = world.fighters.filter(q => q.clone === 0).length
         const a = drawnAt(director.shot.a, glideA), b = drawnAt(Math.min(n - 1, Math.max(0, director.shot.b)), glideB)
         if (n === 2) drawnAt(0, a).add(drawnAt(1, b)).multiplyScalar(0.5)
-        glide.apply(rig.camera, a, `${director.cuts} ${director.pov ? (director.eyes ? 'e' : 'p') + director.who : ''}`, dt, hard, floorAt)
+        // the keeper: no picture without a fighter. Only where the camera is ours, not in the one that the viewer chose
+        const mine = director.pov && director.eyes ? director.who : -1, ours = cine !== null || director.mode === 'director'
+        if (cine && cine.fade > 0.96) keeper.reset()
+        const shot = `${director.cuts} ${director.pov ? (director.eyes ? 'e' : 'p') + director.who : ''}`
+        if (!ours) keeper.reset()
+        const kept = ours ? keeper.before(world, drawnAt, director.shot.a, director.shot.b, mine, shot, dt, rig.camera, clear, floorAt) : shot
+        glide.apply(rig.camera, a, kept, dt, hard, floorAt, keeper.snap)
+        if (ours) keeper.after(world, drawnAt, director.shot.a, director.shot.b, keeper.age < 0 ? mine : -1, keeper.age < 0 && !director.pov ? director.sight(world) : null, dt, rig.camera, clear, mine < 0 || glide.moving || keeper.age >= 0)
         // his head is there until the lens is in it
         if (eyesOf >= 0) {
           const inside = views.headOf(eyesOf, headM) && glideB.setFromMatrixPosition(headM).distanceTo(rig.camera.position) < 0.85
@@ -732,7 +748,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     look.y = 0
     atmosphere.follow(target, look.normalize())
     world3d?.update({ dt: vdt + Math.min(4, skipped / 60), time: now / 1000, camera: rig.camera, player: target, world })
-    if (director) aimSee(rig.camera.position, director.feet[0]!, director.feet[1]!, director.mode === 'free' || director.eyes ? 0 : 1, dt)
+    keeper.pass(dt)
+    if (director) aimSee(rig.camera.position, world, director.shot.a, director.shot.b, director.feet, clear, p => keeper.crash(p), director.mode === 'free' || (director.eyes && keeper.age < 0) ? 0 : 1, dt)
     post.render(dt)
     if (opts.capture) {
       const r = renderer.info.render as unknown as { drawCalls: number; triangles: number }
@@ -764,7 +781,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       return !cine!.done
     }
     // dev (&hand): a test turns the crank itself
-    if (new URLSearchParams(location.search).has('hand')) Object.assign(probe, { film: frame, crew: cine, ready: true })
+    if (new URLSearchParams(location.search).has('hand')) Object.assign(probe, { film: frame, crew: cine, keeper, ready: true })
     else void replayHud!.make(frame, renderer.domElement, opts.cine.name, opts.cine.size)
   } else renderer.setAnimationLoop(() => loop(performance.now()))
 }

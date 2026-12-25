@@ -206,6 +206,13 @@ export const sfx = {
     s.hit(o, 'dragon', 0.6, 0.5, 0.2, 380)
     s.hit(o, 'boom', 0.45, 0.7, 0.36)
   },
+  /** two of them bite into each other */
+  jaws(s: Synth, o: Out, e: ElementSound): void {
+    s.hit(o, 'slam', 0.9, 0.8)
+    s.hit(o, 'wood', 0.6, 0.8, 0.03)
+    s.hit(o, 'boom', 0.4, 1)
+    s.hit(o, 'dragon', 0.8, sfx.throat(e) * 1.3, 0.08)
+  },
   /** it turns in the air: a short growl */
   growl(s: Synth, o: Out, e: ElementSound): void {
     s.hit(o, 'roar', 0.5, sfx.throat(e) * 0.8, 0, 900)

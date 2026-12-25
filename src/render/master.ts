@@ -1,11 +1,12 @@
-// The game master: he says what happens. Knock-outs, comebacks, critical health, falling buildings, critical hits, new forms, match
-// point. One line at a time, the important ones first. GameMaster is the pure part (tested); MasterBar draws a line on the page (the
+// The game master. He is quiet until something serious happens: a knock-out, match point, critical health, a blow to another island,
+// an awakening, dragon against dragon, a landmark that falls, the end. No small talk: critical hits, walls, houses, supers and long
+// combos speak for themselves. One line at a time, and silence between them (REST). GameMaster is the pure part (tested); MasterBar draws a line on the page (the
 // film of a replay paints it into the picture, see cine/overlay.ts). The voice: recorded lines, see audio/voice.ts and tools/voice.
 import { HERO_DEFS } from '../data/heroes'
+import { TEAMS } from '../data/teams'
 import { sound } from '../audio/sound'
 import { nth, take } from '../audio/voice'
 import { formDef } from '../sim/abilities/forms'
-import { abilityOf } from '../sim/abilities/engine'
 import type { SimEvent } from '../sim/events'
 import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
@@ -13,15 +14,18 @@ import { title } from './ui/glyphs'
 import { accentOf, el, injectTheme } from './ui/theme'
 
 export type Line = { text: string; sub?: string; color: string; /** 9 = the end of the fight ... 1 = nice to know */ prio: number; hold: number; /** the recorded line: audio/voice.json. '' = he only shows it */ clip: string }
-const RED = '#ff6a55', GOLD = '#ffd34d', PALE = '#ffe9c4', STONE = '#e2c9a0', SKY = '#8fe9ff'
+/** Only these come on the screen: a knock-out, match point, the end. The others he only says. */
+export const onScreen = (l: Line): boolean => l.prio >= 8 || l.clip.startsWith('point-')
+const RED = '#ff6a55', GOLD = '#ffd34d', STONE = '#e2c9a0', SKY = '#8fe9ff'
 /** share of the health at which it gets serious */
 export const CRITICAL = 0.25
+/** seconds of silence after a line, before one that is not a matter of life and death (prio below 7) */
+const REST = 8
+/** the places that everybody knows. Other houses fall without a word */
 const HOUSES: Record<string, [string, string]> = {
-  hall: ['THE GREAT HALL COMES DOWN', 'hall'], 'bell tower': ['THE BELL TOWER FALLS', 'bell'], 'drum tower': ['THE DRUM TOWER FALLS', 'drum'],
-  'pagoda 1': ['THE PAGODA COLLAPSES', 'pagoda'], bridge: ['THE BRIDGE IS GONE', 'bridge'], chimney: ['THE FORGE LOSES ITS CHIMNEY', 'chimney'], 'giant sword': ['THE GIANT SWORD FALLS', 'sword'],
+  hall: ['THE GREAT HALL IS DESTROYED', 'hall'], 'bell tower': ['THE BELL TOWER IS DESTROYED', 'bell'], 'drum tower': ['THE DRUM TOWER IS DESTROYED', 'drum'],
+  'pagoda 1': ['THE PAGODA IS DESTROYED', 'pagoda'], bridge: ['THE BRIDGE IS DESTROYED', 'bridge'], 'giant sword': ['THE GIANT SWORD COMES DOWN', 'sword'],
 }
-const RUIN: [string, string][] = [['A HOUSE COMES DOWN', 'ruin'], ['NOTHING LEFT BUT DUST', 'ruin-2'], ['ANOTHER BUILDING GONE', 'ruin-3'], ['FLAT AS THE FLOOR', 'ruin-4'], ['THE ISLAND SHAKES', 'ruin-5']]
-const SMALL = /vine|lantern|hilt|ribbon|mast|trunk|chain| top$|pagoda [23]/
 
 export class GameMaster {
   now: Line | null = null
@@ -31,11 +35,9 @@ export class GameMaster {
   private clock = 0
   private readonly low: boolean[] = []
   private kos = 0
-  private houses = 0
-  private lastHouse = -99
-  private lastCrit = -99
+  /** when his last line ended or will end */
+  private end = -99
   private point = -1
-  private readonly run: { n: number; t: number; told: number }[] = []
   /** a new line came: speak it */
   onLine: (l: Line) => void = () => {}
 
@@ -59,6 +61,8 @@ export class GameMaster {
   }
 
   private tell(text: string, clip: string, color: string, prio: number, hold = 2, sub?: string): void {
+    // not serious enough to break the silence: it is dropped, not kept for later
+    if (prio < 7 && this.clock < this.end + REST) return
     const l = this.make({ text, clip, color, prio, hold, ...(sub ? { sub } : {}) })
     if (!this.now || (prio > this.now.prio && this.t > 0.45) || prio >= this.now.prio + 3) this.show(l)
     else {
@@ -74,6 +78,7 @@ export class GameMaster {
   private show(l: Line): void {
     this.now = l
     this.t = 0
+    this.end = this.clock + l.hold
     this.onLine(l)
   }
 
@@ -95,74 +100,50 @@ export class GameMaster {
           this.kos++
           if (quiet) break
           const duel = w.fighters.filter(q => q.clone === 0)
-          const score = duel.length === 2 ? `${HERO_DEFS[duel[0]!.hero]!.name.toUpperCase()}  ${duel[0]!.kills} : ${duel[1]!.kills}  ${HERO_DEFS[duel[1]!.hero]!.name.toUpperCase()}` : k ? `${this.name(k)}: ${k.kills}` : undefined
+          // teams with more than one fighter: the team has the score
+          const sum = (t: number): number => duel.reduce((a, q) => a + (q.team === t ? q.kills : 0), 0)
+          const inTeams = duel.length > 2 && this.me < 0
+          const score = inTeams ? [...new Set(duel.map(q => q.team))].map(t => `${TEAMS[t % 4]!.id.toUpperCase()} ${sum(t)}`).join('   ') : duel.length === 2 ? `${HERO_DEFS[duel[0]!.hero]!.name.toUpperCase()}  ${duel[0]!.kills} : ${duel[1]!.kills}  ${HERO_DEFS[duel[1]!.hero]!.name.toUpperCase()}` : k ? `${this.name(k)}: ${k.kills}` : undefined
           const K = this.name(k)
           const said: [string, string] = me ? ['YOU ARE DOWN', 'down-you']
             : !k ? [`${n} FALLS`, `falls-${who}`]
               : this.kos === 1 ? ['FIRST KNOCK-OUT', `first-${who}`]
                 : k.hp < k.maxHp * 0.15 ? [`${K} ${K === 'YOU' ? 'TURN' : 'TURNS'} IT AROUND`, `turn-${this.key(k)}`]
-                  : ([[`DOWN GOES ${n}`, `down-${who}`], [`${n} IS KNOCKED OUT`, `down-${who}-2`], [`LIGHTS OUT FOR ${n}`, `down-${who}-3`]] as [string, string][])[this.kos % 3]!
+                  : ([[`DOWN GOES ${n}`, `down-${who}`], [`${n} IS KNOCKED OUT`, `down-${who}-2`], [`${n} IS FINISHED`, `down-${who}-3`]] as [string, string][])[this.kos % 3]!
           this.tell(said[0], said[1], RED, 8, 2.6, score)
-          if (k && w.killLimit > 1 && w.winner < 0 && k.kills === w.killLimit - 1 && this.point !== k.id) {
-            this.point = k.id
-            this.tell(`MATCH POINT: ${K}`, `point-${this.key(k)}`, GOLD, 7, 2.2)
+          if (k && w.killLimit > 1 && w.winner < 0 && sum(k.team) === w.killLimit - 1 && this.point !== k.team) {
+            this.point = k.team
+            const T = TEAMS[k.team % 4]!
+            if (inTeams) this.tell(`MATCH POINT: ${T.name}`, `point-${T.id}`, T.color, 7, 2.2)
+            else this.tell(`MATCH POINT: ${K}`, `point-${this.key(k)}`, GOLD, 7, 2.2)
           }
           break
         }
         case 'gather':
           if (f) this.low[f.id] = false
-          if (f && !quiet) this.tell(me ? 'YOU ARE BACK' : `${n} IS BACK`, this.line(`back-${who}`), accentOf(f.hero).light, 6, 1.9, me ? 'FULL HEALTH' : 'WITH FULL HEALTH')
-          break
-        case 'crit':
-          // the player has his own big line for this one
-          if (!f || quiet || this.me >= 0 || this.clock - this.lastCrit < 5 || events.some(q => q.kind === 'sky' && q.f === e.f)) break
-          this.lastCrit = this.clock
-          this.tell('CRITICAL HIT', this.line('crit'), GOLD, 5, 1.8, `${n} GOES FLYING`)
           break
         case 'sky':
-          if (f && by && !quiet) this.tell(`${n} ${me ? 'LEAVE' : 'LEAVES'} THE ISLAND`, `sky-${who}`, SKY, 6, 2.4, 'AND THE FIGHT GOES WITH THEM')
+          if (f && by && !quiet) this.tell(`${n} ${me ? 'LEAVE' : 'LEAVES'} THE ISLAND`, this.line(`sky-${who}`), SKY, 6, 2.4)
           break
         case 'transform': {
           const d = f && formDef(f)
-          if (f && d && !quiet && !me) this.tell(d.name.toUpperCase(), `awaken-${who}`, accentOf(f.hero).light, 6, 2.2, `${n} AWAKENS`)
-          break
-        }
-        case 'cast': {
-          if (!f || quiet || me || e.a !== 2) break
-          const ab = abilityOf(f, 2)
-          if (ab) this.tell(ab.name.toUpperCase(), `super-${who}`, accentOf(f.hero).light, 4, 1.8, `THE SUPER OF ${n}`)
+          if (f && d && !quiet && !me) this.tell(d.name.toUpperCase(), this.line(`awaken-${who}`), accentOf(f.hero).light, 6, 2.2, `${n} AWAKENS`)
           break
         }
         case 'dragon':
-          if (e.a === 3 && !quiet) this.tell('DRAGON AGAINST DRAGON', 'dragon', GOLD, 6, 2.4)
+          if (e.a === 3 && !quiet) this.tell('DRAGON AGAINST DRAGON', this.line('dragon'), GOLD, 6, 2.4)
           break
         case 'demolish': {
-          const id = w.level.landmarks?.marks[e.a]?.name ?? ''
-          if (SMALL.test(id)) break
-          this.houses++
-          if (quiet || (this.clock - this.lastHouse < 9 && !HOUSES[id])) break
-          this.lastHouse = this.clock
-          const [text, clip] = HOUSES[id] ?? RUIN[(this.houses + (w.seed % 5)) % RUIN.length]!
-          this.tell(text, clip, STONE, 5, 2.2, this.houses > 1 ? `${this.houses} BUILDINGS DOWN` : 'THE FIRST ONE TODAY')
-          break
-        }
-        case 'hitfx': {
-          const s = e.src ?? -1
-          if (!by || e.a <= 0) break
-          const r = (this.run[s] ??= { n: 0, t: -99, told: 0 })
-          r.n = w.tick - r.t < 50 ? r.n + 1 : 1
-          if (r.n === 1) r.told = 0
-          r.t = w.tick
-          if (r.n >= 12 && r.told < 12 && !quiet) {
-            r.told = r.n
-            this.tell('12 HITS IN A ROW', `run-${this.key(by)}`, PALE, 3, 1.6, this.name(by))
-          }
+          const h = HOUSES[w.level.landmarks?.marks[e.a]?.name ?? '']
+          if (h && !quiet) this.tell(h[0], h[1], STONE, 5, 2.2)
           break
         }
         case 'victory': {
           const v = real(e.f)
           this.queue.length = 0
-          if (v && !quiet) this.show(this.make({ text: v.id === this.me ? 'YOU WIN' : `${this.name(v)} WINS THE FIGHT`, clip: `win-${this.key(v)}`, color: accentOf(v.hero).light, prio: 9, hold: 3.4 }))
+          const T = v && this.me < 0 && w.fighters.filter(q => q.clone === 0).length > 2 ? TEAMS[v.team % 4]! : null
+          if (v && T && !quiet) this.show(this.make({ text: `${T.name} WINS`, clip: `win-${T.id}`, color: T.color, prio: 9, hold: 3.4 }))
+          else if (v && !quiet) this.show(this.make({ text: v.id === this.me ? 'YOU WIN' : `${this.name(v)} WINS THE FIGHT`, clip: `win-${this.key(v)}`, color: accentOf(v.hero).light, prio: 9, hold: 3.4 }))
           break
         }
       }
@@ -194,9 +175,9 @@ export class GameMaster {
 }
 
 // ---- the voice -------------------------------------------------------------------------------
-export { rememberVoice, storedVoice } from '../audio/voice'
+export { ANNOUNCER, rememberVoice, storedVoice } from '../audio/voice'
 export function speak(l: Line): void {
-  if (l.clip) sound.say(l.clip, l.prio, l.prio >= 8 ? 0.9 : l.prio === 6 ? 0.35 : 0)
+  if (l.clip) sound.say(l.clip, l.prio, l.prio >= 8 ? 0.9 : 0)
 }
 
 // ---- the line on the page -----------------------------------------------------------------------
@@ -219,7 +200,7 @@ body.bk-enter #bk-master,body.bk-menu #bk-master{display:none}`, document.head)
 
   update(dt: number): void {
     this.master.update(dt)
-    const l = this.master.now
+    const l = this.master.now && onScreen(this.master.now) ? this.master.now : null
     if (l === this.shown) return
     this.shown = l
     if (!l) return

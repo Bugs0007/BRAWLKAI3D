@@ -2,6 +2,7 @@
 // walls, uses its Shift move now and then. Skill scales how often it acts.
 // Real bots (navmesh + utility AI) come in Phase 8.
 import { atan2, TWO_PI, cos, sin } from '../dmath'
+import { isDown, RISE } from '../combat/crit'
 import { ACT } from '../fighter'
 import type { Fighter } from '../fighter'
 import { AIM_UNITS, BTN, NO_INPUT, quantYaw, type Intent } from '../input'
@@ -172,9 +173,24 @@ export function botIntent(w: World, f: Fighter): Intent {
     const back = quantYaw(atan2(f.pos.x - q.x, f.pos.z - q.z))
     return { ...NO_INPUT, yaw: back, mz: 127, buttons: (f.vel.y < 1 && !(f.prevButtons & BTN.JUMP) ? BTN.JUMP : 0) | (f.shiftCd <= 0 && f.vel.y < -3 ? BTN.SHIFT : 0) }
   }
-  // he is blown away or lies there: go to him, but nobody can hit him now
+  // he is blown away or lies there: go to him. Nobody stands and waits: a jump and the landing smash on top of him, or the time is good
+  // for a transformation or for a big attack that is ready when he stands
   if (foe && foe.crit > 0) {
-    if (dist < 4.5) return { ...NO_INPUT, yaw }
+    const lies = foe.critH === 0 && isDown(foe) && !(foe.crit === RISE && foe.critT > 26)
+    if (f.power >= 100 && f.act === ACT.NONE && f.grounded && dist > 3 && plan === 0) return { ...NO_INPUT, yaw, buttons: f.prevButtons & BTN.POWER ? 0 : BTN.POWER }
+    if (f.act === ACT.CAST) return { ...NO_INPUT, yaw, buttons: f.prevButtons & (BTN.SKILL1 | BTN.SKILL2) }
+    if (lies && !f.grounded && f.act === ACT.NONE && f.state === 'air' && dist < 10) {
+      const y = f.pos.y - foe.pos.y
+      if (y > 1.5 && f.vel.y < 3.5 && !(f.prevButtons & BTN.CROUCH)) return { ...NO_INPUT, yaw, mz: 127, buttons: BTN.CROUCH }
+      return { ...NO_INPUT, yaw, mz: 127, buttons: f.vel.y > 0 ? BTN.JUMP : 0 }
+    }
+    if (dist < 8.5 && lies && f.grounded && f.act === ACT.NONE && plan !== 4) return { ...NO_INPUT, yaw, mz: 127, buttons: f.prevButtons & BTN.JUMP ? 0 : BTN.JUMP }
+    if (dist < 9 && f.grounded && f.act === ACT.NONE && (plan === 4 || foe.crit === RISE) && foe.critT > 8 && f.mana > 45 && r < 0.12) {
+      const s = plan % 2, ab = abilityOf(f, s)
+      if (ab && f.ch[s]! > 0 && f.mana >= manaCost(s) && dist < reachOf(ab)) return { ...NO_INPUT, yaw, buttons: SLOT_KEYS[s]! }
+    }
+    // he gets up: around him, ready, not like a post
+    if (dist < 4.5) return { ...NO_INPUT, yaw, mx: (f.id + Math.floor(w.tick / 90)) % 2 ? 90 : -90, mz: dist < 3 ? -40 : 0 }
     buttons = r < 0.03 * skill ? BTN.SHIFT : 0
     if (f.touchWallX !== 0 || f.touchWallZ !== 0) buttons |= BTN.JUMP
     return { ...NO_INPUT, yaw, mz: 127, buttons }

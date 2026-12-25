@@ -2,6 +2,7 @@ import { layerOf } from '../../sim/abilities/forms'
 // Everything a fighter gives off: swings, charges, Shift moves, casts, auras, shots, zones, orbs, health bars.
 // Reads the sim. The recipes are in ../vfx.ts, the drawing systems in the hub.
 import * as THREE from 'three/webgpu'
+import { TEAMS } from '../../data/teams'
 import { heroDef } from '../../data/heroes'
 import type { Pattern } from '../../data/heroes/types'
 import { abilityOf, SHAPES, type Shot, type Zone } from '../../sim/abilities/engine'
@@ -63,7 +64,7 @@ type Stone = { on: boolean; x: number; y: number; z: number; yaw: number; t: num
 type Seen = { x: number; y: number; z: number; pal: Pal; r: number; boom: boolean; hist: Float32Array; n: number; dx: number; dy: number; dz: number; shape: string; key?: ReturnType<Supers['shotKey']>; mx: number; my: number; mz: number }
 
 /** watch mode: no bars over the heads, the picture shows only the fight */
-export const film = { on: false }
+export const film = { on: false, /** many fighters: a small bar in the colour of his team over every head */ teams: false }
 
 export class FighterFx {
   private st: St[] = []
@@ -727,9 +728,9 @@ export class FighterFx {
     if (hp > s.lag) s.lag = hp
     if (s.lagWait > 0) s.lagWait -= dt
     else s.lag += (hp - s.lag) * (1 - Math.exp(-dt * 7))
-    if (alive && !film.on && (i !== 0 || world.fighters.length === 1)) {
+    if (alive && (film.teams || (!film.on && (i !== 0 || world.fighters.length === 1)))) {
       const layer = layerOf(f.hero)
-      const col: RGB = f.team === world.fighters[0]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
+      const col: RGB = film.teams ? TEAMS[f.team % TEAMS.length]!.rgb : f.team === world.fighters[0]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
       h.bars.now(x, y + 2.12 * p.scale, z, f.clone > 0 ? 0.5 : 0.78, hp, s.lag, clamp01(f.formHp / layer / 4), col)
     }
     s.lx = x

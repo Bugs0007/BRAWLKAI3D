@@ -6,7 +6,7 @@ import { NO_INPUT, type Intent } from '../../sim/input'
 import { createWorld, snapshotHash, step, type WorldSetup } from '../../sim/world'
 
 /** Goes up when the rules of the fight change: an old replay would show another fight. The golden test guards it. */
-export const SIM_VERSION = 'f36695a4'
+export const SIM_VERSION = '5d637be1'
 
 export type Recipe = {
   id: string

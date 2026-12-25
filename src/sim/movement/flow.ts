@@ -320,7 +320,9 @@ export function startDive(w: World, f: Fighter, to?: { x: number; y: number; z: 
     const d = Math.sqrt(dx * dx + dz * dz)
     if (d >= best || (!to && d > 2.5 && (dx * fx + dz * fz) / d < 0.6)) continue
     best = d
-    q = { x: e.pos.x + e.vel.x * 0.25, y: e.pos.y, z: e.pos.z + e.vel.z * 0.25 }
+    // one who slides over the floor after a crash gets slower: not so far ahead of him
+    const on = e.crit > 0 ? 0.42 : 0.25
+    q = { x: e.pos.x + e.vel.x * on, y: e.pos.y, z: e.pos.z + e.vel.z * on }
   }
   const drop = q ? f.pos.y - q.y : 8
   // no target: down and a little ahead. The way is never flatter than 30 degrees

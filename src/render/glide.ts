@@ -53,9 +53,9 @@ export class Glide {
 
   /**
    * cam: where the lens should be now; it is changed to where it is on its way. mid: the middle between the fighters (feet).
-   * key: another value = another shot. dt: real seconds.
+   * key: another value = another shot. dt: real seconds. snap: the last picture showed nothing, do not travel from it.
    */
-  apply(cam: THREE.PerspectiveCamera, mid: THREE.Vector3, key: string, dt: number, hard: Clear, floor: (x: number, z: number) => number): void {
+  apply(cam: THREE.PerspectiveCamera, mid: THREE.Vector3, key: string, dt: number, hard: Clear, floor: (x: number, z: number) => number, snap = false): void {
     const g = this.goal, x = this.x, v = this.v
     this.read(cam, mid, g)
     const step = this.started ? this.f.copy(mid).sub(this.mid) : this.f.set(0, 0, 0)
@@ -66,7 +66,7 @@ export class Glide {
       this.last[i]! -= d
     }
     this.mid.copy(mid)
-    if (!this.started || dt > 0.4) {
+    if (!this.started || dt > 0.4 || snap) {
       this.started = true
       this.moving = false
       this.key = key

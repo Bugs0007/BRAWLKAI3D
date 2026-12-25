@@ -10,6 +10,7 @@ import { ACT } from '../fighter'
 import { steam } from './elements'
 import { addFire, hurtWorld } from '../level/living'
 import { terrainAt } from '../physics/geom'
+import { THROW, throwFar } from '../physics/throw'
 import type { World } from '../world'
 import { ticks } from '../combat/tuning'
 import { alive } from '../combat/combat'
@@ -19,8 +20,16 @@ export const DRAGON_POINTS = 40
 export const DRAGON_RISE = 34 // ticks of the coil around the owner
 export const DRAGON_DIVE = 36 // last ticks: a fast dive
 
-/** Two enemy dragons hunt each other: they meet, wind around each other and climb, then crash head on. */
-export const DUEL = { serve: 150, near: 7.5, wind: 58, max: 130, r: 3, climb: 0.42, blast: 1.45, wide: 1.35 } as const
+/**
+ * Two enemy dragons fight around their masters, near the ground, while the masters go on. Three rounds: they circle and stare
+ * (circle), rush at each other and bite (lunge), wind around each other (coil). Then both draw back, and the last charge ends in a
+ * blast that throws every fighter near it away.
+ */
+export const DUEL = { serve: 150, near: 17, rounds: 3, circle: 44, lunge: 20, coil: 24, back: 30, ring: 6.4, charge: 60, blast: 1.45, wide: 1.35, shove: 17 } as const
+const ROUND = DUEL.circle + DUEL.lunge + DUEL.coil
+/** ticks of the fight until the last charge begins, and the latest end */
+export const DUEL_WIND = ROUND * DUEL.rounds + DUEL.back
+const DUEL_MAX = DUEL_WIND + DUEL.charge
 
 /** What it does now. STRIKE and more: it flies free. */
 export const DM = { ORBIT: 0, GUARD: 1, BREATH: 2, STRIKE: 3, BACK: 4, DIVE: 5, DUEL: 6 } as const
@@ -61,6 +70,7 @@ export type Dragon = {
   bit: number // tick of the bite in this strike, 0 = not yet
   hold: number // a defence skill keeps the coil this long
   ang: number // where the head is on the ring
+  clash: number // tick of the last bite into the other dragon
   duel: number // ticks of the fight with an enemy dragon, 0 = none
   hitT: number[] // per fighter id: tick of the next possible hit
   trail: number[]
@@ -112,8 +122,8 @@ function rivalOf(w: World, d: Dragon): Dragon | null {
 function crash(w: World, blast: Blast): void {
   for (let i = 0; i < w.dragons.length; i++) for (let j = i + 1; j < w.dragons.length; j++) {
     const a = w.dragons[i]!, b = w.dragons[j]!
-    if (a.duel < DUEL.wind || b.duel < DUEL.wind || w.fighters[a.owner]!.team === w.fighters[b.owner]!.team) continue
-    if (gap(a, b) > a.r + b.r && Math.max(a.duel, b.duel) < DUEL.max) continue
+    if (a.duel < DUEL_WIND || b.duel < DUEL_WIND || w.fighters[a.owner]!.team === w.fighters[b.owner]!.team) continue
+    if (gap(a, b) > a.r + b.r && Math.max(a.duel, b.duel) < DUEL_MAX) continue
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, z = (a.z + b.z) / 2
     if (a.elem !== b.elem && a.elem + b.elem === 3) steam(w, a.owner, x, y, z, 5)
     w.dragons.splice(j, 1)
@@ -122,8 +132,56 @@ function crash(w: World, blast: Blast): void {
       blast(w, w.fighters[d.owner]!, x, y, z, d.explode * DUEL.wide, d.boom * DUEL.blast, d.kb * 2.2, d.up + 4, d.stun + 0.3, d.burn, d.elem, d.crater * 1.3)
       w.events.push({ kind: 'dragon', f: d.owner, x, y, z, a: 4 })
     }
+    shove(w, x, z)
     return
   }
+}
+
+/** The end of the dragons throws the fighters away from the place, the masters too. The throw itself does not hurt. */
+function shove(w: World, x: number, z: number): void {
+  for (const t of w.fighters) {
+    if (!alive(t) || t.crit > 0 || t.born > 0) continue
+    let dx = t.pos.x - x, dz = t.pos.z - z
+    const l = Math.sqrt(dx * dx + dz * dz)
+    if (l > DUEL.shove) continue
+    if (l < 0.4) {
+      dx = cos(t.id * 2.4)
+      dz = sin(t.id * 2.4)
+    } else {
+      dx /= l
+      dz /= l
+    }
+    const k = 1 - 0.5 * (l / DUEL.shove)
+    t.act = ACT.NONE
+    t.actT = 0
+    throwFar(w, t, dx, dz, { ...THROW.heavy, speed: THROW.heavy.speed * k, up: 8 * k })
+    t.lastHitT = Math.max(t.lastHitT, 0)
+  }
+}
+
+/** The middle of the fight: between the masters if they are near each other, else between the dragons. */
+function middle(w: World, d: Dragon, q: Dragon): [number, number, number] {
+  const a = w.fighters[d.owner]!, b = w.fighters[q.owner]!
+  const x = a.pos.x - b.pos.x, z = a.pos.z - b.pos.z
+  const on = alive(a) && alive(b) && x * x + z * z < 24 * 24
+  const cx = on ? (a.pos.x + b.pos.x) / 2 : (d.x + q.x) / 2, cz = on ? (a.pos.z + b.pos.z) / 2 : (d.z + q.z) / 2
+  const g = terrainAt(w.geo.hf, cx, cz)
+  return [cx, g && g.h > -20 ? Math.max(g.h, on ? Math.min(a.pos.y, b.pos.y) : g.h) : (a.pos.y + b.pos.y) / 2, cz]
+}
+
+/** Where the dragon goes in the fight with the other one, and how fast. */
+function wrestle(w: World, d: Dragon, q: Dragon): [number, number, number, number] {
+  const [cx, cy, cz] = middle(w, d, q), first = d.id < q.id, s = first ? 1 : -1
+  const t = d.duel, n = Math.floor(t / ROUND), u = t % ROUND, way = n % 2 ? -1 : 1
+  // both read the same angle from the clock, so they stay face to face
+  const a = t * 0.05 * way + (first ? 0 : 3.14159) + n * 0.9
+  if (t >= DUEL_WIND) return [q.x, Math.max(cy + 1.7, (d.y + q.y) / 2 - 0.4), q.z, 32]
+  if (t >= ROUND * DUEL.rounds) return [cx + cos(a) * 12, cy + 4.2, cz + sin(a) * 12, 24]
+  if (u < DUEL.circle) return [cx + cos(a + 0.35 * way) * DUEL.ring, cy + 2.5 + 1.1 * sin(t * 0.08 + s * 1.3), cz + sin(a + 0.35 * way) * DUEL.ring, 21]
+  if (u < DUEL.circle + DUEL.lunge) return [q.x, (d.y + q.y) / 2 + (cy + 2.3 - (d.y + q.y) / 2) * 0.4, q.z, 30]
+  // wind around each other, close to the ground
+  const mx = (d.x + q.x) / 2, mz = (d.z + q.z) / 2, rx = d.x - mx, rz = d.z - mz, l = Math.sqrt(rx * rx + rz * rz) || 1, pull = (2.1 - l) * 1.6
+  return [d.x - (rz / l) * 4 * way + (rx / l) * pull, cy + 2.4 + s * 0.9 * sin(u * 0.2), d.z + (rx / l) * 4 * way + (rz / l) * pull, 19]
 }
 
 /** What the owner did this tick, for his dragon. */
@@ -316,6 +374,14 @@ function fly(w: World, d: Dragon, o: Fighter, foe: Fighter | null, rival: Dragon
   if (close) {
     if (d.duel === 0 && rival!.duel === 0) w.events.push({ kind: 'dragon', f: o.id, x: d.x, y: d.y, z: d.z, a: 3, src: rival!.owner })
     d.duel += 1
+    // the two mouths meet: one bite for each round
+    const u = d.duel % ROUND
+    if (d.id < rival!.id && d.duel < DUEL_WIND && u > DUEL.circle && u < DUEL.circle + DUEL.lunge + 8 && w.tick - d.clash > 40 && gap(d, rival!) < 3.4) {
+      d.clash = w.tick
+      const x = (d.x + rival!.x) / 2, y = (d.y + rival!.y) / 2, z = (d.z + rival!.z) / 2
+      hurtWorld(w, x, y, z, 3.4, 40, d.elem)
+      w.events.push({ kind: 'dragon', f: o.id, x, y, z, a: 5, src: rival!.owner })
+    }
   }
   const strike = d.mode === DM.STRIKE, back = d.mode === DM.BACK
   let sp = d.speed
@@ -324,16 +390,7 @@ function fly(w: World, d: Dragon, o: Fighter, foe: Fighter | null, rival: Dragon
     tx = rival.x
     ty = rival.y
     tz = rival.z
-    if (close && d.duel < DUEL.wind) {
-      // wind around the middle, higher and higher
-      const cx = (d.x + rival.x) / 2, cz = (d.z + rival.z) / 2
-      const rx = d.x - cx, rz = d.z - cz
-      const rl = Math.sqrt(rx * rx + rz * rz) || 1
-      const pull = (DUEL.r - rl) * 0.7
-      tx = d.x + (-rz / rl) * 4 + (rx / rl) * pull * 2
-      tz = d.z + (rx / rl) * 4 + (rz / rl) * pull * 2
-      ty = d.y + 4 * DUEL.climb + (rival.y - d.y) * 0.8
-    }
+    if (close) [tx, ty, tz, sp] = wrestle(w, d, rival)
   } else if (back) {
     pose(d, o, 0)
     tx = P.x
@@ -381,7 +438,7 @@ function fly(w: World, d: Dragon, o: Fighter, foe: Fighter | null, rival: Dragon
   d.dz /= m
   if (strike) sp = Math.max(sp * 1.7, STRIKE.speed)
   else if (back) sp = Math.max(sp * 1.5, Math.min(30, 8 + l * 3))
-  else if (dive || (close && d.duel >= DUEL.wind)) sp *= 1.35
+  else if (dive) sp *= 1.35
   const st = sp / 60
   d.x += d.dx * st
   d.y += d.dy * st
@@ -395,7 +452,8 @@ function fly(w: World, d: Dragon, o: Fighter, foe: Fighter | null, rival: Dragon
   // the world feels it
   if (d.t % 5 === 0) hurtWorld(w, d.x, d.y, d.z, d.r + 0.6, 22, d.elem)
   if (d.burn > 0 && d.t % 14 === 0 && d.y - gy < 2.4) addFire(w, d.x, gy, d.z, 3)
-  bites(w, d, o, hurt, true)
+  // while they fight each other they do not bite the fighters: those have their own fight below
+  if (!close) bites(w, d, o, hurt, true)
 }
 
 /** Bites of the head and touches of the body. */
@@ -439,10 +497,10 @@ function bites(w: World, d: Dragon, o: Fighter, hurt: Hurt, head: boolean): void
 /** Is this fighter inside the coil of his dragon? Then his guard has no open side. */
 export const coiled = (w: World, f: Fighter): boolean => w.dragons.some(d => d.owner === f.id && d.mode === DM.GUARD && d.mt > 5)
 
-export function callDragon(w: World, f: Fighter, d: Omit<Dragon, 'id' | 'owner' | 'x' | 'y' | 'z' | 'dx' | 'dy' | 'dz' | 't' | 'mode' | 'mt' | 'bit' | 'hold' | 'ang' | 'duel' | 'hitT' | 'trail'>): void {
+export function callDragon(w: World, f: Fighter, d: Omit<Dragon, 'id' | 'owner' | 'x' | 'y' | 'z' | 'dx' | 'dy' | 'dz' | 't' | 'mode' | 'mt' | 'bit' | 'hold' | 'ang' | 'clash' | 'duel' | 'hitT' | 'trail'>): void {
   // one dragon per fighter
   for (let i = w.dragons.length - 1; i >= 0; i--) if (w.dragons[i]!.owner === f.id) w.dragons.splice(i, 1)
   const x = f.pos.x + cos(f.facing) * 1.5, z = f.pos.z + sin(f.facing) * 1.5
-  w.dragons.push({ ...d, id: w.nextShot++, owner: f.id, x, y: f.pos.y + 0.3, z, dx: 0, dy: 1, dz: 0, t: 0, mode: 0, mt: 0, bit: 0, hold: 0, ang: 0, duel: 0, hitT: [], trail: [] })
+  w.dragons.push({ ...d, id: w.nextShot++, owner: f.id, x, y: f.pos.y + 0.3, z, dx: 0, dy: 1, dz: 0, t: 0, mode: 0, mt: 0, bit: 0, hold: 0, ang: 0, clash: -99, duel: 0, hitT: [], trail: [] })
   w.events.push({ kind: 'dragon', f: f.id, x: f.pos.x, y: f.pos.y + 1, z: f.pos.z, a: 0 })
 }

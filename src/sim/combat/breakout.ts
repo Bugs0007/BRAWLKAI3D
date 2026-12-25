@@ -69,6 +69,9 @@ export function comboTick(w: World, f: Fighter, pressed: number, dx = 0, dz = 0)
 /** Out of the hands of the enemy: to the side of the keys, or straight away from him. */
 function slip(w: World, f: Fighter, dx: number, dz: number): void {
   f.mana -= BREAK.slipMana
+  rollAway(w, f, dx, dz)
+}
+export function rollAway(w: World, f: Fighter, dx: number, dz: number): void {
   f.brkCd = BREAK.cd / 2
   if (dx === 0 && dz === 0) {
     const e = w.fighters[f.lastHitBy]

@@ -12,7 +12,7 @@ import type { Dragon } from './abilities/dragon'
 import { bufferSkill, stepAbilitiesWorld, initAbilities, smashDown, type Shot, type Zone } from './abilities/engine'
 import { combat as CT, ticks } from './combat/tuning'
 import { ACT } from './fighter'
-import { chaseTick, critTick } from './combat/crit'
+import { chaseTick, critTick, pursue } from './combat/crit'
 import type { SimEvent } from './events'
 import { createFighter, type Fighter } from './fighter'
 import { hashState } from './hash'
@@ -157,13 +157,14 @@ export function step(w: World, intents: readonly Intent[]): void {
       continue
     }
     const falls = f.falls
-    critTick(w, f)
+    critTick(w, f, raw)
     stepFighter(w, f, combatPre(w, f, chaseTick(w, f, padInput(w, f, raw))))
     f.prevButtons = raw.buttons // combat edges use the unmasked buttons
     combatPost(w, f, falls)
   }
   // landing smashes hit everybody near
   for (const f of w.fighters) if (f.dive > 0 && f.state !== 'pound') {
+    pursue(w, f)
     smashDown(w, f, f.dive)
     f.dive = 0
   }

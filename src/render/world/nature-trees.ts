@@ -372,5 +372,6 @@ export function buildPlants(atm: Atmosphere, plan: Planting): { group: THREE.Gro
   add(instances(reeds(rng(43)), small, list(plan.reeds), false))
   add(instances(lily(rng(44), false), small, list(plan.lilies.filter((_, i) => i % 2 === 0)), false))
   add(instances(lily(rng(45), true), small, list(plan.lilies.filter((_, i) => i % 2 === 1)), false))
+  group.name = 'plants' // see.ts
   return { group, plants }
 }

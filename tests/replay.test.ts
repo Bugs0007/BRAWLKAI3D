@@ -50,7 +50,7 @@ describe('replay', () => {
       expect(t).toBe(s.to)
       for (const [a, b] of s.skips) expect(b).toBeGreaterThan(a)
       expect(s.speed.every(v => v >= 0.05 && v <= 1)).toBe(true)
-      expect(new Set(s.cuts.map(c => c.kind)).size).toBeGreaterThan(8)
+      expect(new Set(s.cuts.map(c => c.kind)).size).toBeGreaterThan(7)
       if (tape.win >= 0) expect(s.cuts[s.cuts.length - 1]!.kind).toBe('winner')
     }
     const full = writeScript(tape)

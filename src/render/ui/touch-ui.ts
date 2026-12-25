@@ -102,7 +102,6 @@ body.bk-touch #combathud{left:calc(4px + env(safe-area-inset-left,0px));top:-6px
 body.bk-touch .bk-def{bottom:auto;top:104px}
 body.bk-touch #scoreboard{top:92px;left:calc(12px + env(safe-area-inset-left,0px))}
 body.bk-touch #bk-feed{top:58px!important;right:calc(12px + env(safe-area-inset-right,0px))}
-body.bk-touch .bk-callout{right:auto;left:50%;bottom:13%;transform:translateX(-50%) scale(var(--ui));transform-origin:center bottom}
 body.bk-touch #trainpanel.closed{right:calc(108px + env(safe-area-inset-right,0px))}
 @media (orientation:portrait){body.bk-touch #bk-match{top:74px}body.bk-touch #bk-feed{top:122px!important}body.bk-touch #scoreboard{top:122px}}
 #bk-turn{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;background:radial-gradient(ellipse at 50% 40%,rgba(74,40,72,.97),rgba(18,11,26,.98));touch-action:none}

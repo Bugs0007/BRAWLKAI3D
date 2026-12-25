@@ -2,6 +2,7 @@
 // strip that hides when the mouse rests. It has the same methods that app.ts calls on the player HUD.
 import type * as THREE from 'three/webgpu'
 import { HERO_DEFS } from '../data/heroes'
+import { TEAMS, writeTeams } from '../data/teams'
 import { sound } from '../audio/sound'
 import { formDef, formLevel, layerOf, POWER } from '../sim/abilities/forms'
 import type { SimEvent } from '../sim/events'
@@ -9,7 +10,7 @@ import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
 import type { CamMode, Director } from './director'
 import type { PlayHud } from './hud'
-import { rememberVoice, storedVoice } from './master'
+import { ANNOUNCER, rememberVoice, storedVoice } from './master'
 import { title } from './ui/glyphs'
 import { portrait } from './ui/portraits'
 import { accentOf, el, injectTheme } from './ui/theme'
@@ -54,6 +55,15 @@ const CSS = `
 #bk-watch .end .st{display:flex;gap:34px;font-size:15px;font-weight:700;padding:10px 26px;background:rgba(16,10,24,.8);box-shadow:0 0 0 1px rgba(233,184,92,.45)}
 #bk-watch .end .st b{color:var(--ac-l)}
 #bk-watch .end .row{display:flex;gap:10px}#bk-watch .end .bk-btn{padding:11px 22px;font-size:15px}
+#bk-watch .team{position:absolute;top:calc(7.2vh + 14px);display:flex;flex-direction:column;gap:14px;transition:opacity .3s}#bk-watch.nofilm .team{top:14px}
+#bk-watch .team.l{left:22px}#bk-watch .team.r{right:22px;align-items:flex-end}
+#bk-watch .tm{display:flex;flex-direction:column;gap:5px}#bk-watch .tm>b{font:800 12px system-ui;letter-spacing:.2em;color:var(--t);text-shadow:0 1px 3px #000}#bk-watch .team.r .tm{align-items:flex-end}
+#bk-watch .rw{display:flex;align-items:center;gap:8px;transition:opacity .25s}#bk-watch .team.r .rw{flex-direction:row-reverse;text-align:right}#bk-watch .rw.dead{opacity:.38}
+#bk-watch .rw .pt{width:38px;height:38px;border-radius:50%;box-shadow:0 0 0 2px var(--t);background:rgba(13,9,18,.7)}
+#bk-watch .rw .nn{font:800 13px system-ui;letter-spacing:.08em;color:#fff;text-shadow:0 1px 3px #000}#bk-watch .rw .nn i{font-style:normal;color:var(--t);margin:0 7px}
+#bk-watch .rw .hp{width:min(17vw,210px);height:10px;margin-top:3px;box-shadow:0 0 0 1.5px rgba(0,0,0,.65)}#bk-watch .rw .hp .now{background:var(--t)}
+#bk-watch .sc{display:flex;gap:18px;align-items:flex-start}#bk-watch .goal{position:absolute;left:50%;top:calc(7.2vh + 62px);transform:translateX(-50%);font:800 11px system-ui;letter-spacing:.24em;color:#ffe9c4;text-shadow:0 1px 3px #000}#bk-watch.nofilm .goal{top:62px}
+#bk-watch.clean .team,#bk-watch.clean .goal{opacity:0!important}
 @media (max-width:900px){#bk-watch .strip{transform:translateX(-50%) scale(.78);transform-origin:bottom}#bk-watch .pt{width:46px;height:46px}#bk-watch .bar{height:4vh}#bk-watch .side,#bk-watch .mid{top:calc(4vh + 8px)}}
 `
 
@@ -95,7 +105,11 @@ export class WatchHud implements MatchHud {
     el('style', '', CSS, document.head)
     this.root = el('div', 'bk', '<div class="bar t"></div><div class="bar b"></div><div class="aim"></div>', host)
     this.root.id = 'bk-watch'
-    for (const team of [0, 1]) this.sides.push(this.side(team))
+    this.all = w.fighters.filter(f => f.clone === 0)
+    this.teams = [...new Set(this.all.map(f => f.team))]
+    this.crowd = this.all.length > 2
+    if (this.crowd) this.roster()
+    else for (const team of [0, 1]) this.sides.push(this.side(team))
     this.mid = el('div', 'mid', '', this.root)
     this.free = el('div', 'free', 'WASD fly · Q E down and up · SHIFT fast · drag to look', this.root)
     this.free.hidden = true
@@ -106,6 +120,33 @@ export class WatchHud implements MatchHud {
     sound.watch = true
     dir.slowMo = localStorageGet('watch.slow') !== '0'
     if (localStorageGet('watch.film') === '0') this.root.classList.add('nofilm')
+  }
+
+  /** H: nothing on the picture, also no bars over the heads */
+  get plain(): boolean {
+    return this.root.classList.contains('clean')
+  }
+  private readonly all: Fighter[]
+  private readonly teams: number[]
+  /** more than two fighters */
+  private readonly crowd: boolean
+  private readonly rows: { f: Fighter; root: HTMLElement; now: HTMLElement; lag: HTMLElement; ko: HTMLElement; seen: string }[] = []
+  /** A column of teams on both sides. */
+  private roster(): void {
+    const cols = ['l', 'r'].map(c => el('div', `team ${c}`, '', this.root))
+    this.teams.forEach((t, k) => {
+      const T = TEAMS[t % 4]!, box = el('div', 'tm', `<b>${T.name}</b>`, cols[k % 2]!)
+      box.style.setProperty('--t', T.color)
+      for (const f of this.all) if (f.team === t) {
+        const root = el('div', 'rw', `<div class="pt">${portrait(f.hero, 38)}</div><div><div class="nn">${HERO_DEFS[f.hero]!.name}<i></i></div><div class="hp"><i class="lag"></i><i class="now"></i></div></div>`, box)
+        const q = (s: string): HTMLElement => root.querySelector<HTMLElement>(s)!
+        this.rows.push({ f, root, now: q('.now'), lag: q('.lag'), ko: q('.nn i'), seen: '' })
+      }
+    })
+    el('div', 'goal', `FIRST TEAM TO ${this.w.killLimit}`, this.root)
+  }
+  private total(team: number): number {
+    return this.all.reduce((a, f) => a + (f.team === team ? f.kills : 0), 0)
   }
 
   get paused(): boolean {
@@ -166,11 +207,11 @@ export class WatchHud implements MatchHud {
       film.classList.toggle('on', !off)
     })
     film.classList.toggle('on', localStorageGet('watch.film') !== '0')
-    const voice = this.button(s, 'VOICE', 'The voice of the game master', () => {
+    const voice = ANNOUNCER && this.button(s, 'VOICE', 'The voice of the game master', () => {
       rememberVoice(!storedVoice())
-      voice.classList.toggle('on', storedVoice())
+      if (voice) voice.classList.toggle('on', storedVoice())
     })
-    voice.classList.toggle('on', storedVoice())
+    if (voice) voice.classList.toggle('on', storedVoice())
     this.button(s, 'HIDE', 'Hide everything (key H)', () => this.root.classList.toggle('clean'))
     this.button(s, 'MENU', 'Back to the menu', () => (location.href = location.pathname))
     this.setSpeed(1)
@@ -200,7 +241,9 @@ export class WatchHud implements MatchHud {
     this.named()
   }
   private named(): void {
-    this.whoBtn.innerHTML = `⇄ ${HERO_DEFS[this.w.fighters[this.dir.who]!.hero]!.name}`
+    const f = this.w.fighters[this.dir.who]!
+    this.whoBtn.innerHTML = `⇄ ${HERO_DEFS[f.hero]!.name}`
+    this.whoBtn.style.color = this.crowd ? TEAMS[f.team % 4]!.color : ''
   }
 
   private togglePause(): void {
@@ -299,12 +342,18 @@ export class WatchHud implements MatchHud {
       s.root.classList.toggle('low', hp < 0.3)
       s.form.textContent = lv > 0 ? `${formDef(f)?.name ?? 'FORM'} ${lv}` : ''
     })
-    const k = [0, 0]
-    for (const f of w.fighters) if (f.clone === 0) k[f.team === w.fighters[0]!.team ? 0 : 1]! += f.kills
-    const score = `${k[0]} - ${k[1]}`
+    for (const r of this.rows) {
+      const hp = Math.max(0, r.f.hp / r.f.maxHp), dead = r.f.act === ACT.DEAD, key = `${hp.toFixed(3)}${dead}${r.f.kills}`
+      if (key === r.seen) continue
+      r.seen = key
+      r.now.style.transform = r.lag.style.transform = `scaleX(${dead ? 0 : hp})`
+      r.root.classList.toggle('dead', dead)
+      r.ko.textContent = r.f.kills > 0 ? `${r.f.kills} KO` : ''
+    }
+    const score = this.teams.map(t => this.total(t)).join(' - ')
     if (score !== this.score) {
       this.score = score
-      this.mid.innerHTML = title(score, 40)
+      this.mid.innerHTML = this.crowd ? `<div class="sc">${this.teams.map(t => title(String(this.total(t)), 40, { fill: TEAMS[t % 4]!.color })).join('')}</div>` : title(score, 40)
     }
     if (performance.now() > this.rest && !this.stop && !this.over && this.dir.mode !== 'free' && !this.root.classList.contains('rest')) {
       this.root.classList.add('rest')
@@ -321,7 +370,8 @@ export class WatchHud implements MatchHud {
     window.setTimeout(() => (this.frozen = true), 6000)
     window.setTimeout(() => {
       sound.fanfare(true)
-      this.end.innerHTML = title(`${HERO_DEFS[win.hero]!.name} WINS`, 62)
+      this.end.innerHTML = this.crowd ? title(`${TEAMS[team % 4]!.name} WINS`, 62, { fill: TEAMS[team % 4]!.color }) : title(`${HERO_DEFS[win.hero]!.name} WINS`, 62)
+      if (this.crowd) return this.finishTeams(w)
       const line = (name: string, list: number[], unit = ''): string => `<span>${name} ${[0, 1].map(t => {
         const ids = w.fighters.filter(f => f.clone === 0 && (f.team === w.fighters[0]!.team) === (t === 0)).map(f => f.id)
         const v = name === 'DAMAGE' ? ids.reduce((a, i) => a + (list[i] ?? 0), 0) : Math.max(0, ...ids.map(i => list[i] ?? 0))
@@ -347,6 +397,21 @@ export class WatchHud implements MatchHud {
       this.root.classList.remove('rest')
       document.body.style.cursor = ''
     }, 1800)
+  }
+
+  /** The end of a fight of teams. */
+  private finishTeams(w: World): void {
+    const best = [...this.all].sort((a, b) => b.kills - a.kills || (this.damage[b.id] ?? 0) - (this.damage[a.id] ?? 0))[0]!
+    const cell = (name: string, v: (t: number) => number): string => `<span>${name} ${this.teams.map(t => `<b style="--ac-l:${TEAMS[t % 4]!.color}">${Math.round(v(t))}</b>`).join(' : ')}</span>`
+    el('div', 'st', cell('KNOCK-OUTS', t => this.total(t)) + cell('DAMAGE', t => this.all.reduce((a, f) => a + (f.team === t ? this.damage[f.id] ?? 0 : 0), 0)) + `<span>BEST FIGHTER <b style="--ac-l:${TEAMS[best.team % 4]!.color}">${HERO_DEFS[best.hero]!.name}, ${best.kills} KO</b></span>`, this.end)
+    const row = el('div', 'row', '', this.end)
+    this.button(row, 'WATCH AGAIN', 'The same fight once more, blow for blow', () => this.go({ seed: String(w.seed) })).classList.add('bk-cta')
+    this.button(row, 'REMATCH', 'Same teams, a new fight', () => this.go({}))
+    this.button(row, 'MIX THE FIGHTERS', 'Same size, other fighters', () => this.go({ teams: writeTeams(this.teams.map(t => this.all.filter(f => f.team === t).map(() => FOUR[Math.floor(Math.random() * 4)]!))) }))
+    this.button(row, 'MENU', 'Change the teams', () => (location.href = location.pathname))
+    this.end.hidden = false
+    this.root.classList.remove('rest')
+    document.body.style.cursor = ''
   }
 
   private arm(on: boolean): void {

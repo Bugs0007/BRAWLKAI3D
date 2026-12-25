@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { BEAT, enterPose } from '../src/render/char/enter'
 import { AT, NP } from '../src/render/char/actor-rig'
 import { castList } from '../src/render/entrance'
-import { GameMaster, type Line } from '../src/render/master'
+import { GameMaster, onScreen, type Line } from '../src/render/master'
 import { killFighter } from '../src/sim/combat/combat'
 import type { SimEvent } from '../src/sim/events'
 import { createWorld, step, type World } from '../src/sim/world'
@@ -33,8 +33,6 @@ describe('game master', () => {
     for (let k = 0; k < 40; k++) m.update(0.1)
     expect(l[2]!.text).toBe('MATCH POINT: EMBER')
     for (let k = 0; k < 40; k++) m.update(0.1)
-    m.onEvents([ev('gather', 1)], w)
-    expect(l[3]!.text).toBe('TIDE IS BACK')
     m.onEvents([ev('victory', 0)], w)
     expect(m.now!.text).toBe('EMBER WINS THE FIGHT')
   })
@@ -44,11 +42,34 @@ describe('game master', () => {
     w.fighters[0]!.hp = 10
     m.onEvents([ev('demolish', -1, 0)], w, true)
     expect(l.length).toBe(0)
-    m.onEvents([ev('gather', 0)], w)
-    expect(l[0]!.text).toBe('YOU ARE BACK')
+    m.onEvents([ev('sky', 0, 0, 1)], w)
+    expect(l[0]!.text).toBe('YOU LEAVE THE ISLAND')
   })
 
-  it('a whole bot fight: he has something to say, not all the time, and one line at a time', () => {
+  it('says nothing about small things, and rests between two lines that are not a matter of life and death', () => {
+    const w = duel(), m = new GameMaster(), l = heard(m)
+    m.onEvents([ev('crit', 1, 40, 0), ev('through', 1), ev('cast', 0, 2), ev('gather', 1), ev('dragon', 0, 4)], w)
+    for (let k = 0; k < 20; k++) m.onEvents([ev('hitfx', 1, 5, 0)], w)
+    expect(l.length).toBe(0)
+    m.onEvents([ev('sky', 1, 0, 0)], w)
+    for (let k = 0; k < 50; k++) m.update(0.1)
+    m.onEvents([ev('dragon', 0, 3)], w)
+    expect(l.length).toBe(1) // too soon
+    for (let k = 0; k < 80; k++) m.update(0.1)
+    m.onEvents([ev('dragon', 0, 3)], w)
+    expect(l.length).toBe(2)
+    w.fighters[0]!.hp = 5
+    for (let k = 0; k < 30; k++) m.update(0.1)
+    m.onEvents([], w)
+    expect(l[2]!.text).toBe('EMBER IS IN DANGER') // serious: at once
+    expect(l.some(onScreen)).toBe(false) // he says it, but no text covers the fight
+    w.fighters[1]!.lastHitBy = 0
+    m.update(1)
+    m.onEvents([ev('ko', 1)], w)
+    expect(onScreen(m.now!)).toBe(true)
+  })
+
+  it('a whole bot fight: he speaks, but most of the time he is silent', () => {
     const w = duel({ killLimit: 5 }), m = new GameMaster(), l = heard(m)
     let on = 0
     const n = 60 * 90
@@ -58,9 +79,9 @@ describe('game master', () => {
       m.update(1 / 60)
       if (m.now) on++
     }
-    expect(l.length).toBeGreaterThan(6)
-    expect(l.length).toBeLessThan(45)
-    expect(on / n).toBeLessThan(0.6)
+    expect(l.length).toBeGreaterThan(3)
+    expect(l.length).toBeLessThan(20)
+    expect(on / n).toBeLessThan(0.35)
     expect(l.every(q => q.text === q.text.toUpperCase() && q.clip.length > 2)).toBe(true)
     void killFighter
   }, 30000)
