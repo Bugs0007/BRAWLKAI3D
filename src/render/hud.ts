@@ -1,7 +1,7 @@
 // Play HUD: hero plate (health, forms, guard), ability wheels, match score,
 // kill feed, reticle, damage numbers, KO, intro, pause and victory. Reads sim
 // state and events only. DOM is built once and updated by diffing values.
-import { canBreak } from '../sim/combat/breakout'
+import { canBreak, canSlip } from '../sim/combat/breakout'
 import * as THREE from 'three/webgpu'
 import { heroDef } from '../data/heroes'
 import { ACT, type Fighter } from '../sim/fighter'
@@ -320,7 +320,7 @@ export class PlayHud {
     const q = (s: string): HTMLElement => plate.querySelector(s)!
     this.me = { plate, emblem: q('.emblem'), name: q('.nm'), form: q('.form-name'), hp: q('.bk-hp'), fill: q('.fill'), trail: q('.trail'), seg: q('.seg'), text: q('#chtext'), guard: q('.bk-guard i'), charms: q('.bk-charms'), elem: q('.elem') }
 
-    this.brk.innerHTML = kbd('CAPS') + ' BREAK FREE'
+    this.brk.innerHTML = `<span class="b">${kbd('CAPS')} BREAK FREE</span><span class="s"> ${kbd('SHIFT')} SLIP</span>`
     this.root.appendChild(this.brk)
     this.mana = { root: q('.bk-mana'), bar: q('.bk-mana i'), num: q('.bk-mana em'), no: 0 }
     this.pow = { root: q('.bk-pow'), bar: q('.bk-pow .tr i'), call: q('.bk-call'), line: q('.bk-call small'), name: q('.bk-call b') }
@@ -773,7 +773,12 @@ export class PlayHud {
       this.me.hp.classList.toggle('low', Number(v) < 0.3)
     })
     this.put('low', String(f.act !== ACT.DEAD && hp < 0.3), v => this.vig.classList.toggle('low', v === 'true'))
-    this.put('brk', String(canBreak(f)), v => this.brk.classList.toggle('on', v === 'true'))
+    this.put('brk', `${canBreak(f)}|${canSlip(f)}`, v => {
+      const [b, s] = v.split('|').map(q => q === 'true')
+      this.brk.classList.toggle('on', !!b || !!s)
+      ;(this.brk.querySelector('.b') as HTMLElement).style.display = b ? '' : 'none'
+      ;(this.brk.querySelector('.s') as HTMLElement).style.display = s ? '' : 'none'
+    })
     this.put('text', `${Math.ceil(Math.max(0, f.hp))}|${Math.ceil(f.maxHp)}|${f.poise > 0 ? Math.ceil(f.poise) : 0}`, v => {
       const [a, b, p] = v.split('|')
       this.me.text.innerHTML = `${a}<small> / ${b} HP${p !== '0' ? ' · ARMOUR ' + p : ''}</small>`

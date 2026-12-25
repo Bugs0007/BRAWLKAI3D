@@ -71,7 +71,7 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     reactDir: f.reactDir,
     reactH: f.reactH,
     reactT: f.reactT,
-    move: wall ? 'ground' : f.state === 'skyflight' ? 'air' : f.follow ? 'airdash' : f.state, // sky flight plays the flight states
+    move: wall ? 'ground' : f.state === 'skyflight' ? 'air' : f.follow ? 'airdash' : f.brkCd > 284 && f.brkCd <= 300 && f.invuln > 10 ? 'blinkstep' : f.state, // sky flight plays the flight states
     st: f.st / 60,
     grounded: wall || f.grounded,
     vx: wall ? 0 : f.vel.x,

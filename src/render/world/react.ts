@@ -10,8 +10,7 @@ import { ACT, type Fighter } from '../../sim/fighter'
 import { OBJ } from '../../sim/level/living'
 import type { Obb } from '../../sim/physics/geom'
 import type { World } from '../../sim/world'
-import { chunkView } from '../chunks'
-import { type Hub, hub } from '../fx/hub'
+import { type RawHub, rawBurst, rawHub } from './raw-view'
 import { FIRE, SMOKE, STEAM, WATER } from '../fx/palette'
 import type { FrameInfo, WorldCtx } from './index'
 import { clamp, type GroundMap, type Zones } from './nature-common'
@@ -28,6 +27,9 @@ const E = { NONE: 0, FIRE: 1, WATER: 2, EARTH: 3, AIR: 4, BOLT: 5, ICE: 6 } as c
 const NAMES: Record<string, number> = { fire: E.FIRE, water: E.WATER, earth: E.EARTH, air: E.AIR, lightning: E.BOLT }
 const LANCE = SHAPES.indexOf('icelance')
 const R = Math.random
+/** how much larger the world is than the map units used here */
+let K = 1
+const hub = (): RawHub => rawHub(K)!
 const S = (): number => Math.random() * 2 - 1
 
 type Tree = { p: Plant; vx: number; vz: number; fire: number; frost: number; heat: number; awake: boolean; drop: number }
@@ -50,6 +52,7 @@ export class Reactor {
 
   constructor(ctx: WorldCtx, private live: LiveNature) {
     this.group.name = 'react'
+    K = ctx.live.level.k ?? 1
     this.group.add(this.marks.mesh, this.flock.mesh)
     const z = live.zones
     field().reset((x, y) => z.path(x, y) > 1.5 && z.bed(x, y) > 0.4 && z.court(x, y) > 0.1 && z.edge(x, y) > 0.4)
@@ -267,14 +270,13 @@ export class Reactor {
         this.marks.add(kind, mx + nx * lift, my + ny * lift, mz + nz * lift, nx, ny, nz, U.x, U.y, U.z, fit)
         if (kind === MARK.SOOT && r > 1.5) this.marks.add(MARK.CRACK, mx, my, mz, nx, ny, nz, U.x, U.y, U.z, fit * 0.6)
         const wood = /column|dais/.test(style), c = roof ? TILE_COL : wood ? WOOD_COL : STONE_COL
-        if (e !== E.WATER) chunkView()?.burst(mx, my, mz, nx, ny + 0.2, nz, Math.round(clamp(2 + r * 2.2, 3, 10)), roof ? 1 : wood ? 0 : 2, c, roof ? 0.1 : 0.06 + r * 0.012, 2 + r * 0.7, roof ? 7 : wood ? 2 : 7)
+        if (e !== E.WATER) rawBurst(K, mx, my, mz, nx, ny + 0.2, nz, Math.round(clamp(2 + r * 2.2, 3, 10)), roof ? 1 : wood ? 0 : 2, c, roof ? 0.1 : 0.06 + r * 0.012, 2 + r * 0.7, roof ? 7 : wood ? 2 : 7)
       }
       if (++n >= 5) return
     }
   }
   /** Big blasts make the tiles of near roofs jump, and a few slide off the eave. */
   private rattle(x: number, y: number, z: number, r: number): void {
-    const cv = chunkView()
     let left = 3
     for (const q of ROOFS) {
       const ex = clamp(x, q.x - q.hx, q.x + q.hx), ez = clamp(z, q.z - q.hz, q.z + q.hz), d = Math.hypot(ex - x, ez - z, Math.max(0, Math.abs(q.y - y) - 6))
@@ -285,7 +287,7 @@ export class Reactor {
       for (let k = 0; k < n; k++) {
         const o = S() * 0.6
         const tx = sx ? q.x + sx * q.hx * 0.96 : clamp(ex + o * 5, q.x - q.hx, q.x + q.hx), tz = sz ? q.z + sz * q.hz * 0.96 : clamp(ez + o * 5, q.z - q.hz, q.z + q.hz)
-        cv?.burst(tx, q.y + 0.3, tz, sx, 0.1, sz, 1, 1, TILE_COL, 0.11, 1.4, k === 0 ? 7 : -1)
+        rawBurst(K, tx, q.y + 0.3, tz, sx, 0.1, sz, 1, 1, TILE_COL, 0.11, 1.4, k === 0 ? 7 : -1)
       }
     }
   }
@@ -424,7 +426,7 @@ export class Reactor {
   }
 
   update(f: FrameInfo): void {
-    const dt = Math.min(f.dt, 0.1), w = f.world, h: Hub | null = hub()
+    const dt = Math.min(f.dt, 0.1), w = f.world, h: RawHub | null = rawHub(K)
     if (dt <= 0 || !h) return
     this.t += dt
     if ((this.beat += dt) > 0.5) { this.beat = 0; this.done.clear() }

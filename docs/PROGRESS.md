@@ -92,3 +92,5 @@
 - 2026-12-25 (night, 2): hot rock has a dark crust with fire in the cracks. A hit on a standing building throws chips, wood and dust, and more pieces come off.
 - 2026-12-25 (night, 3): companion dragon, heavy sound, new film shots, see-through props in WATCH.
 - 2026-12-25 (night, 4): weight of hits, falling houses that shake the ground, new battle music, film camera with springs, bots do not get stuck on the market island. 802 of 802 tests. Golden hash 68edb4ac, changed on purpose.
+- 2026-12-25 (day): world 1.5 times larger, skills that land, Gale cannot lock anybody, landing smash, slip, fluid pose changes, no flat rings in the air, more slow motion. Golden hash changed on purpose.
+- 2026-12-25 (day, 2): watch mode has two new cameras, PLAYER and EYES (src/render/pov.ts).

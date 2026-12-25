@@ -803,6 +803,14 @@ export class FormLook {
     }
   }
 
+  /** false: not drawn (the camera sits in his head) */
+  shownTo(on: boolean): void {
+    if (this.off === !on) return
+    this.off = !on
+    this.solid.layers.mask = this.light.layers.mask = on ? 1 : 0
+  }
+  private off = false
+
   /** A higher level grows its parts, a lower one breaks them off. snap: no show (start, respawn, lab). */
   setLevel(n: number, snap = false): void {
     if (n === this.level) return

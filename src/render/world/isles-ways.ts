@@ -2,7 +2,7 @@
 // The solid parts go into the merged building meshes (a bridge breaks piece by piece). The wind is one additive mesh.
 import * as THREE from 'three/webgpu'
 import { BLOCKS, PADS, RAILS, SPANS, spanAt, type Span } from '../../data/maps/districts'
-import { padAt, padTicks, railAt, railLen, type Rail } from '../../sim/level/flowlines'
+import { padAt as flyAt, padTicks as flyTicks, type Pad, railAt, railLen, type Rail } from '../../sim/level/flowlines'
 import type { Batch, P3 } from './arch-kit'
 import { rnd } from './arch-kit'
 import { cord, masonry, paperLantern, stoneLantern } from './arch-parts'
@@ -10,6 +10,11 @@ import { C } from './arch-roof'
 import { L } from './arch-tex'
 import { clock, type N, nz } from './nature-common'
 import { abs, attribute, cameraPosition, cos, cross, float, fract, max, mix, normalize, sin, smoothstep, varying, vec2, vec3 } from './nature-tsl'
+import { WORLD_K } from '../../sim/level/scale'
+// the arc that the sim flies, in map units
+const big = (p: Pad): Pad => ({ ...p, x: p.x * WORLD_K, y: p.y * WORLD_K, z: p.z * WORLD_K, tx: p.tx * WORLD_K, ty: p.ty * WORLD_K, tz: p.tz * WORLD_K })
+const padTicks = (p: Pad): number => flyTicks(big(p))
+const padAt = (p: Pad, t: number): [number, number, number] => { const q = flyAt(big(p), t); return [q[0] / WORLD_K, q[1] / WORLD_K, q[2] / WORLD_K] }
 
 const IRON = 0x3d3b46, ICE = 0xbfe4f6, ICE_D = 0x7fb8dc, ROPE = 0xb9925a
 

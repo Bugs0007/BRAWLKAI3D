@@ -37,6 +37,8 @@ export type EventKind =
   | 'throw' // a hard hit sends f flying, a = speed. src = attacker
   | 'through' // a thrown body goes through a wall: a = its speed
   | 'breakout' // out of a combo with a shock wave. a = 0 paid with power, 1 by himself
+  | 'slip' // out of a combo with Shift: a fast step to the side
+  | 'gust' // the pulse of a tornado drags at a fighter who can act: a = element
   | 'charge'
   | 'shoot' // a = charge 0..1
   | 'ko' // a = 1 ring-out

@@ -1,9 +1,9 @@
 // Banners in the four element colours. One mesh, one painted texture, wind in the vertex shader.
 import { Boom, boomNode } from './arch-boom'
 import * as THREE from 'three/webgpu'
-import { attribute, mix, positionLocal, positionWorld, sin, smoothstep, texture, time, uv, vec3 } from 'three/tsl'
+import { attribute, mix, positionLocal, sin, smoothstep, texture, time, uv, vec3 } from 'three/tsl'
 import { nz } from './nature-common'
-import type { N } from './nature-tsl'
+import { positionWorld, type N } from './nature-tsl'
 import { marks, pushV } from './react-field'
 import type { P3 } from './arch-kit'
 

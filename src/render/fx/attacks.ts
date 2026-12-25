@@ -330,6 +330,7 @@ export class Attacks {
   /** The element bursts up out of the ground (launchers). */
   column(x: number, g: number, z: number, pal: Pal, k: number): void {
     const h = this.h, v = this.v
+    if (h.air(x, g, z)) return // it needs a floor to stand on
     if (this.pillars.length < 8) this.pillars.push({ pal, x, g, z, r: 0.75 * k, h: 4.2 * k, t: 0, life: 0.6, seed: R() * 9 })
     v.groundRing(x, g, z, 1.8 * k, pal)
     h.flash(x, g + 1.5, z, pal.light, 55 * k, 9, 0.4)
@@ -348,6 +349,7 @@ export class Attacks {
 
   /** A wall of flames that runs over the floor from r0 to r1, then dies down. */
   wave(x: number, g: number, z: number, r0: number, r1: number, time: number, life: number, height: number): void {
+    if (this.h.air(x, g, z)) return
     if (this.waves.length < 8) this.waves.push({ x, g, z, r0, r1, t: 0, time, life, h: height, seed: R() * 9 })
   }
 

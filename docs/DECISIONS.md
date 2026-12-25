@@ -333,3 +333,22 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - Music: src/audio/score.ts makes the instruments from maths, src/audio/music.ts is an own score in D minor, 144 beats a minute, 32 bars. It gets hotter with the fight.
 - Test limits that changed: the armour test and one air combo test wait longer (the freeze is longer). The two-minute knock-out test uses two fights, because one fight is luck (ten seeds: 0 to 4 knock-outs).
 - Picture quality (quality.ts): the automatic counted the seconds of loading, fell to the lowest step on many computers and remembered it for ever (Bhagath's PC drew 1093 x 541 pixels on 1920 x 951). Now it waits 8 s, needs about 4 s of slow play for one step, goes up again one time, forgets after 3 days, and a choice in the settings is never changed. "Low" draws at full scale (1, was 0.85). New keys in the browser store, so the old "low" is gone.
+
+## 2026-12-25 (day): big world, skills that land, landing smash
+- Bhagath: characters are too big next to the houses, motion is choppy, flat circles in the air look cheap, skills miss and do no damage, Gale locks people in the air, more slow motion.
+- World: src/sim/level/scale.ts makes a copy of SKY TEMPLE that is 1.5 times larger (WORLD_K). A storey is 5.4 m, a fighter 1.8 m. Fighters, speeds and moves did not change. The map data keeps its own units. The scenery draws in map units inside a scaled group; raw-view.ts gives it the fight in those units; nature-tsl.ts divides positionWorld and cameraPosition. New scenery code must take positions from there. Walls have the same number of pieces as before. step_up is 0.5 m (was 0.35).
+- Skills: before, 5 of 18 long-range tests hit a target that runs (7 and 13 m). Now 16 of 18. Causes: no aim ahead of a runner, thrown rocks fell short, shots that explode flew past, a direct hit of a super did only 45 %, each blast hit twice and the second hit made the next ones weaker. Now: ahead() aims at the place where he will be, all shots turn a little, a shot that explodes does it at its nearest point, leaps go to the enemy, waves are as wide as they look, skills do 1.5 times the damage and supers 2 times. Zones with 8 or more pulses (Gale's tornados) keep their damage.
+- Gale: a zone that pulls takes hold of a fighter only 2 times (HOLD). After that it does its damage and drags at him, but he can run, jump or use Shift. His damage did not change.
+- Out of a combo: SLIP (breakout.ts). Shift after half a second in stun, 25 mana, goes to the side of the keys. Longest stun is 125 ticks (was 150), stuns get shorter from 80 ticks (was 90). This holds for all heroes.
+- Bots use a skill only when it can reach the enemy (reachOf).
+- Landing smash (flow.ts startDive, world.ts smashDown): C in the air, or C or a hit key on a wind pad flight. It goes to the enemy in front, damage and radius grow with the height.
+- Motion (actor.ts flow): a change of pose keeps the speed of every joint and the rest runs out like a damped spring. New: one motion for the whole jump (arc), wind pad flight (soar), the dive (meteor) in an own way for each hero.
+- Air effects: a ring wider than 2.7 m with no floor under it becomes lines that fly to all sides (hub.ts air, airBurst). Bursts in the air use ballBurst.
+- Slow motion: slowmo.ts for matches (knock-out, smash, supers that land, dragon clash, slip, counter, landing smash), longer times in the film camera.
+
+## 2026-12-25 (day, 2): watch mode through the hands of a player
+- Bhagath: watch from behind a fighter as if I play him, and in first person.
+- src/render/pov.ts: PLAYER uses the same camera rig as a match (shake, nods, lens). EYES sits in the head joint of the model; the head, the hair and form crowns of that fighter are not drawn. Both work for each of the two fighters (button or key V).
+- A bot turns his aim at once. The camera does not follow that: a damped spring with a top speed looks at the nearest enemy, like a hand on a mouse. The eyes do only a part of the rolls and jerks of the head.
+- Effects that burn around the body are left out in EYES (cards.ts EYE), else fire or wind fills the picture.
+- The director still owns the time, so slow motion is the same in all cameras.

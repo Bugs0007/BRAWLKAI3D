@@ -55,6 +55,12 @@ export type Zone = { owner: number; x: number; y: number; z: number; r: number; 
 
 const ELEM: Record<Elem, number> = { fire: 1, water: 2, earth: 3, air: 4, lightning: 5 }
 export const SHAPES = ['orb', 'crescent', 'spear', 'arrow', 'shuriken', 'leaf', 'bolt', 'giantfist', 'firebird', 'icelance', 'wave', 'rock', 'spikes', 'windblade'] as const
+/** how much wider than its core a shot hits, by shape: as wide as it looks */
+const SHOT_WIDE = SHAPES.map(s => (s === 'wave' ? 1.3 : s === 'spikes' ? 0.8 : s === 'orb' ? 0.2 : 0.25))
+/** all shots turn a little to the enemy; ground waves turn more */
+const STEER = SHAPES.map(s => (s === 'wave' || s === 'spikes' ? 0.5 : s === 'windblade' ? 0.7 : 0.22))
+/** Skills hit harder than fists: normal arts, supers. A zone with many pulses already sums up. */
+const ART = { normal: 1.5, ult: 2, pulses: 8 }
 export const DEFENCES = ['', 'cloak', 'shell', 'stone', 'mirror'] as const
 export const SLOTS = 9
 /** Slot of the transformation (T). */
@@ -83,6 +89,26 @@ export const SLOT_KEYS = [BTN.SKILL1, BTN.SKILL2, BTN.ULT, BTN.SPECIAL, BTN.ART1
 const sq = (x: number): number => x * x
 const AIM_Y = 1.1
 const rangeOf = (p: Pattern): number => ('range' in p && p.range !== undefined ? Math.max(8, p.range) : 24)
+
+/** How far away a skill can still hit, metres. Bots use a skill only when it can. 0: it is not an attack. */
+export function reachOf(ab: Ability): number {
+  let run = 0, best = 0
+  for (const p of ab.do) {
+    if (p.kind === 'dash') {
+      run += p.speed * p.time * (p.back ? -1 : 0.9)
+      if (p.radius > 0) best = Math.max(best, run + p.radius)
+    } else if (p.kind === 'blink') run += 'range' in p && typeof p.range === 'number' ? p.range : 6
+    else if (p.kind === 'projectile') best = Math.max(best, p.sky ? 24 : run + Math.min(24, p.speed * p.life * 0.85) + (p.explode ?? 0) * 0.5)
+    else if (p.kind === 'blast') best = Math.max(best, (p.at === 'aim' || p.at === 'foe' ? (p.range ?? 10) + (p.at === 'foe' ? 4 : 1) : run) + p.radius * 0.75)
+    else if (p.kind === 'strikes') best = Math.max(best, run + (p.reach ?? p.hits[0]?.reach ?? 2) + (p.hits[0]?.radius ?? 1) + (p.marked ? 3 : 0) + (p.lunge ? 2 : 0))
+    else if (p.kind === 'beam') best = Math.max(best, 20)
+    else if (p.kind === 'flurry') best = Math.max(best, run + 3)
+    else if (p.kind === 'dragon' || p.kind === 'summon' || p.kind === 'stretch') best = Math.max(best, 22)
+    else if (p.kind === 'object') best = Math.max(best, p.twin !== undefined ? p.twin + 6 : p.what === 'fire-ring' ? 5 : p.what === 'ward' ? 0 : (p.range ?? 3) + 3)
+    else if (p.kind === 'buff' || p.kind === 'transform') best = Math.max(best, 22)
+  }
+  return best
+}
 
 export function abilityOf(f: Fighter, slot: number): Ability | undefined {
   const k = heroDef(f.hero).kit
@@ -134,17 +160,38 @@ export function lockOn(w: World, f: Fighter, yaw: number, range: number, cone = 
   return best
 }
 
-function aimAssist(w: World, f: Fighter, range: number): void {
-  const t = lockOn(w, f, f.aimYaw, range)
+/** Where a target will be when a shot from here arrives: a skill is thrown at that place, not at where he was. */
+function ahead(f: Fighter, t: Fighter, speed: number): { x: number; y: number; z: number } {
+  const dx = t.pos.x - f.pos.x, dy = t.pos.y - f.pos.y, dz = t.pos.z - f.pos.z
+  let s = Math.min(1.1, Math.sqrt(dx * dx + dy * dy + dz * dz) / speed)
+  const vx = t.vel.x, vz = t.vel.z
+  for (let k = 0; k < 2; k++) s = Math.min(1.1, Math.sqrt(sq(dx + vx * s) + dy * dy + sq(dz + vz * s)) / speed)
+  // up and down: he falls, but not through the floor he stands over
+  const fall = t.grounded ? 0 : Math.max(-3, Math.min(2, t.vel.y * s - 9 * s * s))
+  return { x: t.pos.x + vx * s * LEAD, y: t.pos.y + fall, z: t.pos.z + vz * s * LEAD }
+}
+const LEAD = 0.9
+/** players get a wide cone for skills; it turns the skill to the enemy that they look at */
+const CONE = 0.75
+
+function aimAssist(w: World, f: Fighter, range: number, p?: Pattern): void {
+  const t = lockOn(w, f, f.aimYaw, range, CONE)
   if (!t) {
     f.cdx = -sin(f.aimYaw) * cos(f.aimPitch)
     f.cdy = sin(f.aimPitch)
     f.cdz = -cos(f.aimYaw) * cos(f.aimPitch)
     return
   }
-  const dx = t.pos.x - f.pos.x
-  const dz = t.pos.z - f.pos.z
-  const dy = t.pos.y + AIM_Y - (f.pos.y + AIM_Y)
+  const shot = p?.kind === 'projectile' && !p.sky ? p : undefined
+  const at = shot ? ahead(f, t, shot.speed) : t.pos
+  const dx = at.x - f.pos.x
+  const dz = at.z - f.pos.z
+  let dy = at.y - f.pos.y
+  // a thrown rock falls: aim as much higher
+  if (shot?.gravity) {
+    const s = Math.sqrt(dx * dx + dz * dz) / shot.speed
+    dy += 0.05 * shot.gravity * s * s * shot.speed
+  }
   const h = Math.sqrt(dx * dx + dz * dz) || 1
   const l = Math.sqrt(h * h + dy * dy) || 1
   f.cdx = dx / l
@@ -218,7 +265,7 @@ function startCast(w: World, f: Fighter, slot: number): boolean {
   f.actT = 0
   f.charge = 0
   const rng0 = ab.do[0]
-  aimAssist(w, f, rng0 ? rangeOf(rng0) : 24)
+  aimAssist(w, f, rng0 ? rangeOf(rng0) : 24, rng0)
   f.facing = atan2(-f.cdx, -f.cdz)
   emit(w, 'cast', f, slot)
   return true
@@ -301,6 +348,8 @@ export function initAbilities(f: Fighter): void {
   }
 }
 
+const artMul = (f: Fighter): number => dmgMul(f) * (f.cast === 3 ? ART.ult : ART.normal)
+
 function hurt(w: World, a: Fighter, t: Fighter, dmg: number, kx: number, kz: number, kb: number, up: number, stun: number): void {
   const l = Math.sqrt(kx * kx + kz * kz) || 1
   deal(w, a, t, dmg / dmgMul(a), kx / l, kz / l, kb / kbMul(a), up, ticks(Math.max(0.1, stun)), Math.round(Math.min(8, 3 + dmg * 0.2)), true)
@@ -314,7 +363,7 @@ function foes(w: World, f: Fighter): Fighter[] {
 export function blastAt(w: World, a: Fighter, x: number, y: number, z: number, r: number, dmg: number, kb: number, up: number, stun: number, fall: boolean, burn: number, pull: number, hit?: number[], elem = 0, dig = 0): number {
   let n = 0
   // blasts are big against buildings: this is what brings houses down
-  hurtWorld(w, x, y, z, r * 1.35 + 0.5, dmg * 1.7, burn > 0 && elem === 0 ? 1 : elem)
+  hurtWorld(w, x, y, z, r * 1.6 + 0.6, dmg * 1.7, burn > 0 && elem === 0 ? 1 : elem)
   if (burn > 0) addFire(w, x, y - 0.8, z, 3)
   douse(w, a, x, y, z, r, dmg, burn > 0 && elem === 0 ? 1 : elem)
   if (dig > 0) {
@@ -339,12 +388,19 @@ export function blastAt(w: World, a: Fighter, x: number, y: number, z: number, r
       t.kbZ = (-dz / l) * pull
       t.kbT = Math.max(t.kbT, 14)
     }
-    else if (stun > 0) hurt(w, a, t, 0.01, dx, dz, kb, up, stun)
+    else if (stun > 0 && dmg <= 0) hurt(w, a, t, 0.01, dx, dz, kb, up, stun)
     if (burn > 0) t.burnT = Math.max(t.burnT, ticks(burn))
     n++
   }
   w.events.push({ kind: 'blast', f: a.id, x, y, z, a: r })
   return n
+}
+
+/** The landing smash: more damage and a wider ring from high up. fall: metres. */
+export function smashDown(w: World, f: Fighter, fall: number): void {
+  const r = 3 + Math.min(3, Math.max(0, fall - 2) * 0.3)
+  const el = f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0)
+  blastAt(w, f, f.pos.x, f.pos.y + 0.6, f.pos.z, r, (9 + Math.min(17, fall * 1.3)) * dmgMul(f), 9 + Math.min(9, fall * 0.6), 6, 0.45, true, 0, 0, undefined, el, fall > 5 ? 0.5 : 0)
 }
 
 function spawnShot(w: World, f: Fighter, p: Projectile, ab: Ability, dx: number, dy: number, dz: number, ox: number, oy: number, oz: number): void {
@@ -364,7 +420,7 @@ function spawnShot(w: World, f: Fighter, p: Projectile, ab: Ability, dx: number,
     speed: p.speed,
     born: w.tick,
     life: ticks(p.life),
-    dmg: (p.damage + (p.dpf ?? 0) * form) * dmgMul(f),
+    dmg: (p.damage + (p.dpf ?? 0) * form) * artMul(f),
     r: p.radius * (p.size ?? 1 > 1 ? 1 : 1),
     kb: (p.knockback ?? 6) * 1,
     up: p.up ?? 2,
@@ -407,7 +463,7 @@ type Held = boolean
 function begin(w: World, f: Fighter, ab: Ability, p: Pattern): void {
   f.castP = 0
   f.castHit = []
-  aimAssist(w, f, rangeOf(p))
+  aimAssist(w, f, rangeOf(p), p)
   switch (p.kind) {
     case 'blink':
       doBlink(w, f, p)
@@ -445,7 +501,7 @@ function begin(w: World, f: Fighter, ab: Ability, p: Pattern): void {
       let z = f.pos.z
       if (p.at === 'aim' || p.at === 'foe') {
         const rg = p.range ?? 10
-        const t = p.at === 'foe' ? lockOn(w, f, f.aimYaw, rg + 6, 0.9) : null
+        const t = lockOn(w, f, f.aimYaw, p.at === 'foe' ? rg + 6 : rg + 2, p.at === 'foe' ? 0.9 : 0.5)
         if (t) {
           x = t.pos.x
           y = t.pos.y + 0.9
@@ -518,7 +574,12 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
       if (t === 0) {
         doObject(w, f, p)
         if (heroDef(f.hero).rocks) thump(w, f, f.pos.x, f.pos.z, 2)
-        if (p.twin !== undefined) doObject(w, f, { ...p, at: 'foe', range: p.twin, size: 1 })
+        if (p.twin !== undefined) {
+          doObject(w, f, { ...p, at: 'foe', range: p.twin, size: 1 })
+          // the second pillar comes up under the enemy and throws him into the air
+          const t = lockOn(w, f, f.aimYaw, p.twin + 8, 0.9)
+          if (t && t.invuln <= 0 && t.pos.y - (terrainAt(w.geo.hf, t.pos.x, t.pos.z)?.h ?? -99) < 3.5) hurt(w, f, t, 9 * artMul(f), 0, 0, 0, 12, 0.5)
+        }
         f.growT = w.tick
         f.growK = 1
       }
@@ -552,7 +613,17 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
       }
       if (p.onLand) {
         if (!f.grounded && t < 100) {
-          f.vel.y = Math.min(f.vel.y, -22)
+          f.vel.y = Math.min(f.vel.y, -26)
+          // he steers his fall
+          const e = lockOn(w, f, f.facing, 14, 1.2)
+          if (e) {
+            const dx = e.pos.x - f.pos.x, dz = e.pos.z - f.pos.z
+            const d = Math.sqrt(dx * dx + dz * dz) || 1
+            const v = Math.min(15, d * 5)
+            f.kbX = (dx / d) * v
+            f.kbZ = (dz / d) * v
+            f.kbT = 2
+          }
           return false
         }
       }
@@ -562,7 +633,7 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
         const x = at === 'self' ? f.pos.x : f.mkx
         const z = at === 'self' ? f.pos.z : f.mkz
         const y = at === 'self' ? f.pos.y + 0.9 : f.mky
-        blastAt(w, f, x, y, z, r, (p.damage + (p.dpf ?? 0) * form) * dmgMul(f), p.knockback ?? 8, p.up ?? 4, p.stun ?? 0.35, p.fall !== false, p.burn ?? 0, p.pull ?? 0, undefined, p.elem ? ELEM[p.elem] : 0, p.crater ?? 0)
+        blastAt(w, f, x, y, z, r, (p.damage + (p.dpf ?? 0) * form) * artMul(f), p.knockback ?? 8, p.up ?? 4, p.stun ?? 0.35, p.fall !== false, p.burn ?? 0, p.pull ?? 0, undefined, p.elem ? ELEM[p.elem] : 0, p.crater ?? 0)
         return true
       }
       const at = p.at ?? 'self'
@@ -572,7 +643,7 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
         y: at === 'self' ? f.pos.y + 0.9 : f.mky,
         z: at === 'self' ? f.pos.z : f.mkz,
         r: p.radius + (p.rpf ?? 0) * form,
-        dmg: (p.damage + (p.dpf ?? 0) * form) * dmgMul(f), // each pulse
+        dmg: (p.damage + (p.dpf ?? 0) * form) * (pulses >= ART.pulses ? dmgMul(f) : artMul(f)), // each pulse
         kb: p.knockback ?? 3,
         up: p.up ?? 1,
         stun: p.stun ?? 0.2,
@@ -647,8 +718,25 @@ function tickDash(w: World, f: Fighter, p: DashStrike, held: Held, t: number, fo
     f.cdz += (tz - f.cdz) * 0.2
     f.facing = atan2(-f.cdx, -f.cdz)
   }
-  f.kbX = f.cdx * p.speed * sgn
-  f.kbZ = f.cdz * p.speed * sgn
+  // a leap or a strike goes to the enemy in front, not past him
+  const prey = !p.aimed && !p.back && (p.lift || p.radius > 0) ? lockOn(w, f, f.facing, 16, 0.8) : null
+  let speed = p.speed
+  if (prey) {
+    const dx = prey.pos.x + prey.vel.x * 0.15 - f.pos.x, dz = prey.pos.z + prey.vel.z * 0.15 - f.pos.z
+    const d = Math.sqrt(dx * dx + dz * dz)
+    if (d > 0.6) {
+      f.cdx += (dx / d - f.cdx) * 0.25
+      f.cdz += (dz / d - f.cdz) * 0.25
+      const l = Math.sqrt(f.cdx * f.cdx + f.cdz * f.cdz) || 1
+      f.cdx /= l
+      f.cdz /= l
+      f.facing = atan2(-f.cdx, -f.cdz)
+    }
+    // a leap is as long as the way to him
+    if (p.lift && p.radius <= 0) speed = Math.max(p.speed * 0.3, Math.min(p.speed * 1.9, (d * 60) / Math.max(12, max - t + 14)))
+  }
+  f.kbX = f.cdx * speed * sgn
+  f.kbZ = f.cdz * speed * sgn
   f.kbT = 3
   f.vel.y = p.aimed ? f.cdy * p.speed : (p.lift ?? 0)
   f.airTopY = f.pos.y
@@ -657,8 +745,8 @@ function tickDash(w: World, f: Fighter, p: DashStrike, held: Held, t: number, fo
   for (const o of foes(w, f)) {
     const dx = o.pos.x - f.pos.x
     const dz = o.pos.z - f.pos.z
-    if (dx * dx + dz * dz > sq(p.radius + 0.9) || Math.abs(o.pos.y - f.pos.y) > 1.6) continue
-    hurt(w, f, o, (p.damage + (p.dpf ?? 0) * form) * dmgMul(f), f.cdx, f.cdz, p.knockback ?? 6, p.up ?? 3, p.stun ?? 0.35)
+    if (dx * dx + dz * dz > sq(p.radius + 1.1) || Math.abs(o.pos.y - f.pos.y) > 2.2) continue
+    hurt(w, f, o, (p.damage + (p.dpf ?? 0) * form) * artMul(f), f.cdx, f.cdz, p.knockback ?? 6, p.up ?? 3, p.stun ?? 0.35)
     if (p.arcs && p.arcs > 0) {
       let n = p.arcs
       for (const e of foes(w, f)) {
@@ -758,8 +846,8 @@ function tickStrikes(w: World, f: Fighter, p: Strikes, t: number): boolean {
     const cx = p.marked ? f.mkx : f.pos.x + f.cdx * h.reach
     const cz = p.marked ? f.mkz : f.pos.z + f.cdz * h.reach
     for (const e of foes(w, f)) {
-      if (sq(e.pos.x - cx) + sq(e.pos.z - cz) > sq(h.radius + 0.5) || Math.abs(e.pos.y - f.pos.y) > 2) continue
-      hurt(w, f, e, h.damage * dmgMul(f), e.pos.x - f.pos.x, e.pos.z - f.pos.z, h.knockback ?? 4, h.up ?? 2, h.stun ?? 0.3)
+      if (sq(e.pos.x - cx) + sq(e.pos.z - cz) > sq(h.radius + 0.6) || Math.abs(e.pos.y - f.pos.y) > 2.6) continue
+      hurt(w, f, e, h.damage * artMul(f), e.pos.x - f.pos.x, e.pos.z - f.pos.z, h.knockback ?? 4, h.up ?? 2, h.stun ?? 0.3)
       if (h.down) e.vel.y = -h.down
       if (h.lift) e.vel.y = h.lift
     }
@@ -775,8 +863,8 @@ function wallBump(w: World, f: Fighter, x: number, y: number, z: number, half: n
     const dz = e.pos.z - z
     const along = dx * f.cdz - dz * f.cdx
     const deep = dx * f.cdx + dz * f.cdz
-    if (Math.abs(along) > half + 0.4 || Math.abs(deep) > 1.5 || Math.abs(e.pos.y - y) > 2) continue
-    hurt(w, f, e, 9 * dmgMul(f), f.cdx, f.cdz, 5, 8, 0.45)
+    if (Math.abs(along) > half + 0.6 || Math.abs(deep) > 2.2 || Math.abs(e.pos.y - y) > 2) continue
+    hurt(w, f, e, 9 * artMul(f), f.cdx, f.cdz, 5, 8, 0.45)
   }
 }
 
@@ -1194,14 +1282,16 @@ function stepShots(w: World): void {
       k++
       continue
     }
-    if (s.homing > 0) {
-      const t = nearestFoeTo(w, o, s.x, s.z, 30)
-      if (t) {
+    const steer = Math.max(s.homing, STEER[s.shape]!)
+    {
+      const t = nearestFoeTo(w, o, s.x, s.z, s.homing > 0 ? 30 : 14)
+      // only an enemy in front: a shot that is past him does not come back
+      if (t && !s.hit.includes(t.id) && (s.homing > 0 || (t.pos.x - s.x) * s.dx + (t.pos.z - s.z) * s.dz > 0)) {
         const tx = t.pos.x - s.x
         const ty = t.pos.y + 1 - s.y
         const tz = t.pos.z - s.z
         const l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1
-        const r = Math.min(1, s.homing / 60 * 4)
+        const r = Math.min(1, (steer / 60) * 4)
         s.dx += (tx / l - s.dx) * r
         s.dy += (ty / l - s.dy) * r
         s.dz += (tz / l - s.dz) * r
@@ -1234,7 +1324,7 @@ function stepShots(w: World): void {
         const dy = s.y - Math.min(Math.max(s.y, t.pos.y + 0.2), t.pos.y + 1.6)
         const dx = s.x - t.pos.x
         const dz = s.z - t.pos.z
-        const rr = s.r + C.target_radius + (t.dfShots > 0 ? 0.6 : 0)
+        const rr = s.r + SHOT_WIDE[s.shape]! + C.target_radius + (t.dfShots > 0 ? 0.6 : 0)
         if (dx * dx + dy * dy + dz * dz > rr * rr) continue
         if (t.dfT > 0 && t.dfShots > 0) {
           w.events.push({ kind: 'warded', f: t.id, x: s.x, y: s.y, z: s.z, a: t.dfShots })
@@ -1267,7 +1357,7 @@ function stepShots(w: World): void {
         }
         s.hit.push(t.id)
         if (s.explode <= 0) hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun)
-        else hurt(w, o, t, s.dmg * 0.45, s.dx, s.dz, s.kb * 0.5, s.up, s.stun)
+        else hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun)
         if (s.elem === 2 && t.burnT > 0) {
           t.burnT = 0 // water puts him out
           w.events.push({ kind: 'mix', f: t.id, x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, a: MIX.HISS, src: o.id })
@@ -1281,11 +1371,49 @@ function stepShots(w: World): void {
         }
       }
     }
+    // a shot that explodes does it at the place where it is nearest to an enemy
+    if (!dead && s.explode > 0) {
+      for (const t of foes(w, o)) {
+        const x = t.pos.x - s.x, y = t.pos.y + 0.9 - s.y, z = t.pos.z - s.z
+        if (x * x + y * y + z * z < sq(s.explode * 0.6) && x * s.dx + y * s.dy + z * s.dz <= step * 0.5) dead = true
+      }
+    }
     if (dead) {
-      if (s.explode > 0) blastAt(w, o, s.x, s.y, s.z, s.explode, s.dmg * (s.pierce >= 0 ? 0.55 : 1), s.kb, s.up, s.stun, true, s.burn, 0, s.hit, s.elem, s.crater)
+      if (s.explode > 0) blastAt(w, o, s.x, s.y, s.z, s.explode, s.dmg * 0.85, s.kb, s.up, s.stun, true, s.burn, 0, s.hit, s.elem, s.crater)
       else hurtWorld(w, s.x, s.y, s.z, 1.3 + s.r, s.dmg * 1.6, s.burn > 0 && s.elem === 0 ? 1 : s.elem)
       w.shots.splice(k, 1)
     } else k++
+  }
+}
+
+/**
+ * A pulse of a zone that pulls (tornado, water arms). It takes hold of each enemy only HOLD times. After that it still does
+ * its damage and drags at him, but he can act: run, jump, or use Shift to get out. So no zone can lock anybody.
+ */
+const HOLD = 2
+function windPulse(w: World, o: Fighter, z: Zone): void {
+  const free: Fighter[] = []
+  for (const t of foes(w, o)) {
+    let n = 0
+    for (const h of z.hit) if (h === t.id) n++
+    if (n < HOLD) continue
+    free.push(t)
+  }
+  const ids = free.map(t => t.id)
+  const before = ids.length
+  blastAt(w, o, z.x, z.y, z.z, z.r, z.dmg, z.kb, z.up, z.stun, z.fall, z.burn, z.pull, ids, z.elem, z.crater)
+  for (let k = before; k < ids.length; k++) z.hit.push(ids[k]!)
+  for (const t of free) {
+    const dx = z.x - t.pos.x, dz = z.z - t.pos.z
+    const d = Math.sqrt(dx * dx + dz * dz)
+    if (d > z.r + 0.4 || Math.abs(t.pos.y + 0.9 - z.y) > z.r + 1) continue
+    t.lastHitBy = o.id
+    t.lastHitT = 180
+    impactHurt(w, t, z.dmg)
+    w.events.push({ kind: 'gust', f: t.id, x: t.pos.x, y: t.pos.y + 0.9, z: t.pos.z, a: z.elem })
+    const v = Math.min(z.pull, 8) * 0.55
+    t.vel.x += (dx / (d || 1)) * v
+    t.vel.z += (dz / (d || 1)) * v
   }
 }
 
@@ -1296,7 +1424,8 @@ function stepZones(w: World): void {
     const z = w.zones[k]!
     const o = w.fighters[z.owner]!
     if (z.t <= 0) {
-      blastAt(w, o, z.x, z.y, z.z, z.r, z.dmg, z.kb, z.up, z.stun, z.fall, z.burn, z.pull, z.solo ? z.hit : undefined, z.elem, z.crater)
+      if (z.pull > 0 && !z.solo) windPulse(w, o, z)
+      else blastAt(w, o, z.x, z.y, z.z, z.r, z.dmg, z.kb, z.up, z.stun, z.fall, z.burn, z.pull, z.solo ? z.hit : undefined, z.elem, z.crater)
       z.left -= 1
       z.t = z.every
     } else z.t -= 1

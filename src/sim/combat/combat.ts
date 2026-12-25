@@ -113,7 +113,11 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   else if (f.act === ACT.NONE) f.combo = 0
   if (f.lastHitT > 0) f.lastHitT -= 1
   juggleTick(f)
-  comboTick(w, f, pressed)
+  {
+    // the move keys as a direction in the world, for the slip out of a combo
+    const c = cos(yaw), s = sin(yaw)
+    comboTick(w, f, pressed, i.mx * c + i.mz * -s, -i.mx * s - i.mz * c)
+  }
   const hasMoves = movesOf(f) !== undefined
   if (f.act !== ACT.ATTACK) {
     if (pressed & BTN.LIGHT) f.bufL = f.follow ? 40 : MOVES.buffer

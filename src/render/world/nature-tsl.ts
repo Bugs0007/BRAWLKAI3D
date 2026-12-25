@@ -1,5 +1,6 @@
 // The TSL functions this scenery uses, typed loosely: the strict three.js types do not cover graphs built from helper functions.
 import * as TSL from 'three/tsl'
+import { WORLD_K } from '../../sim/level/scale'
 
 // biome-ignore lint: see above
 export type N = any
@@ -7,7 +8,8 @@ type F = (...a: N[]) => N
 export const abs = TSL.abs as unknown as F
 export const atan = TSL.atan as unknown as F
 export const attribute = TSL.attribute as unknown as F
-export const cameraPosition = TSL.cameraPosition as unknown as N
+/** positionWorld and cameraPosition are in map units here: the scenery is drawn in a group that is scaled by WORLD_K */
+export const cameraPosition = (TSL.cameraPosition as unknown as N).div(WORLD_K)
 export const cameraWorldMatrix = TSL.cameraWorldMatrix as unknown as N
 export const clamp = TSL.clamp as unknown as F
 export const cos = TSL.cos as unknown as F
@@ -23,7 +25,7 @@ export const mix = TSL.mix as unknown as F
 export const normalWorldGeometry = TSL.normalWorldGeometry as unknown as N
 export const normalize = TSL.normalize as unknown as F
 export const positionLocal = TSL.positionLocal as unknown as N
-export const positionWorld = TSL.positionWorld as unknown as N
+export const positionWorld = (TSL.positionWorld as unknown as N).div(WORLD_K)
 export const pow = TSL.pow as unknown as F
 export const reflect = TSL.reflect as unknown as F
 export const sin = TSL.sin as unknown as F

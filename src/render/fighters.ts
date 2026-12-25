@@ -13,6 +13,7 @@ import { ctrlParams } from '../sim/movement/flow'
 import { raycast } from '../sim/physics/geom'
 import { groundProbe } from '../sim/physics/controller'
 import { Animator } from './char/animator'
+import { padTicks } from '../sim/level/flowlines'
 import { Actor, ACTORS } from './char/actor'
 import { Ragdoll } from './char/ragdoll'
 import { FormLook } from './char/form-look'
@@ -272,8 +273,13 @@ export class FighterViews {
         v.anim.groundAt = (x, z) => v.wall > 0 ? v.root.position.y : groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y
       }
       v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : null)
+      if (v.anim instanceof Actor) {
+        const q = world.living.rides?.on.find(r => r.f === f.id && r.kind === 0)
+        v.anim.ride = q ? q.at / padTicks(world.level.pads![q.i]!) : -1
+      }
       if (this.clips) v.anim.update(f, this.clips, dt)
       v.form?.update(f, dt)
+      this.hideHead(v, f.id === this.headless)
       // forms and giant avatars grow over some frames
       v.size += (bodyScale(f) - v.size) * (1 - Math.exp(-dt * 6))
       v.root.scale.setScalar(v.size * v.heroScale)
@@ -318,6 +324,29 @@ export class FighterViews {
   }
 
   /** Drawn body size of a fighter (forms and giants grow). */
+  /** the fighter whose eyes the camera looks through: his head is not drawn. -1: nobody */
+  headless = -1
+
+  private headBone(v: View): THREE.Object3D | undefined {
+    return v.anim.bone(v.anim instanceof Actor ? 'Head' : 'head')
+  }
+
+  /** World matrix of the head joint. False: the model is not there yet. */
+  headOf(i: number, out: THREE.Matrix4): boolean {
+    const b = this.views[i] && this.headBone(this.views[i]!)
+    if (!b) return false
+    b.updateWorldMatrix(true, false)
+    out.copy(b.matrixWorld)
+    return true
+  }
+
+  /** Hair and face hang on the head joint: they shrink into it. The parts of a power-up form (crowns) go too. */
+  private hideHead(v: View, hide: boolean): void {
+    const b = this.headBone(v)
+    if (b && hide === b.scale.x > 0.5) b.scale.setScalar(hide ? 0.001 : 1)
+    if (v.form) v.form.shownTo(!hide)
+  }
+
   sizeOf(i: number): number {
     return this.views[i]?.size ?? 1
   }

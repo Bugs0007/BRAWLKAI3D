@@ -9,7 +9,7 @@ import { restoreSolids, stepSolids } from './level/landmarks'
 import { stepRocks, type Rock } from './abilities/rocks'
 import { killFighter, startBody, combatPost, combatPre, deadTick, makeOrbs, stepWorldCombat, type Orb, type Proj } from './combat/combat'
 import type { Dragon } from './abilities/dragon'
-import { bufferSkill, stepAbilitiesWorld, initAbilities, type Shot, type Zone } from './abilities/engine'
+import { bufferSkill, stepAbilitiesWorld, initAbilities, smashDown, type Shot, type Zone } from './abilities/engine'
 import { combat as CT, ticks } from './combat/tuning'
 import { ACT } from './fighter'
 import type { SimEvent } from './events'
@@ -17,6 +17,7 @@ import { createFighter, type Fighter } from './fighter'
 import { hashState } from './hash'
 import type { Intent } from './input'
 import { BTN, NO_INPUT } from './input'
+import { padInput } from './level/flowlines'
 import { greybox, type Level } from './level/greybox'
 import { makeLiving, stepLiving, type Living } from './level/living'
 import { loadLevel } from './level/registry'
@@ -153,9 +154,14 @@ export function step(w: World, intents: readonly Intent[]): void {
       continue
     }
     const falls = f.falls
-    stepFighter(w, f, combatPre(w, f, raw))
+    stepFighter(w, f, combatPre(w, f, padInput(w, f, raw)))
     f.prevButtons = raw.buttons // combat edges use the unmasked buttons
     combatPost(w, f, falls)
+  }
+  // landing smashes hit everybody near
+  for (const f of w.fighters) if (f.dive > 0 && f.state !== 'pound') {
+    smashDown(w, f, f.dive)
+    f.dive = 0
   }
   stepBodies(w)
   stepWorldCombat(w)

@@ -1,4 +1,5 @@
 // Larger see-through shapes: wind and shield shells, tornado and aura funnels, beams, suns, water arms.
+import { EYE, inEye } from './cards'
 import * as THREE from 'three/webgpu'
 import { at4, dirUv, Inst, local, nz, nzv, premul, toCam, toCamLen, uSun, uTime, type Nd, tsl } from './gpu'
 import type { Pal, RGB } from './palette'
@@ -84,6 +85,7 @@ function shellMat(): THREE.MeshBasicNodeMaterial {
 export class Shells {
   readonly inst = new Inst(new THREE.SphereGeometry(1, 40, 26), ['hP', 'hQ', 'hF', 'hA', 'hB'], 40, shellMat(), 4)
   now(kind: number, x: number, y: number, z: number, r: number, pal: Pal, alpha = 1, age = 0, seed = 0, fx = 0, fy = 0, fz = -1, flash = 0): void {
+    if (EYE.on && Math.hypot(x - EYE.x, y - EYE.y, z - EYE.z) < r + 0.15) return
     put(this.inst, [x, y, z, r, kind, age, seed, alpha, fx, fy, fz, flash, ...pal.core, 0, ...pal.edge, 0])
   }
 }
@@ -155,6 +157,7 @@ const tubeGeo = new THREE.CylinderGeometry(1, 1, 1, 36, 26, true)
 export class Funnels {
   readonly inst = new Inst(tubeGeo, ['fP', 'fQ', 'fS', 'fA', 'fB'], 40, funnelMat(), 3)
   now(kind: number, x: number, y: number, z: number, r: number, h: number, pal: Pal, seed: number, alpha = 1, spin = 1, twist = 1.2, sway = 0.3, erode = 0): void {
+    if (EYE.on && kind === FUNNEL.AURA && inEye(x, y, z, r + 0.2)) return
     put(this.inst, [x, y, z, r, h, kind, seed, alpha, spin, twist, sway, erode, ...(kind === FUNNEL.AURA ? pal.mid : pal.core), 0, ...(kind === FUNNEL.COLUMN ? pal.mid : pal.edge), 0])
   }
 }
@@ -388,6 +391,7 @@ function barMat(): THREE.MeshBasicNodeMaterial {
 export class Bars {
   readonly inst = new Inst(new THREE.PlaneGeometry(1, 1), ['gP', 'gQ', 'gA'], 32, barMat(), 10)
   now(x: number, y: number, z: number, w: number, hp: number, lag: number, form: number, color: RGB, fade = 1): void {
+    if (EYE.on && inEye(x, y, z, 0.8)) return
     put(this.inst, [x, y, z, w, hp, lag, form, fade, ...color, 0])
   }
 }

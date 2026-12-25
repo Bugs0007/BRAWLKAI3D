@@ -14,7 +14,7 @@ import type { Nav } from './nav'
 
 /** A destructible structure: boxes of one material each, cut into chunks when the world is created. */
 export type StructDef = { name: string; parts: { mat: MaterialId; x: number; y: number; z: number; hx: number; hy: number; hz: number; fixed?: boolean }[] }
-export type Level = { name: string; geo: Geo; spawns: V3[]; labels: { text: string; at: V3 }[]; living: LevelLiving; structures?: StructDef[]; /** wind pads and slide rails, see flowlines.ts */ pads?: Pad[]; rails?: Rail[]; /** islands and waypoints for bots */ nav?: Nav; /** power orb places [x, z]; the default is in combat-tuning.json */ orbs?: [number, number][]; /** permanent boxes that can break, see landmarks.ts */ landmarks?: Landmarks; /** set on finished maps: the sky and light preset. The renderer then draws the full scenery (src/render/world). Not used by the sim. */ mood?: 'golden' | 'day' | 'night' }
+export type Level = { name: string; geo: Geo; spawns: V3[]; labels: { text: string; at: V3 }[]; living: LevelLiving; structures?: StructDef[]; /** wind pads and slide rails, see flowlines.ts */ pads?: Pad[]; rails?: Rail[]; /** islands and waypoints for bots */ nav?: Nav; /** power orb places [x, z]; the default is in combat-tuning.json */ orbs?: [number, number][]; /** permanent boxes that can break, see landmarks.ts */ landmarks?: Landmarks; /** set on finished maps: the sky and light preset. The renderer then draws the full scenery (src/render/world). Not used by the sim. */ mood?: 'golden' | 'day' | 'night'; /** this level is a copy, k times larger, of raw (scale.ts) */ k?: number; raw?: Level }
 
 export const PIT = { x0: -6, x1: 6, z0: -40, z1: -24, depth: -40 }
 

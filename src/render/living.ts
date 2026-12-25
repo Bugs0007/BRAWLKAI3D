@@ -68,13 +68,13 @@ export class LivingView {
       }
     }
     // solids: move, hide when gone. Solids raised in play (rock, ice) are drawn by fx/livingfx.ts.
-    const obbs = world.geo.obbs
+    const obbs = world.geo.obbs, k = world.level.k ?? 1
     for (let i = 0; i < this.static0; i++) {
       const b = obbs[i]!
       if (b.chunk) continue
       const mesh = this.arena.obbMeshes[i]
       if (!mesh) continue
-      mesh.position.set(b.c.x, b.c.y, b.c.z)
+      mesh.position.set(b.c.x / k, b.c.y / k, b.c.z / k)
       mesh.visible = b.c.y > -500
     }
     // props

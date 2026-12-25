@@ -73,7 +73,9 @@ export function newStruct(w: World, name: string): number {
 /** Add a box of material in a structure; it is cut into chunks of at most 4 leaf sizes. Returns chunk count. */
 export function addBox(w: World, st: number, mat: MaterialId, cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, fixed = false): number {
   const mi = matIndex(mat)
-  const start = MAT[mi]!.leaf * 4
+  // in a world that is k times larger a wall has the same number of pieces and falls after the same number of blows
+  const large = w.level.k ?? 1
+  const start = MAT[mi]!.leaf * 4 * large
   const nx = Math.max(1, Math.round((2 * hx) / start))
   const ny = Math.max(1, Math.round((2 * hy) / start))
   const nz = Math.max(1, Math.round((2 * hz) / start))
@@ -87,7 +89,7 @@ export function addBox(w: World, st: number, mat: MaterialId, cx: number, cy: nu
         const x = cx - hx + sx * (2 * i + 1)
         const y = cy - hy + sy * (2 * j + 1)
         const z = cz - hz + sz * (2 * k + 1)
-        const hp = hpOf(mi, sx, sy, sz)
+        const hp = hpOf(mi, sx, sy, sz) / (large * large * large)
         const ground = terrainAt(w.geo.hf, x, z)?.h ?? -1e9
         const anchored = fixed || y - sy <= ground + 0.06
         w.phys.structs[st]!.vol += 8 * sx * sy * sz
@@ -151,7 +153,7 @@ export function fracture(w: World, i: number): boolean {
         const x = px - c.hx + hx * (2 * a + 1)
         const y = py - c.hy + hy * (2 * b + 1)
         const z = pz - c.hz + hz * (2 * d + 1)
-        const maxHp = hpOf(mat, hx, hy, hz)
+        const maxHp = hpOf(mat, hx, hy, hz) / ((w.level.k ?? 1) * (w.level.k ?? 1) * (w.level.k ?? 1))
         const id = addChunk(w, { mat, x, y, z, hx, hy, hz, hp: maxHp * ratio, maxHp, struct: st, anchored: anchored && y - hy <= bottom + 1e-6, burn })
         if (g) g.chunks.push(id) // the pieces keep falling
       }

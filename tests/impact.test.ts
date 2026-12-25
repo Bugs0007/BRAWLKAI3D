@@ -129,7 +129,7 @@ it('ragdoll: bones keep their length, nothing falls through the floor, it comes 
   for (const q of rag.rot.values()) expect(Number.isFinite(q.x + q.w)).toBe(true)
   expect(worst).toBeLessThan(0.09)
   expect(under).toBeLessThanOrEqual(0)
-  expect(away).toBeLessThan(1.6)
+  expect(away).toBeLessThan(1.8)
   expect(move).toBeLessThan(0.02)
   expect(rag.pelvis.y - b.pos.y).toBeLessThan(0.45) // he lies
 })

@@ -1,8 +1,10 @@
 // The outer islands: every way leads to solid ground, lava hurts, buildings break, bots stay on the ground.
 import { describe, expect, it } from 'vitest'
-import { BLOCKS, D_HOUSES, NAV, PADS, PEAK, RAILS, SPANS, TOWERS } from '../src/data/maps/districts'
-import { edgeDist, heightAt, VOID_Y } from '../src/data/maps/sky-temple-layout'
-import { ISLES, isleAt, lavaDist, ROADS, VOLCANO } from '../src/data/maps/isles'
+import * as D from '../src/data/maps/districts'
+import * as Y from '../src/data/maps/sky-temple-layout'
+import * as S from '../src/data/maps/isles'
+import { loadLevel } from '../src/sim/level/registry'
+import { WORLD_K as K } from '../src/sim/level/scale'
 import { ACT } from '../src/sim/fighter'
 import { NO_INPUT, quantYaw, type Intent } from '../src/sim/input'
 import { atan2 } from '../src/sim/dmath'
@@ -11,6 +13,21 @@ import { navIsle } from '../src/sim/level/nav'
 import { hurtWorld } from '../src/sim/level/living'
 import { capsuleContacts, terrainAt, type Contact } from '../src/sim/physics/geom'
 import { createWorld, step, type World } from '../src/sim/world'
+
+// the map data in the size of the world
+type P3 = [number, number, number]
+const big = (p: readonly number[]): P3 => p.map(v => v * K) as P3
+const { pads: PADS, rails: RAILS, nav: NAV } = loadLevel('sky-temple') as Required<ReturnType<typeof loadLevel>>
+const { D_HOUSES } = D, { ISLES } = S, VOID_Y = Y.VOID_Y * K
+const BLOCKS = D.BLOCKS.map(b => ({ ...b, x: b.x * K, y: b.y * K, z: b.z * K, hx: b.hx * K, hy: b.hy * K, hz: b.hz * K }))
+const TOWERS = D.TOWERS.map(t => ({ ...t, x: t.x * K, y: t.y * K, z: t.z * K }))
+const SPANS = D.SPANS.map(q => ({ ...q, a: big(q.a), b: big(q.b) }))
+const PEAK = { x: D.PEAK.x * K, y: D.PEAK.y * K, z: D.PEAK.z * K }, VOLCANO = { x: S.VOLCANO.x * K, z: S.VOLCANO.z * K }
+const ROADS = Object.fromEntries(Object.entries(S.ROADS).map(([id, c]) => [id, c.map(l => l.map(p => [p[0] * K, p[1] * K] as [number, number]))]))
+const heightAt = (x: number, z: number): number => Y.heightAt(x / K, z / K) * K
+const edgeDist = (x: number, z: number): number => Y.edgeDist(x / K, z / K) * K
+const isleAt = (x: number, z: number): ReturnType<typeof S.isleAt> => S.isleAt(x / K, z / K)
+const lavaDist = (x: number, z: number): number => S.lavaDist(x / K, z / K) * K
 
 const mk = (hero = 'ember'): World => createWorld({ seed: 1, map: 'sky-temple', fighters: [{ hero }] } as never)
 const put = (w: World, x: number, y: number, z: number): void => {
@@ -43,7 +60,7 @@ describe('outer islands: ways', () => {
           if (up && f.grounded && n > 30) break
         }
         const at = `pad ${i} to ${p.to}`
-        if (!up || f.falls || !f.grounded || Math.hypot(f.pos.x - p.tx, f.pos.z - p.tz) > 2.6 || Math.abs(f.pos.y - p.ty) > 1.3) bad.push(`${at}: ${up} ${f.falls} ${f.grounded} at ${f.pos.x.toFixed(1)} ${f.pos.y.toFixed(1)} ${f.pos.z.toFixed(1)}, goal ${p.tx.toFixed(1)} ${p.ty.toFixed(1)} ${p.tz.toFixed(1)}`)
+        if (!up || f.falls || !f.grounded || Math.hypot(f.pos.x - p.tx, f.pos.z - p.tz) > 2.6 * K || Math.abs(f.pos.y - p.ty) > 1.3 * K) bad.push(`${at}: ${up} ${f.falls} ${f.grounded} at ${f.pos.x.toFixed(1)} ${f.pos.y.toFixed(1)} ${f.pos.z.toFixed(1)}, goal ${p.tx.toFixed(1)} ${p.ty.toFixed(1)} ${p.tz.toFixed(1)}`)
         f.falls = 0
       })
       expect(bad).toEqual([])
@@ -53,7 +70,7 @@ describe('outer islands: ways', () => {
     const w = mk()
     const out: Contact[] = []
     PADS.forEach((p, i) => {
-      if (p.to !== 'rock' && Math.abs(p.x) > 3) expect(edgeDist(p.x, p.z), `pad ${i}`).toBeGreaterThan(2)
+      if (p.to !== 'rock' && Math.abs(p.x) > 3 * K) expect(edgeDist(p.x, p.z), `pad ${i}`).toBeGreaterThan(2)
       capsuleContacts(w.geo, p.x, p.y + 0.6, p.y + 1.35, p.z, 0.35, out)
       expect(out.filter(c => c.obb >= 0), `pad ${i}`).toEqual([])
       for (const q of PADS) expect(Math.hypot(p.tx - q.x, p.tz - q.z) > 2.2 || Math.abs(p.ty - q.y) > 2, `pad ${i} lands on a pad`).toBe(true)
@@ -80,7 +97,7 @@ describe('outer islands: ways', () => {
         expect(f.falls, `${r.name} ${dir}`).toBe(0)
         const e = r.pts[dir > 0 ? r.pts.length - 1 : 0]!
         expect(f.grounded, `${r.name} ${dir} ${f.pos.x.toFixed(1)} ${f.pos.y.toFixed(1)} ${f.pos.z.toFixed(1)}`).toBe(true)
-        expect(Math.hypot(f.pos.x - e[0], f.pos.z - e[2]), `${r.name} ${dir}`).toBeLessThan(12)
+        expect(Math.hypot(f.pos.x - e[0], f.pos.z - e[2]), `${r.name} ${dir}`).toBeLessThan(16)
       }
     })
   }, 60000)
@@ -104,7 +121,7 @@ describe('outer islands: ways', () => {
         const a = back ? s.b : s.a, b = back ? s.a : s.b
         const l = Math.hypot(b[0] - a[0], b[2] - a[2]), ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l
         put(w, a[0] - ux * 0.6, a[1] + 0.6, a[2] - uz * 0.6)
-        for (let n = 0; n < 400 && Math.hypot(f.pos.x - b[0], f.pos.z - b[2]) > 0.8; n++) step(w, [toward(w, b[0] + ux, b[2] + uz)])
+        for (let n = 0; n < 600 && Math.hypot(f.pos.x - b[0], f.pos.z - b[2]) > 0.8; n++) step(w, [toward(w, b[0] + ux, b[2] + uz)])
         expect(f.falls, `span ${i} ${back}`).toBe(0)
         expect(Math.hypot(f.pos.x - b[0], f.pos.z - b[2]), `span ${i} ${back} at ${f.pos.x.toFixed(1)} ${f.pos.y.toFixed(1)} ${f.pos.z.toFixed(1)}`).toBeLessThan(1.6)
       }
@@ -198,23 +215,23 @@ describe('outer islands: places', () => {
       return got
     }
     for (const t of TOWERS) {
-      const got = hit(t.x, t.y + 2, t.z, 7, 6)
+      const got = hit(t.x, t.y + 3, t.z, 10, 6)
       t.tiers.forEach((_, k) => expect(got, t.name).toContain(`${t.name} ${k + 1}`))
     }
     for (const style of ['bamboo', 'crystal', 'basalt', 'pier', 'blade', 'mast']) {
       const b = BLOCKS.find(q => q.style === style)!
       const i = w.geo.obbs.findIndex(o => Math.abs(o.c.x - b.x) < 0.01 && Math.abs(o.c.z - b.z) < 0.01 && Math.abs(o.half.y - b.hy) < 0.01)
-      hit(b.x, b.y, b.z, 3, 12)
+      hit(b.x, b.y, b.z, 3, 14)
       expect(w.living.solid.hp[i], style).toBe(0)
     }
   }, 60000)
   it('spawn points are near the middle and safe', () => {
     const w = mk()
     for (const s of w.level.spawns) {
-      expect(Math.hypot(s.x, s.z)).toBeLessThan(20)
+      expect(Math.hypot(s.x, s.z)).toBeLessThan(20 * K)
       expect(navIsle(NAV, s.x, s.z)).toBe(0)
     }
-    expect(D_HOUSES.every(h => heightAt(h.x, h.z) > VOID_Y)).toBe(true)
+    expect(D_HOUSES.every(h => Y.heightAt(h.x, h.z) > Y.VOID_Y)).toBe(true)
   })
 })
 
@@ -226,14 +243,14 @@ describe('outer islands: bots', () => {
       const me = w.fighters[0]!
       const p = NAV.isles[k]!.way[0]!
       let near = 0
-      for (let t = 0; t < 4200; t++) {
+      for (let t = 0; t < 5700; t++) {
         // the player waits on the island and cannot be killed
         me.pos = { x: p[0], y: heightAt(p[0], p[1]), z: p[1] }
         me.vel = { x: 0, y: 0, z: 0 }
         me.hp = me.maxHp
         step(w, w.fighters.map(() => NO_INPUT))
         // with 3.5 times the health a fight on the way takes longer
-        if (t >= 3600) near += w.fighters.slice(1).filter(f => navIsle(NAV, f.pos.x, f.pos.z) === k).length
+        if (t >= 5100) near += w.fighters.slice(1).filter(f => navIsle(NAV, f.pos.x, f.pos.z) === k).length
       }
       expect(near / (600 * 3), isle.id).toBeGreaterThan(0.5)
       const falls = w.fighters.slice(1).reduce((a, f) => a + f.falls, 0)

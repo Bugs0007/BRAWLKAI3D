@@ -185,6 +185,7 @@ export type Fighter = {
   // air combat
   hang: number // ticks held in the air (attack, cast, air combo)
   hangY: number // the height to hold
+  dive: number // 0 no, 1 smash dive (landing smash): the way is in modeX/Y/Z. After the landing: height of the fall for one tick
   hangN: number // ticks of own air hold used since the last ground contact
   follow: number // victim id + 1 while flying up after a launch, else 0
   followT: number
@@ -258,6 +259,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     hang: 0,
     hangY: 0,
     hangN: 0,
+    dive: 0,
     follow: 0,
     followT: 0,
     strN: 0,

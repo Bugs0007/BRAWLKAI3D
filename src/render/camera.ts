@@ -22,6 +22,8 @@ export class CameraRig {
   private dip = 0
   private dipV = 0
   private punchFov = 0
+  /** 0..1: slow motion; the lens moves in */
+  slow = 0
   private vy = 0
   private roll = 0
   private lastYaw: number | null = null
@@ -86,6 +88,19 @@ export class CameraRig {
   /** Dash, blink, launch: a short wide-angle punch, degrees. */
   punch(deg: number): void {
     this.punchFov = Math.max(this.punchFov, deg * (0.35 + 0.65 * this.feel))
+  }
+
+  readonly baseFov = cameraSpec.fov
+
+  /** A cut: the next picture starts at the new place, nothing glides over. */
+  cut(): void {
+    this.hasPivot = false
+    this.lastYaw = null
+    this.dist = this.distance
+    this.dip = this.dipV = this.blocked = this.trauma = this.tremor = this.punchFov = this.roll = 0
+    this.frameQ.identity()
+    this.kickV.set(0, 0, 0)
+    this.kickNow.set(0, 0, 0)
   }
 
   zoom(delta: number): void {
@@ -220,7 +235,7 @@ export class CameraRig {
     const near = wallHit && this.dist > free - 0.25 ? Math.min(this.dist - 0.8, this.dist - free + 0.2) : 0
     this.near = Math.max(0.08, near)
     this.punchFov *= Math.exp(-6 * dt)
-    const fovWant = cameraSpec.fov + cameraSpec.fov_sprint_add * fast + this.punchFov
+    const fovWant = cameraSpec.fov + cameraSpec.fov_sprint_add * fast + this.punchFov - 7 * this.slow * this.feel
     this.fov += (fovWant - this.fov) * (1 - Math.exp((this.punchFov < -0.5 ? -26 : -10) * dt))
     if (Math.abs(this.camera.fov - this.fov) > 0.01 || Math.abs(this.camera.near - this.near) > 0.001) {
       this.camera.near = this.near

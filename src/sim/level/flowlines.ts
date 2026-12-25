@@ -2,6 +2,8 @@
 // A ride holds the fighter on its line until he lands, jumps off, uses a Shift move, attacks or gets hit.
 // Deterministic: the line is a function of the tick count. State: Living.rides (only on maps that have pads or rails).
 import { ACT, type Fighter } from '../fighter'
+import { BTN, type Intent } from '../input'
+import { startDive } from '../movement/flow'
 import type { World } from '../world'
 
 /** A wind pad: stand on it and fly to (tx, ty, tz). ty is the ground there. isle: name of the place it leads to. */
@@ -9,7 +11,7 @@ export type Pad = { x: number; y: number; z: number; r: number; tx: number; ty: 
 /** A rail: a chain of points. It carries in the direction you move along it. */
 export type Rail = { name: string; pts: [number, number, number][]; speed: number; look: 'rope' | 'chain' | 'ice' | 'vine' }
 /** kind 0 pad, 1 rail. at: ticks (pad) or metres along the rail. dir: 1 or -1 along the rail. */
-export type Ride = { f: number; kind: number; i: number; at: number; dir: number; jumps: number; ox: number; oz: number }
+export type Ride = { f: number; kind: number; i: number; at: number; dir: number; jumps: number; ox: number; oz: number; /** he wants to end the flight with a smash */ dive?: boolean }
 export type Rides = { on: Ride[]; /** ticks until a fighter can ride again, per fighter */ wait: number[] }
 
 const PG = 27 // gravity of the arc
@@ -57,6 +59,15 @@ export function railAt(r: Rail, d: number): [number, number, number, number, num
 
 export const makeRides = (n: number): Rides => ({ on: [], wait: Array.from({ length: n }, () => 0) })
 export const riding = (w: World, f: Fighter): Ride | undefined => w.living.rides?.on.find(r => r.f === f.id)
+
+/** On a wind pad flight the attack keys and C mean one thing: come down as a smash. They do not end the flight. */
+export function padInput(w: World, f: Fighter, i: Intent): Intent {
+  const q = riding(w, f)
+  if (!q || q.kind !== 0) return i
+  const keys = BTN.LIGHT | BTN.HEAVY | BTN.CROUCH
+  if (i.buttons & ~f.prevButtons & keys && q.at > 8) q.dive = true
+  return i.buttons & keys ? { ...i, buttons: i.buttons & ~keys } : i
+}
 
 const free = (f: Fighter): boolean => f.act === ACT.NONE && f.fly === 0 && (f.state === 'air' || f.state === 'ground' || f.state === 'slide' || f.state === 'roll')
 
@@ -110,6 +121,10 @@ function carry(w: World, f: Fighter, q: Ride): boolean {
   if (q.kind === 0) {
     const p = w.level.pads![q.i]!
     const T = padTicks(p)
+    if (q.dive && q.at > T * 0.52 && f.state === 'air') {
+      startDive(w, f, { x: p.tx, y: p.ty, z: p.tz })
+      return false
+    }
     if (f.state !== 'air' || f.airJumps < q.jumps || (f.grounded && q.at > 4) || q.at >= T + 30) return false
     // the speed that puts him on the line at the next tick; his keys can push him a little to the side near the end
     const [x, y, z] = padAt(p, q.at + 1)

@@ -300,9 +300,29 @@ export class FighterFx {
           v.dust(e.x, e.y, e.z, 0.4)
           break
         case 'pound':
-          v.slam(e.x, e.y, e.z, pal.kind === 'earth' ? 2.4 : 1.7, pal.kind === 'earth' || pal.kind === 'air' ? undefined : pal)
+          if (e.a > 3.4) {
+            // a smash from high up: a wall of the element runs out, stones fly
+            const k = Math.min(1, (e.a - 3) / 3)
+            if (pal.kind === 'fire') this.atk.wave(e.x, e.y, e.z, 0.6, e.a, 0.32, 0.6, 1 + k)
+            v.shell(e.x, e.y + 0.4, e.z, e.a * 0.75, pal, 0.3)
+            v.groundRing(e.x, e.y, e.z, e.a * 1.1, pal, 0.4)
+            v.pebbles(e.x, e.y, e.z, 10 + 10 * k, 7 + 4 * k, 0.12 + 0.06 * k)
+            v.dust(e.x, e.y, e.z, 1 + k)
+            h.flash(e.x, e.y + 0.8, e.z, pal.light, 60 + 60 * k, 10, 0.4)
+            h.punch = Math.max(h.punch, 0.5 + 0.3 * k)
+          }
+          v.slam(e.x, e.y, e.z, (pal.kind === 'earth' ? 2.4 : 1.7) + Math.max(0, e.a - 3) * 0.5, pal.kind === 'earth' || pal.kind === 'air' ? undefined : pal)
           v.pieces(e.x, e.y + 0.3, e.z, 0.6, pal, 0, 0.6, 0)
           h.punch = Math.max(h.punch, 0.35)
+          break
+        case 'slip':
+          // out of the hands of the enemy: the element flashes where he was
+          v.shell(e.x, e.y + 1, e.z, 1.3, pal, 0.22)
+          v.pieces(e.x, e.y + 1, e.z, 0.8, pal, 0, 0.3, 0)
+          for (let k = 0; k < 3; k++) v.swirl(e.x, e.y + 0.5 + k * 0.5, e.z, 0.7 + k * 0.15, pal, 0.3, true, 0.08)
+          break
+        case 'gust':
+          if (R() < 0.5) v.swirl(e.x, e.y, e.z, 0.7, e.a === 2 ? WATER : AIR, 0.25, true, 0.06)
           break
         case 'groundbounce':
           v.slam(e.x, e.y, e.z, 1.2)

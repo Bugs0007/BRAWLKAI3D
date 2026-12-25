@@ -422,7 +422,7 @@ class Sound {
   }
 
   /** Music down for a moment, so the hit has the room for itself. */
-  private room(sec: number, to = 0.3): void {
+  room(sec: number, to = 0.3): void {
     const c = this.synth?.ctx
     if (!c) return
     const t = c.currentTime, g = this.duck.gain
@@ -648,7 +648,8 @@ class Sound {
           sfx.thud(s, o, Math.min(0.55, e.a / 16))
           break
         case 'pound':
-          sfx.whoosh(s, o, 1)
+          sfx.smash(s, o, Math.min(1, 0.35 + (e.a - 3) * 0.22))
+          sfx.crumble(s, o, Math.min(1, 0.3 + (e.a - 3) * 0.2))
           break
         case 'ko':
           sfx.ko(s, o)

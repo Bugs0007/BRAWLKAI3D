@@ -301,6 +301,62 @@ function airMove(c: Ctx, control: number, target: number): void {
   capSpeed(c)
 }
 
+const DIVE = { wind: 8, reach: 13, speed: 40 } as const
+/**
+ * The landing smash. A short wind in the air, then the whole body goes down like a comet. With an enemy in front and below
+ * it goes to him, else to where the fighter looks. to: a fixed place (end of a wind pad flight).
+ */
+export function startDive(w: World, f: Fighter, to?: { x: number; y: number; z: number }): void {
+  setState(f, 'pound')
+  let q = to
+  const fx = -sin(f.aimYaw), fz = -cos(f.aimYaw)
+  const r = to ? 15 : DIVE.reach
+  const mx = to ? to.x : f.pos.x, mz = to ? to.z : f.pos.z
+  let best = r
+  for (const e of w.fighters) {
+    if (e === f || e.team === f.team || e.act === ACT.DEAD || e.pos.y > f.pos.y - 1) continue
+    const dx = e.pos.x - mx, dz = e.pos.z - mz
+    const d = Math.sqrt(dx * dx + dz * dz)
+    if (d >= best || (!to && d > 2.5 && (dx * fx + dz * fz) / d < 0.6)) continue
+    best = d
+    q = { x: e.pos.x + e.vel.x * 0.25, y: e.pos.y, z: e.pos.z + e.vel.z * 0.25 }
+  }
+  const drop = q ? f.pos.y - q.y : 8
+  // no target: down and a little ahead. The way is never flatter than 30 degrees
+  let dx = q ? q.x - f.pos.x : fx * drop * 0.25
+  let dz = q ? q.z - f.pos.z : fz * drop * 0.25
+  const h = Math.sqrt(dx * dx + dz * dz)
+  const flat = Math.max(1, h / Math.max(0.5, drop * 1.7))
+  if (!to) {
+    dx /= flat
+    dz /= flat
+  }
+  const l = Math.sqrt(dx * dx + drop * drop + dz * dz) || 1
+  f.modeX = dx / l
+  f.modeY = -Math.abs(drop) / l
+  f.modeZ = dz / l
+  if (h > 0.5) f.facing = atan2(-dx, -dz)
+  f.airTopY = Math.max(f.pos.y, Math.min(f.airTopY, f.pos.y + 1))
+  f.vel.x *= 0.2
+  f.vel.z *= 0.2
+  f.vel.y = 3
+  f.gravMul = 1
+}
+
+function stepDive(c: Ctx): void {
+  const f = c.f
+  if (f.st < DIVE.wind) {
+    f.vel.y = 3 - f.st * 0.4
+    return
+  }
+  const v = Math.max(DIVE.speed, c.t.flow.ground_pound_speed)
+  f.vel.x = f.modeX * v
+  f.vel.y = f.modeY * v
+  f.vel.z = f.modeZ * v
+  // on the edge of a roof or a wall: go straight down
+  if (f.st > 90) f.modeX = f.modeZ = 0
+}
+
 function onAir(c: Ctx): void {
   const f = c.f
   const geo = c.w.geo
@@ -312,10 +368,7 @@ function onAir(c: Ctx): void {
     if (f.airJumps > 0) return airJump(c)
   }
   if (c.pressed & BTN.CROUCH && !groundProbe(geo, f.pos, c.p, 1.2)) {
-    setState(f, 'pound')
-    f.vel.x = 0
-    f.vel.z = 0
-    f.vel.y = -c.t.flow.ground_pound_speed
+    startDive(c.w, f)
     return
   }
   // jump cut on release, but never below the minimum jump height
@@ -1207,7 +1260,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
       else if (f.fly) onFly(c)
       else onAir(c)
       break
-    case 'pound': break
+    case 'pound': stepDive(c); break
     case 'wallrun': onWallRun(c); break
     case 'ledge': onLedge(c); break
     case 'firedash': onFireDash(c); break
@@ -1331,8 +1384,9 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
     f.hangN = 0
   }
 
-  if (f.pos.y < t.controller.kill_y && f.act === ACT.DEAD) f.corpse = 0 // the body is gone
-  else if (f.pos.y < t.controller.kill_y) {
+  const killY = t.controller.kill_y * (c.w.level.k ?? 1)
+  if (f.pos.y < killY && f.act === ACT.DEAD) f.corpse = 0 // the body is gone
+  else if (f.pos.y < killY) {
     emit(c, 'fall')
     f.pos.x = f.spawn.x
     f.pos.y = f.spawn.y
@@ -1360,9 +1414,11 @@ function land(c: Ctx): void {
   if (f.state === 'pound') {
     f.vel.x = 0
     f.vel.z = 0
-    f.landLag = 9
+    f.landLag = fall > 5 ? 13 : 9
     setState(f, 'ground')
-    emit(c, 'pound', t.flow.ground_pound_shock_radius)
+    // from high up the smash is wider (stepped in world.ts: it hits all enemies near)
+    emit(c, 'pound', t.flow.ground_pound_shock_radius + Math.min(3, Math.max(0, fall - 2) * 0.3))
+    f.dive = Math.max(1, fall)
     if (heroDef(f.hero).rocks) thump(c.w, f, f.pos.x, f.pos.z, 5)
     // the slam is an impact: it breaks and throws what is near (fall height = energy)
     hurtWorld(c.w, f.pos.x, f.pos.y + 0.3, f.pos.z, t.flow.ground_pound_shock_radius * 0.6, Math.min(60, 14 + fall * 2), f.element === 'earth' ? 3 : 0)

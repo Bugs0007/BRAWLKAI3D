@@ -3,10 +3,10 @@
 import { boomNode } from './arch-boom'
 import * as THREE from 'three/webgpu'
 import { GroundMap, nz } from './nature-common'
-import type { N } from './nature-tsl'
+import { positionWorld, type N } from './nature-tsl'
 import { marks, pushV } from './react-field'
 import { reactSurface } from './react-look'
-import { abs, attribute, cross, dot, float, inverseSqrt, max, mix, normalize, normalView, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, select, smoothstep, step, texture, time, uv, varying, vec2, vec3 } from 'three/tsl'
+import { abs, attribute, cross, dot, float, inverseSqrt, max, mix, normalize, normalView, normalWorldGeometry, positionLocal, positionView, positionViewDirection, select, smoothstep, step, texture, time, uv, varying, vec2, vec3 } from 'three/tsl'
 
 /** Texture layers. One texture repeat covers 2 m. */
 export const L = { PAINT: 0, WOOD: 1, PLANK: 2, PLASTER: 3, BLOCK: 4, STONE: 5, TILE: 6, BRICK: 7, CLOTH: 8, CRACK: 9, GOLD: 10, GLOW: 11 } as const

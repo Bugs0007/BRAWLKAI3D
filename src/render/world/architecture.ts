@@ -81,8 +81,9 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   group.name = 'architecture'
   reseed(11)
   const boom = new Boom(ctx.world)
-  boom.smoke = (...a) => chunkView()?.blowUp(...a)
-  boom.rubble = (...a) => chunkView()?.rubble(...a)
+  const K = ctx.live.level.k ?? 1
+  boom.smoke = (x, y, z, ...a) => chunkView()?.blowUp(x * K, y * K, z * K, ...a)
+  boom.rubble = (x, y, z, ...a) => chunkView()?.rubble(x * K, y * K, z * K, ...a)
   const mat = archMaterial()
   const batches = new Map<string, Batch>()
   const B = (r: string): Batch => {
@@ -190,7 +191,7 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   if (!windOut.empty) add(windOut, windMat, 'hanging out')
   if (banners.length) group.add(buildBanners(banners))
 
-  const collider = new BoxCollider(ctx.world)
+  const collider = new BoxCollider(ctx.live)
   return { group, obbMeshes, collidables: [collider], update: f => boom.update(f.dt), onEvents: (e, w) => boom.onEvents(e, w) }
 }
 

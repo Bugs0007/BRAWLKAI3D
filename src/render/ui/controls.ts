@@ -59,7 +59,7 @@ function padMap(): string {
 function touchList(): string {
   const rows: [string, string][] = [
     ['orb', 'Left thumb: move'], ['wave', 'Right side: drag to look'], ['fist', 'Light string'], ['smash', 'Heavy (hold to charge)'],
-    ['flight', 'Jump, double jump'], ['dash', 'Hold: hero movement'], ['ward', 'Hold: block'], ['earthride', 'Slide, ground pound'],
+    ['flight', 'Jump, double jump'], ['dash', 'Hold: hero movement'], ['ward', 'Hold: block'], ['earthride', 'Slide. In the air: smash'],
     ['burst', 'E and F: hold to grow'], ['slash', '1 2 attack, 3 4 defence'], ['star', 'Super: glows when ready'], ['dragon-fire', 'Dragon: glows when ready'],
     ['transform', 'Awaken: comes when power is full'], ['air', 'Drag a held button to aim'],
   ]

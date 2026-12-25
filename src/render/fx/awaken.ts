@@ -87,7 +87,7 @@ export class Awaken {
     const cam = Math.atan2(-h.view.z, -h.view.x) // where the camera stands: keep that side free
     const bx = h.view.x * 0.7, bz = h.view.z * 0.7 // light goes behind the hero, so he stays a clear shape
     const grow = Math.min(u, HUSH) / HUSH
-    const low = f.grounded || y - g < 1.2
+    const low = f.grounded || (y - g < 1.2 && !h.air(x, y, z))
 
     // the ground breaks in steps: each step a bigger net of cracks, lit from below
     const step = u >= 0.62 ? 4 : u >= 0.4 ? 3 : u >= 0.18 ? 2 : 1
@@ -221,7 +221,7 @@ export class Awaken {
     const pal = formPal(f.hero, lv, base)
     const big = 0.75 + lv * 0.25 // 1 .. 1.75
     const g = h.groundAt(x, z, y)
-    const low = y - g < 1.6
+    const low = y - g < 1.6 && !h.air(x, y, z)
     const cy = y + 1.1
     const bx = x + h.view.x * 0.8, bz = z + h.view.z * 0.8 // the flash stands behind him: a black shape in white light
     this.st.delete(f.id)

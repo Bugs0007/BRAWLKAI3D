@@ -46,7 +46,7 @@ export function controlsHtml(): string {
     ['WASD', 'Move'], ['LMB', 'Light string'], ['SPACE', 'Jump, double jump'], ['RMB', 'Heavy (hold to charge)'],
     ['SHIFT', 'Hold: hero movement (uses stamina)'], ['LMB LMB RMB', 'Launch into the air, then LMB'], ['CAPS', 'Hold: block (or X). In a combo: break free (45 power)'], ['T', 'Power bar full: transform'], ['E  F', 'Abilities (hold: they grow). Skills cost mana'],
     ['1  2', 'Attack skills'], ['R', 'Super (new with every form)'], ['3  4', 'Defence skills'], ['V', 'Element dragon / special'],
-    ['C', 'Slide, ground pound'], ['Q', 'Lock on an enemy (or middle mouse)'], ['WHEEL', 'Camera distance'],
+    ['C', 'Slide. In the air: landing smash'], ['Q', 'Lock on an enemy (or middle mouse)'], ['WHEEL', 'Camera distance'],
     ['M', 'Mute sound'], ['ESC', 'Pause, free the mouse'],
   ]
   return controlsTabs(`<div class="bk-keys">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`)

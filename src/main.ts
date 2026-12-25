@@ -6,6 +6,7 @@
 //   ?map=test-arena|greybox         map (default test-arena; labs use greybox)
 //   ?foe=<id>                       training dummy hero, or the second fighter in watch mode
 //   ?mode=watch&hero=a&foe=b&ko=3   watch two bots fight, with a film camera (src/render/director.ts)
+//      &cam=play|eyes|orbit|a|b start camera, &side=b the second fighter (play, eyes)
 //   ?mode=1v1|2v2|3v3|ffa           match mode (default 1v1; ffa uses ?n=3..8 fighters, default 4)
 //   ?mode=tutorial                  17 short lessons with a sparring partner (src/render/tutorial.ts)
 //   ?quality=high|medium|low        force a tier (else auto-detect, remembered)

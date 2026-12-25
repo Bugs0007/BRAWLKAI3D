@@ -409,12 +409,15 @@ export class Dragons {
       const g = h.groundAt(x, z, y - 0.9)
       if (a === 4) {
         // two dragons crash: a bigger ball, rings that stand across each other
-        v.shell(x, y, z, 7.5, pal, 0.7)
-        for (let k = 0; k < 3; k++) h.cards.ring.add(x, y, z, { life: 0.6 + k * 0.12, w0: 2, w1: 16 + k * 5, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: S(), ay: 0.4 + R(), az: S(), add: 0.6 })
-        v.energyBlast(x, y, z, 5.5, pal)
+        v.ballBurst(x, y, z, 5.6, pal)
+        if (!h.air(x, y, z)) for (let k = 0; k < 3; k++) h.cards.ring.add(x, y, z, { life: 0.6 + k * 0.12, w0: 2, w1: 16 + k * 5, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: S(), ay: 0.4 + R(), az: S(), add: 0.6 })
       }
-      v.shell(x, y, z, 4.4, pal, 0.5)
-      v.shell(x, y, z, 2.7, pal, 0.36)
+      const up = h.air(x, y - 0.5, z)
+      v.ballBurst(x, y, z, 3.6, pal, a !== 4)
+      if (up) {
+        h.punch = Math.max(h.punch, 0.8)
+        return
+      }
       v.groundRing(x, g, z, 7, pal, 0.6)
       h.cards.ring.add(x, y, z, { life: 0.5, w0: 1.5, w1: 13, a: pal.core, b: pal.edge, add: 0.5 })
       this.atk.column(x, g, z, pal, 1.8)

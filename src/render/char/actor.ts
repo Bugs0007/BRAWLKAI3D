@@ -34,7 +34,7 @@ export type Play = {
   /** set: the clip position follows this 0..1 value instead of time */
   at?: number
   once?: boolean
-  pose?: 'idle' | 'gait' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | MoveName
+  pose?: 'idle' | 'gait' | 'guard' | 'attack' | 'cast' | 'hold' | 'release' | 'win' | 'arc' | 'soar' | 'meteor' | MoveName
   /** seconds to fade from the last pose */
   fade: number
   /** feet stand on the ground: no sole goes under it */
@@ -61,7 +61,7 @@ export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Pl
     case 'rush':
     case 'wall_run':
     case 'wall_run_up':
-      return p('gait', 0.12, true)
+      return p('gait', 0.2, true)
     case 'crouch_enter':
     case 'crouch_idle':
     case 'crouch_exit':
@@ -70,41 +70,41 @@ export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Pl
       return crawl('Crouch_Fwd_Loop', 0.6, 2.4)
     case 'slide_in':
     case 'slide':
-      return p('slide', 0.09)
+      return p('slide', 0.16)
     case 'slide_out':
       return p('idle', 0.16, true)
     case 'icesurf':
-      return p('surf', 0.10)
+      return p('surf', 0.2)
     case 'earthride':
-      return p('ride', 0.10)
+      return p('ride', 0.2)
     case 'airball':
       return p('ball', 0.15)
     case 'jump':
-      return p(i.vy > 2.5 || t < 0.12 ? 'rise' : 'peak', t < 0.05 ? 0.07 : 0.22)
+      return p('arc', i.vy > 0 && t < 0.1 ? 0.12 : 0.22)
     case 'jump2':
     case 'wall_kick':
-      return p('tuck', 0.07)
+      return p('tuck', 0.12)
     case 'fall':
-      return p(i.vy < -7 ? 'fall' : 'peak', 0.22)
+      return p('arc', 0.26)
     case 'land_soft':
-      return p('idle', 0.10, true)
+      return p('idle', 0.22, true)
     case 'land_hard':
     case 'fly_land':
-      return t < 0.2 ? p('land', 0.05, true) : p('idle', 0.26, true)
+      return t < 0.17 ? p('land', 0.09, true) : p('idle', 0.42, true)
     case 'land_roll':
       return { clip: 'Roll', at: clamp(t / 0.5, 0, 1) * 0.8 + 0.08, once: true, fade: 0.05, ground: true }
     case 'pound_start':
-      return p('poundUp', 0.07)
+      return p('poundUp', 0.12)
     case 'pound_fall':
-      return p('poundDown', 0.06)
+      return p('meteor', 0.11)
     case 'pound_impact':
-      return t < 0.28 ? p('pounded', 0.03, true) : p('idle', 0.2, true)
+      return t < 0.3 ? p('pounded', 0.05, true) : p('idle', 0.45, true)
     case 'airdash':
       // flying up after a launched enemy
-      return i.vy > 5 && i.vy > hs * 0.8 ? p('follow', 0.08) : p('dash', 0.06)
+      return i.vy > 5 && i.vy > hs * 0.8 ? p('follow', 0.14) : p('dash', 0.11)
     case 'firedash':
     case 'blinkstep':
-      return p('dash', 0.06)
+      return p('dash', 0.11)
     case 'fly':
     case 'fly_stop':
     case 'hover':
@@ -131,15 +131,15 @@ export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Pl
       return p('cast', 0.05, i.grounded)
     case 'guard_in':
     case 'guard':
-      return p('guard', 0.05, true)
+      return p('guard', 0.1, true)
     case 'guard_break':
       return p('broken', 0.04, true)
     case 'stagger': {
       const d = i.reactDir ?? 0, h = i.reactH ?? 1
-      return p(d === 2 ? 'hitBack' : d === 1 || d === 3 ? 'hitSide' : h === 0 ? 'hitLow' : 'hitFront', 0.035, i.grounded)
+      return p(d === 2 ? 'hitBack' : d === 1 || d === 3 ? 'hitSide' : h === 0 ? 'hitLow' : 'hitFront', 0.045, i.grounded)
     }
     case 'knock_fly':
-      return p('thrown', 0.05)
+      return p('thrown', 0.08)
     case 'knocked_down':
       return { clip: 'LayToIdle', at: 0, once: true, fade: 0.12, ground: true }
     case 'getup':
@@ -217,6 +217,36 @@ const ragQ = new THREE.Quaternion()
 const bq = new Float64Array(4)
 const cq = new Float64Array(4)
 
+const ga = new Float64Array(3)
+const gb = new Float64Array(3)
+/** The turn from b to a (a = turn x b) as axis x angle. */
+function rotGap(a: ArrayLike<number>, b: ArrayLike<number>, i: number, o: Float64Array): void {
+  const ax = a[i]!, ay = a[i + 1]!, az = a[i + 2]!, aw = a[i + 3]!, bx = -b[i]!, by = -b[i + 1]!, bz = -b[i + 2]!, bw = b[i + 3]!
+  let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz
+  if (w < 0) {
+    x = -x
+    y = -y
+    z = -z
+    w = -w
+  }
+  const l = Math.hypot(x, y, z)
+  const k = l < 1e-6 ? 2 : (2 * Math.atan2(l, w)) / l
+  o[0] = x * k
+  o[1] = y * k
+  o[2] = z * k
+}
+/** q = turn(v) x q */
+function rotAdd(q: Float64Array, i: number, v: ArrayLike<number>, j: number): void {
+  const vx = v[j]!, vy = v[j + 1]!, vz = v[j + 2]!, l = Math.hypot(vx, vy, vz)
+  if (l < 1e-6) return
+  const s = Math.sin(l / 2) / l, ax = vx * s, ay = vy * s, az = vz * s, aw = Math.cos(l / 2)
+  const bx = q[i]!, by = q[i + 1]!, bz = q[i + 2]!, bw = q[i + 3]!
+  q[i] = aw * bx + ax * bw + ay * bz - az * by
+  q[i + 1] = aw * by - ax * bz + ay * bw + az * bx
+  q[i + 2] = aw * bz + ax * by - ay * bx + az * bw
+  q[i + 3] = aw * bw - ax * bx - ay * by - az * bz
+}
+
 export class Actor {
   readonly machine = new Machine()
   /** World ground height under (x, z), set by the view. */
@@ -243,7 +273,16 @@ export class Actor {
   // the pose: what plays now, the last output, and the pose a fade starts from
   private readonly now = new Bones()
   private readonly out = new Bones()
-  private readonly from = new Bones()
+  /**
+   * A change of pose keeps the speed that every joint has. The new motion plays at once; what is left between it and the body
+   * is an offset with its own speed, and that offset runs out like a damped spring. So nothing stops and starts again.
+   */
+  private readonly before = new Bones() // the frame before `out`, without the layers
+  private readonly shown = new Bones() // the last frame, without the layers
+  private readonly off = new Float64Array(NB * 3 + 3) // rotation offsets (axis x angle), hips
+  private readonly offV = new Float64Array(NB * 3 + 3)
+  private carry = false
+  private shownDt = 1 / 60
   private readonly prm: Params = new Float64Array(NP)
   private fade = 1
   private fadeLen = 0.1
@@ -335,6 +374,8 @@ export class Actor {
   /** knocked out: the ragdoll sets the pose (see ragdoll.ts) */
   rag: Ragdoll | null = null
   private limp = false
+  /** on a wind pad flight: how far, 0..1. -1: no */
+  ride = -1
   private readonly ragOut = new Bones()
   private readonly ragMix = new Bones()
   private readonly ragRot = new Float64Array(NB * 4)
@@ -379,6 +420,8 @@ export class Actor {
   /** Labs: forget all motion, so that a pose starts from a calm stand. */
   settle(): void {
     this.fade = 1
+    this.off.fill(0)
+    this.offV.fill(0)
     this.source = ''
     this.fwdV = this.lastFwd = this.sideV = this.lean = this.pitch = this.turn = this.legYaw = this.sink = this.sinkV = this.air = this.slow = this.lastHs = this.braking = 0
     this.feetKnown = false
@@ -469,7 +512,8 @@ export class Actor {
     }
     this.air += ((i.grounded ? 0 : 1) - this.air) * near(step, 16)
     // --- what plays
-    const play = pickPlay(state, this.machine.t, i, body.leg)
+    let play = pickPlay(state, this.machine.t, i, body.leg)
+    if (this.ride >= 0 && !i.grounded && (state === 'jump' || state === 'jump2' || state === 'fall')) play = { pose: 'soar', fade: 0.2 }
     const id = play.clip ?? play.pose!
     // the three parts of a cast are one time line
     const restart = state !== this.lastState && (play.once === true || play.pose === 'attack' || (play.pose === 'cast' && (state === 'cast_wind' || !this.lastState.startsWith('cast'))))
@@ -481,7 +525,7 @@ export class Actor {
       this.since = this.endT = this.sinceStart = 0
       this.castPart = ''
       this.strong = Math.hypot(i.vx, i.vz) > 11 || i.vy > 9
-      this.from.copy(this.out)
+      this.carry = true
       this.fade = 0
       // a cast ends in a big pose: more time to come home
       this.fadeLen = play.pose === 'idle' ? (this.source === 'cast' ? (this.awake ? 0.5 : 0.28) : this.source === 'gait' ? 0.20 + 0.16 * this.braking : play.fade) : play.fade
@@ -514,7 +558,7 @@ export class Actor {
     } else this.poseFor(play, i, state, x.limb ?? 'rh', x.slot ?? '', dt)
     if (turnLegs) this.runStyle(hs, step)
     else this.legYaw *= 1 - near(step, 14)
-    this.out.copy(this.from).blend(this.now, this.fade >= 1 ? 1 : smooth(this.fade))
+    this.flow(dt, step)
     this.layers(i, state, play, x, hs, step)
     // --- feet
     const limp = this.rag?.on === true
@@ -527,6 +571,8 @@ export class Actor {
     if (this.limp && !limp && !(this.rag && this.rag.rise > 0)) {
       // back in the match: no blend from the place where he lay
       this.fade = 1
+      this.off.fill(0)
+      this.offV.fill(0)
       this.springs?.reset()
     }
     this.limp = limp
@@ -557,6 +603,45 @@ export class Actor {
     this.tilt.position.x = stop ? Math.sin(performance.now() * 0.11) * (state === 'stagger' || state === 'knock_fly' ? 0.022 : 0.007) : 0
     this.tilt.updateWorldMatrix(true, false)
     this.springs!.update(body, m4.copy(this.tilt.matrixWorld), dt)
+  }
+
+  /** now + what is left of the last motion -> out. */
+  private flow(dt: number, step: number): void {
+    const X = this.off, V = this.offV
+    if (this.carry) {
+      this.carry = false
+      const idt = this.shownDt > 1e-4 ? 1 / this.shownDt : 0
+      for (let b = 0; b < NB; b++) {
+        rotGap(this.shown.q, this.now.q, b * 4, ga)
+        rotGap(this.before.q, this.now.q, b * 4, gb)
+        for (let k = 0; k < 3; k++) {
+          X[b * 3 + k] = ga[k]!
+          V[b * 3 + k] = clamp((ga[k]! - gb[k]!) * idt, -14, 14)
+        }
+      }
+      for (let k = 0; k < 3; k++) {
+        X[NB * 3 + k] = this.shown.hips[k]! - this.now.hips[k]!
+        V[NB * 3 + k] = clamp((this.shown.hips[k]! - this.before.hips[k]!) * idt, -4, 4)
+      }
+    }
+    // critically damped: gone after about fadeLen. It runs on in hit stop: the victim must show the hit in the frozen frames
+    const w = 5 / Math.max(0.02, this.fadeLen), e = Math.exp(-w * dt)
+    let left = 0
+    for (let k = 0; k < X.length; k++) {
+      const x = X[k]!, c = V[k]! + w * x
+      X[k] = (x + c * dt) * e
+      V[k] = (V[k]! - w * c * dt) * e
+      left = Math.max(left, Math.abs(X[k]!))
+    }
+    this.before.copy(this.shown)
+    this.out.copy(this.now)
+    if (left > 1e-4) {
+      for (let b = 0; b < NB; b++) rotAdd(this.out.q, b * 4, X, b * 3)
+      for (let k = 0; k < 3; k++) this.out.hips[k]! += X[NB * 3 + k]!
+    }
+    this.shown.copy(this.out)
+    if (dt > 0) this.shownDt = dt
+    void step
   }
 
   /** World rotations of the ragdoll as a pose of this skeleton. Fingers, hands and feet keep their own small angles. */
@@ -668,6 +753,64 @@ export class Actor {
           else if (part === 'end' && this.held) lerpParams(o, this.start, o, 1 - Math.pow(1 - clamp(this.endT / 0.12, 0, 1), 3))
           if (part === 'end') lerpParams(o, o, STANCE[h], smooth((this.endT - 0.24) / 0.3))
         }
+        break
+      }
+      case 'arc': {
+        // one motion for the whole jump: the speed up or down picks the place between rising, floating and falling
+        const v = i.vy
+        o.set(movePose(h, 'peak', this.side))
+        if (v > 0) lerpParams(o, o, movePose(h, 'rise', this.side), smooth(v / 7))
+        else lerpParams(o, o, movePose(h, 'fall', this.side), smooth(-v / 11))
+        // the legs change places slowly, the arms balance
+        const q = Math.sin(this.sinceStart * 4.2 + 0.6) * 0.09
+        o[AT.fr + 2]! += q
+        o[AT.fl + 2]! -= q
+        o[AT.hr + 1]! += 0.05 * Math.sin(this.clock * 9) + q * 0.4
+        o[AT.hl + 1]! += 0.05 * Math.sin(this.clock * 8 + 1) - q * 0.4
+        this.flight(o, i, 0.03)
+        break
+      }
+      case 'soar': {
+        const k = this.ride < 0 ? 1 : this.ride
+        const hs = Math.hypot(i.vx, i.vz)
+        // thrown up like an arrow with one turn about the long axis, then flat on the wind, then the feet reach for the ground
+        const line = smooth(k / 0.22), end = smooth((k - 0.66) / 0.26)
+        lerpParams(o, movePose(h, 'follow', this.side), movePose(h, 'fly'), line)
+        // arms open wide in the middle of the flight
+        const open = line * (1 - end) * (0.6 + 0.4 * Math.sin(this.clock * 2.2))
+        o[AT.hr]! += 0.42 * open
+        o[AT.hl]! -= 0.42 * open
+        o[AT.hr + 1]! += 0.55 * open + 0.04 * Math.sin(this.clock * 13)
+        o[AT.hl + 1]! += 0.55 * open + 0.04 * Math.sin(this.clock * 12 + 1)
+        lerpParams(o, o, movePose(h, 'fall', this.side), end)
+        this.whole(o, (1 - end) * clamp(Math.atan2(hs, i.vy) * (0.55 + 0.45 * line), 0, 1.75))
+        o[AT.R + 1]! += Math.PI * 2 * smooth(k / 0.2) * this.side
+        o[AT.fr + 1]! += 0.05 * Math.sin(this.clock * 8)
+        o[AT.fl + 1]! += 0.05 * Math.sin(this.clock * 7 + 2)
+        break
+      }
+      case 'meteor': {
+        // the landing smash, each hero in an own way
+        const down = Math.atan2(Math.hypot(i.vx, i.vz), i.vy)
+        const k = smooth(this.sinceStart / 0.14)
+        if (h === 'boulder') {
+          // both fists over the head, knees wide: a rock
+          lerpParams(o, movePose(h, 'poundUp'), movePose(h, 'land'), 0.25)
+          o[AT.pr]! += 0.35 * k
+          o[AT.R] = 0.35 * k
+        } else if (h === 'gale') {
+          // feet first, a drill of wind
+          o.set(movePose(h, 'fall', this.side))
+          o[AT.R] = -0.35 * k
+          o[AT.R + 1]! += t * 17
+        } else {
+          // the fist leads, the body is one line behind it
+          o.set(movePose(h, 'follow', this.side))
+          this.whole(o, clamp(down, 0, h === 'tide' ? 2.15 : 2.35) * k)
+          if (h === 'tide') o[AT.R + 1]! += Math.PI * 2 * smooth(t / 0.4)
+        }
+        o[AT.hl + 1]! += 0.04 * Math.sin(this.clock * 40)
+        o[AT.fl + 2]! += 0.04 * Math.sin(this.clock * 34)
         break
       }
       default: {

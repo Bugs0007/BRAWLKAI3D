@@ -62,6 +62,7 @@ The **golden hash** (`tests/golden.json`, test `tests/determinism.test.ts`) hash
 | `src/sim/abilities/forms.ts` | Form levels and their multipliers |
 | `src/sim/level/living.ts` | Living terrain: hazards, props, breakable walls, fire, craters, element objects |
 | `src/sim/level/registry.ts`, `greybox.ts` | Map lookup and the grey-box arena |
+| `src/sim/level/scale.ts` | The larger copy of the map that the sim uses (`WORLD_K`). `src/render/world/raw-view.ts` is the way back for the scenery |
 | `src/sim/ai/wander.ts` | The bot brain (movement, melee, moves, orbs) |
 | `src/data/heroes/*.ts` | One file per hero (`HeroDef`). Auto-registered. |
 | `src/data/maps/test-arena.ts` | The test map |

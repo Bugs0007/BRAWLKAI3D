@@ -7,7 +7,7 @@ import { nearObbs, terrainAt } from '../../sim/physics/geom'
 import { ctrlParams } from '../../sim/movement/flow'
 import { initialTier, TIERS } from '../quality'
 import { Blobs } from './blobs'
-import { Cards, type CardKind } from './cards'
+import { Cards, type CardKind, MODE } from './cards'
 import { Decals } from './decals'
 import { uTime } from './gpu'
 import { makeEnergy, makeSolids, type EnergyKind, type SolidKind, type Solids } from './solids'
@@ -76,6 +76,9 @@ export class Hub {
       leaf: new Cards('leaf', Math.round(120 * k), 30, 3),
       flame: new Cards('flame', 0, 420, 0),
     }
+    // no big flat rings in the air: a clash up there throws its force in all directions
+    this.cards.ring.inAir = this.cards.glow.inAir = (x, y, z) => this.air(x, y, z)
+    this.cards.ring.onAir = (x, y, z, o) => this.airBurst(x, y, z, o)
     for (const c of Object.values(this.cards)) this.group.add(c.inst.mesh)
     for (const s of Object.values(this.solid)) this.group.add(s.mesh)
     for (const s of Object.values(this.energy)) this.group.add(s.mesh)
@@ -127,6 +130,28 @@ export class Hub {
     const prof = this.world.profiles[this.world.fighters[0]?.hero ?? 'ember']
     if (!prof) return null
     return groundProbe(this.world.geo, { x, y: y + 0.4, z }, ctrlParams(prof), max)?.y ?? null
+  }
+
+  /** Nothing to stand on under this point. */
+  air(x: number, y: number, z: number): boolean {
+    const t = terrainAt(this.world.geo.hf, x, z)
+    if (t && y - t.h < 2.3) return false
+    return this.floorUnder(x, y, z, 2.3) === null
+  }
+  private lastAir = { x: 0, y: 0, z: 0, t: -1 }
+  /** The force of a blow in the air: lines and drops that fly to all sides of a ball. */
+  private airBurst(x: number, y: number, z: number, o: { w1?: number; w0: number; a: readonly [number, number, number]; b: readonly [number, number, number]; delay?: number }): void {
+    const l = this.lastAir
+    if (this.time - l.t < 0.12 && Math.hypot(x - l.x, y - l.y, z - l.z) < 2) return
+    Object.assign(l, { x, y, z, t: this.time })
+    const w = Math.min(14, Math.max(o.w0, o.w1 ?? 0)), n = Math.round((10 + w * 1.6) * this.amount), off = Math.random() * 6
+    for (let k = 0; k < n; k++) {
+      // even over the ball
+      const v = 1 - (2 * (k + 0.5)) / n, c = Math.sqrt(1 - v * v), q = off + k * 2.39996, dx = Math.cos(q) * c, dz = Math.sin(q) * c
+      const sp = w * (1.7 + Math.random() * 1.3)
+      this.cards.streak.add(x + dx * w * 0.12, y + v * w * 0.12, z + dz * w * 0.12, { life: 0.26 + Math.random() * 0.2, w0: 0.05 + w * 0.012, w1: 0.015, h0: 0.5 + w * 0.13, h1: 0.25, a: o.a as never, b: o.b as never, mode: MODE.ALONG, vx: dx * sp, vy: v * sp, vz: dz * sp, drag: 4.2, follow: true, add: 0.55 })
+      if (k % 2) this.cards.dot.add(x, y, z, { life: 0.5 + Math.random() * 0.5, w0: 0.06 + w * 0.006, w1: 0.02, a: o.a as never, b: o.b as never, vx: dx * sp * 0.6, vy: v * sp * 0.6 + 1, vz: dz * sp * 0.6, drag: 2.5, g: 7 })
+    }
   }
 
   begin(dt: number): void {

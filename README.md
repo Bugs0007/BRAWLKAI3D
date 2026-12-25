@@ -41,7 +41,7 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | Space | Jump. Twice: double jump. Next to a wall: wall kick. |
 | Shift | Shift move (element move, flight, blink or rush, by hero) |
 | Caps Lock (or X) | Block |
-| C | Slide, ground pound in the air, drop from a ledge |
+| C | Slide, landing smash in the air and on a wind pad flight, drop from a ledge |
 | Left mouse | Light string (3 hits) |
 | Right mouse | Heavy bolt. Hold to charge. |
 | X | Guard |

@@ -17,9 +17,11 @@ import { buildGorge } from './isle-gorge'
 import { buildMarket } from './isle-market'
 import type { SimEvent } from '../../sim/events'
 import { Reactor } from './react'
+import { rawEvents, rawWorld } from './raw-view'
 
-export type WorldCtx = { level: Level; world: World; atmosphere: Atmosphere; tier: Tier }
-export type FrameInfo = { dt: number; time: number; camera: THREE.PerspectiveCamera; player: THREE.Vector3; world: World }
+/** level and world: in map units (raw-view.ts). live: the real one, k times larger */
+export type WorldCtx = { level: Level; world: World; live: World; atmosphere: Atmosphere; tier: Tier }
+export type FrameInfo = { dt: number; time: number; camera: { position: THREE.Vector3 }; player: THREE.Vector3; world: World }
 export type Scenery = {
   group: THREE.Group
   update(f: FrameInfo): void
@@ -38,7 +40,9 @@ export type Solids = Scenery & {
 
 export type WorldView = { group: THREE.Group; ground: Ground; solids: Solids; update(f: FrameInfo): void; terrainChanged(): void; /** every tick: what happened, so the island can react */ onEvents(events: readonly SimEvent[], world: World): void }
 
-export function buildWorldView(ctx: WorldCtx): WorldView {
+export function buildWorldView(o: Omit<WorldCtx, 'live' | 'level'>): WorldView {
+  const live = o.world, k = live.level.k ?? 1
+  const ctx: WorldCtx = { ...o, live, level: live.level.raw ?? live.level, world: rawWorld(live) }
   const ground = buildNature(ctx)
   const solids = buildArchitecture(ctx)
   const far = buildDistance(ctx)
@@ -46,19 +50,25 @@ export function buildWorldView(ctx: WorldCtx): WorldView {
   if (ctx.level.name === 'sky-temple') parts.push(buildGorge(ctx), buildMarket(ctx), buildForge(ctx), buildCrystal(ctx), buildArena(ctx))
   const group = new THREE.Group()
   group.name = 'world'
+  group.scale.setScalar(k)
   for (const p of parts) group.add(p.group)
-  const react = new Reactor(ctx, ground.live)
+  const react = new Reactor(ctx, ground.live), eye = new THREE.Vector3(), me = new THREE.Vector3()
   group.add(react.group)
   return {
     group, ground, solids,
-    update: f => {
+    update: q => {
+      const f: FrameInfo = { ...q, camera: { position: eye.copy(q.camera.position).divideScalar(k) }, player: me.copy(q.player).divideScalar(k), world: rawWorld(q.world) }
       react.update(f)
       parts.forEach(p => p.update(f))
     },
-    onEvents: (e, w) => {
+    onEvents: (events, real) => {
+      const e = rawEvents(events, k), w = rawWorld(real)
       react.onEvents(e, w)
       solids.onEvents?.(e, w)
     },
-    terrainChanged: () => parts.forEach(p => p.terrainChanged?.()),
+    terrainChanged: () => {
+      if (k !== 1) live.geo.hf.h.forEach((v, i) => void (ctx.level.geo.hf.h[i] = v / k))
+      parts.forEach(p => p.terrainChanged?.())
+    },
   }
 }

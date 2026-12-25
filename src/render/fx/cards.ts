@@ -157,6 +157,10 @@ function flameMat(): THREE.MeshBasicNodeMaterial {
   return m
 }
 
+/** Watch mode, his own eyes: effects that burn around that body would fill the whole picture. */
+export const EYE = { on: false, x: 0, y: 0, z: 0 }
+export const inEye = (x: number, y: number, z: number, r: number): boolean => EYE.on && Math.hypot(x - EYE.x, z - EYE.z) < r && Math.abs(y - EYE.y) < 1.8
+
 export class Cards {
   readonly inst: Inst
   private ps: P[]
@@ -167,8 +171,14 @@ export class Cards {
     this.ps = Array.from({ length: cap }, () => ({ on: false }) as P)
   }
 
+  /** Rings only: true = there is no floor under this point. A big ring there looks like an invisible platform. */
+  inAir: ((x: number, y: number, z: number) => boolean) | null = null
+  /** what a burst in the air shows in place of a ring */
+  onAir: ((x: number, y: number, z: number, o: CardSpec) => void) | null = null
+
   add(x: number, y: number, z: number, o: CardSpec): void {
     if (this.ps.length === 0) return
+    if (this.inAir && Math.max(o.w0, o.w1 ?? 0) > 2.7 && this.inAir(x, y, z)) return this.onAir?.(x, y, z, o)
     const p = this.ps[this.next]!
     this.next = (this.next + 1) % this.ps.length
     Object.assign(p, CLEAR, o)
@@ -184,6 +194,8 @@ export class Cards {
 
   /** Draw one card for this frame only. For 'flame', alpha is the noise speed. */
   now(x: number, y: number, z: number, w: number, h: number, mode: number, ax: number, ay: number, az: number, rot: number, age: number, seed: number, a: RGB, b: RGB, add = 1, alpha = 1): void {
+    if (EYE.on && inEye(x, y, z, 0.6 + Math.min(1, w * 0.4))) return
+    if (this.inAir && w > 2.2 && mode === MODE.FLAT && Math.abs(ay) > 0.6 * Math.hypot(ax, ay, az) && this.inAir(x, y, z)) return
     const k = this.inst.slot()
     if (k < 0) return
     const d = this.inst.a

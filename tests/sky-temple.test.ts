@@ -1,13 +1,18 @@
 // The main map: shape, budgets, and bot matches that must stay healthy.
 import { describe, expect, it } from 'vitest'
 import { COLUMNS, HOUSES, ROOFS, roofH, STYLE } from '../src/data/maps/sky-temple'
-import { edgeDist, HILL, heightAt, VOID_Y } from '../src/data/maps/sky-temple-layout'
+import * as Y from '../src/data/maps/sky-temple-layout'
+import { WORLD_K as K } from '../src/sim/level/scale'
 import tuning from '../docs/specs/combat-tuning.json'
 import move from '../docs/specs/movement-tuning.json'
 import { ACT } from '../src/sim/fighter'
 import { NO_INPUT } from '../src/sim/input'
 import { capsuleContacts, terrainAt, type Contact } from '../src/sim/physics/geom'
 import { createWorld, snapshotHash, step, type World } from '../src/sim/world'
+
+const { HILL } = Y, VOID_Y = Y.VOID_Y * K
+const heightAt = (x: number, z: number): number => Y.heightAt(x / K, z / K) * K
+const edgeDist = (x: number, z: number): number => Y.edgeDist(x / K, z / K) * K
 
 const HEROES = ['ember', 'tide', 'gale', 'boulder'] as const
 function match(seed: number, n: number): World {
@@ -45,7 +50,7 @@ describe('sky temple: layout', () => {
       expect(out.filter(c => c.obb >= 0)).toEqual([])
     }
     expect(w.orbs.length).toBe(w.level.orbs!.length)
-    expect(w.orbs.slice(0, 4).map(o => [o.x, o.z])).toEqual(tuning.orbs.spots)
+    expect(w.orbs.slice(0, 4).map(o => [o.x, o.z])).toEqual(tuning.orbs.spots.map(p => p.map(v => v * K)))
   })
   it('structures stand: nothing falls when nobody touches them', () => {
     const w = createWorld({ seed: 1, map: 'sky-temple', fighters: [{ hero: 'ember' }] })
@@ -58,15 +63,15 @@ describe('sky temple: layout', () => {
   it('a fall over the rim is a ring-out', () => {
     const w = createWorld({ seed: 1, map: 'sky-temple', fighters: [{ hero: 'ember' }] })
     const f = w.fighters[0]!
-    expect(heightAt(66, 0)).toBe(VOID_Y)
-    f.pos = { x: 66, y: 2, z: 0 }
+    expect(heightAt(66 * K, 0)).toBe(VOID_Y)
+    f.pos = { x: 66 * K, y: 2, z: 0 }
     let ko = false
     for (let i = 0; i < 300 && !ko; i++) {
       step(w, [NO_INPUT])
       ko = f.act === ACT.DEAD
     }
     expect(ko).toBe(true)
-    expect(move.controller.kill_y).toBeGreaterThan(VOID_Y)
+    expect(move.controller.kill_y * K).toBeGreaterThan(VOID_Y)
   })
   it('a fighter can stand on every roof', () => {
     const w = createWorld({ seed: 1, map: 'sky-temple', fighters: [{ hero: 'ember' }] })
@@ -75,21 +80,21 @@ describe('sky temple: layout', () => {
       const t = 0.3
       const z = r.z + r.hz + (r.iz - r.hz) * t
       const y = r.y + roofH(r, t)
-      f.pos = { x: r.x, y: y + 0.6, z }
+      f.pos = { x: r.x * K, y: y * K + 0.6, z: z * K }
       f.vel = { x: 0, y: 0, z: 0 }
       f.state = 'air'
       idle(w, 40)
       expect(f.grounded).toBe(true)
-      expect(Math.abs(f.pos.y - (r.y + roofH(r, (r.z + r.hz - f.pos.z) / (r.hz - r.iz))))).toBeLessThan(0.15)
+      expect(Math.abs(f.pos.y - (r.y + roofH(r, (r.z + r.hz - f.pos.z / K) / (r.hz - r.iz))) * K)).toBeLessThan(0.15)
     }
   })
   it('the stairs lead up to the temple floor', () => {
     const w = createWorld({ seed: 1, map: 'sky-temple', fighters: [{ hero: 'ember' }] })
     const f = w.fighters[0]!
-    f.pos = { x: 0, y: 0.05, z: -16 }
-    for (let i = 0; i < 260 && f.pos.z > -33; i++) step(w, [{ ...NO_INPUT, mz: 127 }])
-    expect(f.pos.z).toBeLessThan(-32)
-    expect(f.pos.y).toBeGreaterThan(3.7)
+    f.pos = { x: 0, y: 0.05, z: -16 * K }
+    for (let i = 0; i < 390 && f.pos.z > -33 * K; i++) step(w, [{ ...NO_INPUT, mz: 127 }])
+    expect(f.pos.z).toBeLessThan(-32 * K)
+    expect(f.pos.y).toBeGreaterThan(3.7 * K)
     expect(COLUMNS.length).toBeGreaterThan(20)
     expect(HILL.y).toBeGreaterThan(0)
   })

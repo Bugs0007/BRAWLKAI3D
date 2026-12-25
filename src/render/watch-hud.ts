@@ -47,6 +47,8 @@ const CSS = `
 #bk-watch .strip s{width:1px;height:22px;background:rgba(233,184,92,.4);margin:0 5px}
 #bk-watch.rest .strip{opacity:0;pointer-events:none}#bk-watch.rest{cursor:none}
 #bk-watch.clean .side,#bk-watch.clean .mid,#bk-watch.clean .call{opacity:0!important;animation:none}
+#bk-watch .strip{width:max-content;max-width:97vw;flex-wrap:wrap;justify-content:center}
+#bk-watch .aim{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);opacity:0}#bk-watch.pov .aim{opacity:.85}#bk-watch.clean .aim{opacity:0}
 #bk-watch .free{position:absolute;left:50%;bottom:calc(7.2vh + 76px);transform:translateX(-50%);font-size:13px;font-weight:700;text-shadow:0 1px 3px #000}
 #bk-watch .free[hidden]{display:none}
 #bk-watch .end{position:absolute;left:0;right:0;bottom:17vh;display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:auto;animation:bk-in .5s ease-out both}
@@ -57,7 +59,8 @@ const CSS = `
 @media (max-width:900px){#bk-watch .strip{transform:translateX(-50%) scale(.78);transform-origin:bottom}#bk-watch .pt{width:46px;height:46px}#bk-watch .bar{height:4vh}#bk-watch .side,#bk-watch .mid{top:calc(4vh + 8px)}}
 `
 
-const CAMS: [CamMode, string][] = [['director', 'DIRECTOR'], ['orbit', 'ORBIT'], ['a', 'LEFT'], ['b', 'RIGHT'], ['free', 'FREE']]
+const CAMS: [CamMode, string][] = [['director', 'DIRECTOR'], ['orbit', 'ORBIT'], ['a', 'LEFT'], ['b', 'RIGHT'], ['play', 'PLAYER'], ['eyes', 'EYES'], ['free', 'FREE']]
+const TIPS: Partial<Record<CamMode, string>> = { play: 'Behind the fighter, as if you play him', eyes: 'What the fighter sees' }
 const SPEEDS = [0.25, 0.5, 1, 2]
 const REST = 2600
 
@@ -85,12 +88,13 @@ export class WatchHud implements MatchHud {
   private readonly camBtns: HTMLButtonElement[] = []
   private readonly spdBtns: HTMLButtonElement[] = []
   private pauseBtn!: HTMLButtonElement
+  private whoBtn!: HTMLButtonElement
   private next = 0
 
   constructor(host: HTMLElement, private readonly w: World, private readonly dir: Director) {
     injectTheme()
     el('style', '', CSS, document.head)
-    this.root = el('div', 'bk', '<div class="bar t"></div><div class="bar b"></div>', host)
+    this.root = el('div', 'bk', '<div class="bar t"></div><div class="bar b"></div><div class="aim"></div>', host)
     this.root.id = 'bk-watch'
     for (const team of [0, 1]) this.sides.push(this.side(team))
     this.mid = el('div', 'mid', '', this.root)
@@ -149,8 +153,9 @@ export class WatchHud implements MatchHud {
     this.pauseBtn = this.button(s, 'PAUSE', 'Space', () => this.togglePause())
     for (const v of SPEEDS) this.spdBtns.push(this.button(s, `${v}×`, 'Speed of the fight', () => this.setSpeed(v)))
     el('s', '', '', s)
-    for (const [m, name] of CAMS) this.camBtns.push(this.button(s, name, 'Camera (key C)', () => this.setCam(m)))
+    for (const [m, name] of CAMS) this.camBtns.push(this.button(s, name, `${TIPS[m] ?? 'Camera'} (key C)`, () => this.setCam(m)))
     el('s', '', '', s)
+    this.whoBtn = this.button(s, '', 'PLAYER and EYES: change the fighter (key V)', () => this.swap())
     const slow = this.button(s, 'SLOW-MO', 'Slow motion on big moments', () => {
       this.dir.slowMo = !this.dir.slowMo
       localStorageSet('watch.slow', this.dir.slowMo ? '1' : '0')
@@ -166,7 +171,10 @@ export class WatchHud implements MatchHud {
     this.button(s, 'HIDE', 'Hide everything (key H)', () => this.root.classList.toggle('clean'))
     this.button(s, 'MENU', 'Back to the menu', () => (location.href = location.pathname))
     this.setSpeed(1)
-    this.setCam('director')
+    const want = new URLSearchParams(location.search).get('cam')
+    if (new URLSearchParams(location.search).get('side') === 'b') this.swap()
+    else this.named()
+    this.setCam(CAMS.find(c => c[0] === want)?.[0] ?? 'director')
   }
 
   private setSpeed(v: number): void {
@@ -178,6 +186,18 @@ export class WatchHud implements MatchHud {
     if (m !== this.dir.mode) this.dir.setMode(m)
     this.camBtns.forEach((b, i) => b.classList.toggle('on', CAMS[i]![0] === m))
     this.free.hidden = m !== 'free'
+    this.whoBtn.style.display = m === 'play' || m === 'eyes' ? '' : 'none'
+    this.root.classList.toggle('pov', m === 'play' || m === 'eyes')
+  }
+
+  /** The other fighter: his back, his eyes. */
+  private swap(): void {
+    const all = this.w.fighters.filter(f => f.clone === 0)
+    this.dir.who = all[(all.findIndex(f => f.id === this.dir.who) + 1) % all.length]?.id ?? 0
+    this.named()
+  }
+  private named(): void {
+    this.whoBtn.innerHTML = `⇄ ${HERO_DEFS[this.w.fighters[this.dir.who]!.hero]!.name}`
   }
 
   private togglePause(): void {
@@ -212,7 +232,11 @@ export class WatchHud implements MatchHud {
         e.preventDefault()
         this.togglePause()
       } else if (e.code === 'KeyC') this.setCam(CAMS[(CAMS.findIndex(c => c[0] === this.dir.mode) + 1) % CAMS.length]![0])
-      else if (e.code === 'KeyH') this.root.classList.toggle('clean')
+      else if (e.code === 'KeyV') {
+        // from another camera the first press goes to the fighter
+        if (this.dir.pov) this.swap()
+        else this.setCam('play')
+      } else if (e.code === 'KeyH') this.root.classList.toggle('clean')
       else if (e.code === 'Escape') this.root.classList.remove('clean')
       else if (/^Digit[1-4]$/.test(e.code)) this.setSpeed(SPEEDS[Number(e.code[5]) - 1]!)
       else return
@@ -243,6 +267,8 @@ export class WatchHud implements MatchHud {
       } else if (e.kind === 'smash') this.say('SMASH')
       else if (e.kind === 'dragon' && e.a === 3) this.say('DRAGON CLASH')
       else if (e.kind === 'breakout') this.say('BREAK FREE')
+      else if (e.kind === 'slip') this.say('SLIP')
+      else if (e.kind === 'pound' && e.a > 4) this.say('LANDING SMASH')
       else if (e.kind === 'victory') this.finish(w, w.fighters[e.f]?.team ?? 0)
     }
   }
@@ -343,6 +369,10 @@ export class WatchHud implements MatchHud {
   private go(change: Record<string, string>): void {
     const p = new URLSearchParams(location.search)
     p.delete('seed')
+    // the next fight starts with the same camera
+    p.set('cam', this.dir.mode === 'free' ? 'director' : this.dir.mode)
+    if (this.w.fighters[this.dir.who]?.team !== this.w.fighters[0]!.team) p.set('side', 'b')
+    else p.delete('side')
     for (const [k, v] of Object.entries(change)) p.set(k, v)
     location.search = p.toString()
   }

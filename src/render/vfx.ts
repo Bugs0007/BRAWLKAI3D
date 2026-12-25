@@ -204,7 +204,7 @@ export class Vfx {
   fireBlast(x: number, y: number, z: number, r: number): void {
     const h = this.h
     const floor = h.groundAt(x, z, y - 0.9)
-    const low = y - floor < r * 0.9 + 0.6
+    const low = y - floor < r * 0.9 + 0.6 && !h.air(x, y - r * 0.5, z)
     h.cards.star.add(x, y, z, { life: 0.12 + r * 0.008, w0: r * 1.1, w1: r * 2.1, a: WHITE, b: FIRE.mid, rot: R() * 6, add: 0.2 })
     h.cards.glow.add(x, y, z, { life: 0.35, w0: r * 2.4, w1: r * 1.6, a: FIRE.mid, b: FIRE.edge, alpha: 0.6 })
     h.cards.ring.add(x, low ? floor + 0.15 : y, z, { life: 0.35 + r * 0.03, w0: r * 0.5, w1: r * 2.7, a: FIRE.core, b: FIRE.edge, mode: MODE.FLAT, ay: 1, add: 0.5 })
@@ -259,6 +259,32 @@ export class Vfx {
     if (ice) this.shards(x, y, z, 5 + r * 4, 2.5 + r * 1.4, 0.13 + r * 0.03, floor)
   }
 
+  /** A burst in the air: the element flies out to all sides of a ball in thick tongues, then smoke or steam stays. */
+  ballBurst(x: number, y: number, z: number, r: number, pal: Pal, cloud = true): void {
+    const h = this.h, fire = pal.kind === 'fire', water = pal.kind === 'water', earth = pal.kind === 'earth'
+    h.cards.star.add(x, y, z, { life: 0.14, w0: r * 1.2, w1: r * 2.4, a: WHITE, b: pal.edge, rot: R() * 6, add: 0.25 })
+    h.cards.glow.add(x, y, z, { life: 0.4, w0: r * 2.6, w1: r * 1.4, a: pal.mid, b: pal.edge, alpha: 0.55 })
+    this.shell(x, y, z, r * 0.8, pal, 0.16)
+    const n = this.n(16 + r * 6), off = R() * 6
+    for (let k = 0; k < n; k++) {
+      const v = 1 - (2 * (k + 0.5)) / n, c = Math.sqrt(1 - v * v), a = off + k * 2.39996, sp = r * (2.2 + R() * 3.2)
+      h.blobs.add(x + Math.cos(a) * c * r * 0.15, y + v * r * 0.15, z + Math.sin(a) * c * r * 0.15, {
+        pal, r0: r * (0.1 + R() * 0.1), r1: r * (fire ? 0.1 : 0.04), life: 0.45 + R() * 0.5, delay: R() * 0.05, vx: Math.cos(a) * c * sp, vy: v * sp + 1.5, vz: Math.sin(a) * c * sp,
+        drag: fire ? 3.4 : 1.8, g: fire ? -2 : 11, stretch: 1.1, amp: 0.4, hold: 0.3, heat: fire ? 0.12 : 0,
+      })
+    }
+    if (earth) this.pebbles(x, y, z, 14 + r * 3, 6 + r, 0.16 + r * 0.03, y - 40)
+    if (water) for (let k = this.n(26 + r * 5); k > 0; k--) {
+      const a = R() * 6.283, v = S(), c = Math.sqrt(1 - v * v), sp = r * (2 + R() * 3)
+      h.cards.dot.add(x, y, z, { life: 0.8 + R() * 0.7, w0: 0.1 + R() * 0.08, w1: 0.03, a: ICE.core, b: WATER.mid, add: 0.3, vx: Math.cos(a) * c * sp, vy: v * sp + 3, vz: Math.sin(a) * c * sp, g: 13, drag: 0.8 })
+    } else this.embers(x, y, z, 14 + r * 5, 4 + r, 1.5 + r * 0.4)
+    if (cloud) for (let k = this.n(9 + r * 1.6); k > 0; k--) {
+      const a = R() * 6.283, v = S() * 0.8, sp = r * (0.5 + R() * 0.9)
+      h.blobs.add(x + Math.cos(a) * r * 0.3, y + v * r * 0.3, z + Math.sin(a) * r * 0.3, { pal: water ? STEAM : SMOKE, lit: 1, r0: r * 0.14, r1: r * (0.26 + R() * 0.16), life: 1.3 + R() * 1.1, delay: 0.1 + R() * 0.18, vx: Math.cos(a) * sp, vy: v * sp + 1, vz: Math.sin(a) * sp, drag: 1.5, g: -0.6, amp: 0.45, flow: 0.13, hold: 0.25 })
+    }
+    h.flash(x, y, z, pal.light, 60 + r * 26, 8 + r * 2.4, 0.6)
+  }
+
   windBurst(x: number, y: number, z: number, r: number): void {
     const h = this.h
     h.cards.ring.add(x, y, z, { life: 0.3, w0: r * 0.4, w1: r * 2.2, a: AIR.core, b: AIR.edge, add: 0.3, alpha: 0.9 })
@@ -298,6 +324,8 @@ export class Vfx {
   /** The right burst for a palette. */
   blast(x: number, y: number, z: number, r: number, pal: Pal): void {
     const floor = this.h.groundAt(x, z, y - 0.9)
+    // nothing to stand on: no crown, no wall, no ring that needs a floor
+    if (r > 1.6 && (pal.kind === 'fire' || pal.kind === 'water' || pal.kind === 'earth') && this.h.air(x, y - Math.min(r, 2), z)) return this.ballBurst(x, y, z, Math.min(6, r * 0.7), pal, r > 3)
     if (pal.kind === 'fire') this.fireBlast(x, y, z, r)
     else if (pal.kind === 'water') this.splash(x, Math.min(y, floor + 0.4), z, r, true)
     else if (pal.kind === 'earth') {

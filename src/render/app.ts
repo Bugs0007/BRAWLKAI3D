@@ -7,6 +7,7 @@ import { MoveLab } from '../dev/move-lab'
 import { ghostArcs, shiftPreview } from '../dev/ghost'
 import { SHIFT_STATES } from '../sim/movement/flow'
 import { Director } from './director'
+import { Pov, type PovMode } from './pov'
 import { WatchHud, type MatchHud } from './watch-hud'
 import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
@@ -26,6 +27,7 @@ import { PowerMoment } from './fx/awaken'
 import { CameraRig } from './camera'
 import { quantYaw } from '../sim/input'
 import { sound } from '../audio/sound'
+import { SlowMo } from './slowmo'
 import { Boom } from './world/arch-boom'
 import { uFocus } from './fx/gpu'
 import { terrainAt, raycast } from '../sim/physics/geom'
@@ -92,7 +94,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const scene = new THREE.Scene()
   const atmosphere = new Atmosphere(scene, world.level.mood ?? 'day', TIERS[tier])
   const sun = atmosphere.sun
-  const world3d = world.level.mood ? buildWorldView({ level: world.level, world, atmosphere, tier }) : null
+  const world3d = world.level.mood ? buildWorldView({ world, atmosphere, tier }) : null
   let arena: ArenaView
   if (world3d) {
     scene.add(world3d.group)
@@ -184,6 +186,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     fadeProps(lview.group, skip)
     fadeProps(cview.group, skip)
   }
+  const pov = new Pov(rig, views), povAt = new THREE.Vector3()
   film.on = director !== null
   const watchHud = director ? new WatchHud(document.body, world, director) : null
   const playHud: MatchHud = watchHud ?? new PlayHud(hud, lab || tp ? 300 : 0)
@@ -210,7 +213,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
 
   let holdT = 0
   let lastWallYaw = 0
-  let slowT = 0 // slow motion after a KO, real seconds
+  const slowmo = new SlowMo()
   const prev: Prev[] = world.fighters.map(f => ({ x: f.pos.x, y: f.pos.y, z: f.pos.z, facing: f.facing }))
   const savePrev = (): void => {
     for (let i = 0; i < world.fighters.length; i++) {
@@ -225,10 +228,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
   /** Camera and screen feel from this tick's events. */
   const feel = (events: readonly SimEvent[]): void => {
-    const me = world.fighters[0]
-    moment.onEvents(events, world)
+    const my = director ? director.who : 0
+    const me = world.fighters[my]
+    if (!director) moment.onEvents(events, world)
+    if (!director) slowmo.onEvents(events, world, 0)
     for (const e of events) {
-      const mine = e.f === 0 || e.src === 0
+      const mine = e.f === my || e.src === my
       const near = me ? Math.max(0, 1 - Math.hypot(e.x - me.pos.x, e.y - me.pos.y, e.z - me.pos.z) / 28) : 0
       if (e.kind === 'hitfx' && mine) {
         const a = Math.min(1, e.a / 14)
@@ -240,12 +245,19 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         }
         rig.shake(0.26 + 0.42 * a)
         if (e.a > 6) rig.strike(1.5 + 4.5 * a, 0.35 + 1.1 * a)
-        if (e.f === 0) post.hurt.value = Math.min(1, post.hurt.value + 0.35 + 0.5 * a)
+        if (e.f === my) post.hurt.value = Math.min(1, post.hurt.value + 0.35 + 0.5 * a)
         else if (e.a > 9) post.punch.value = 0.45
-      } else if (e.kind === 'hit' && e.f === 0) post.hurt.value = Math.min(1, post.hurt.value + 0.3)
-      else if (e.kind === 'land' && e.f === 0) rig.land(e.a)
-      else if (e.kind === 'pad' && e.f === 0) rig.punch(9)
-      else if (e.kind === 'pound' && near > 0) rig.shake(0.55 * near)
+      } else if (e.kind === 'hit' && e.f === my) post.hurt.value = Math.min(1, post.hurt.value + 0.3)
+      else if (e.kind === 'land' && e.f === my) rig.land(e.a)
+      else if (e.kind === 'pad' && e.f === my) rig.punch(9)
+      else if (e.kind === 'pound' && near > 0) {
+        const big = Math.min(1, Math.max(0, e.a - 3) / 3)
+        rig.shake((0.55 + 0.4 * big) * near)
+        if (big > 0.2) {
+          rig.quake(0.5 * big * near)
+          rig.strike((3 + 6 * big) * near, (0.8 + 1.6 * big) * near)
+        }
+      }
       else if (e.kind === 'demolish') {
         rig.shake(0.9 * near)
         rig.quake(0.45 * near)
@@ -276,7 +288,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         rig.strike(6, 1.2)
       }
       else if (e.kind === 'dragon') {
-        if (e.a === 0 && e.f === 0) rig.punch(14)
+        if (e.a === 0 && e.f === my) rig.punch(14)
         rig.shake((e.a === 2 || e.a === 4 ? 1.2 : e.a === 1 ? 0.35 : 0.45) * near)
         if ((e.a === 2 || e.a === 4) && near > 0.4) post.punch.value = Math.max(post.punch.value, 0.5)
       } else if (e.kind === 'warded' && e.a === 4 && mine) {
@@ -288,12 +300,11 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         rig.shake(0.9 * near)
         if (mine) {
           post.punch.value = 1
-          slowT = 0.5
         }
-      } else if (e.kind === 'follow' && (mine || e.src === 0)) {
+      } else if (e.kind === 'follow' && (mine || e.src === my)) {
         rig.punch(e.a === 0 ? 12 : 5)
         rig.shake(0.25)
-      } else if (e.f === 0 && (e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) rig.punch(9)
+      } else if (e.f === my && (e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) rig.punch(9)
       else if (e.kind === 'impact' && e.a > 15000) holdT = 0.07 // short hit stop on big impacts
     }
   }
@@ -307,7 +318,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     lview.onEvents(world.events)
     cview.onEvents(world.events)
     if (director) director.onEvents(world.events, world)
-    else feel(world.events)
+    if (!director || director.pov) feel(world.events)
     hb.onEvents(world.events)
     tp?.tick(world.events)
     tut?.tick(world.events)
@@ -410,8 +421,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     km.poll(dt, playHud.paused, world)
     if (!opts.capture && !playHud.paused) {
       if (holdT > 0) holdT -= dt
-      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * watchHud!.flow : slowT > 0 ? 0.3 : 1)
-      if (slowT > 0) slowT -= dt
+      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * watchHud!.flow : slowmo.update(dt))
       const player = km.sample()
       const rollCam = storedWallCam() === 'roll'
       let ticked = false
@@ -438,7 +448,14 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     viewTick = world.tick
     // a transformation near the player: dark moment, shake, and the picture (not the sim) runs slower for some frames
     if (!director) moment.update(world, alpha, fxdt)
-    const vdt = fxdt * moment.slow * (director ? director.time * watchHud!.flow : 1)
+    const vdt = fxdt * moment.slow * (director ? director.time * watchHud!.flow : opts.capture ? 1 : slowmo.pace)
+    if (!director && slowmo.began > 0) {
+      // the world holds its breath: the music steps back, the lens moves in
+      if (slowmo.began > 0.3) sound.room(slowmo.began, 0.3)
+      slowmo.began = 0
+    }
+    if (!director && slowmo.deep > 0.05) rig.slow = slowmo.deep
+    else rig.slow = 0
     post.dim.value = moment.dim
     post.dimTint.value.setRGB(moment.tint[0], moment.tint[1], moment.tint[2])
     if (moment.shake > 0) rig.shake(moment.shake)
@@ -448,9 +465,9 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     lview.update(world, vdt, rig.camera.quaternion)
     post.punch.value = Math.max(post.punch.value, views.punch * 0.35)
     // a falling building reaches the ground: that is when it shakes and sounds
-    const boom = Boom.current
+    const boom = Boom.current, bk = world.level.k ?? 1
     if (boom && boom.thud > 0.04) {
-      const q = boom.thudAt
+      const q = { x: boom.thudAt.x * bk, y: boom.thudAt.y * bk, z: boom.thudAt.z * bk }
       if (director) director.bump(boom.thud * 0.8, q.x, q.y, q.z)
       else rig.shake(boom.thud * 0.5 * Math.max(0, 1 - rig.camera.position.distanceTo(cd.set(q.x, q.y, q.z)) / 45))
       sound.mass(q.x, q.y, q.z, boom.thud)
@@ -458,7 +475,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     }
     if (boom && boom.slam.k > 0) {
       // the house is down: everybody near feels it
-      const q = boom.slam
+      const q = { x: boom.slam.x * bk, y: boom.slam.y * bk, z: boom.slam.z * bk, k: boom.slam.k }
       const near = Math.max(0, 1 - rig.camera.position.distanceTo(cd.set(q.x, q.y, q.z)) / 60)
       if (director) director.quake(q.k, q.x, q.y, q.z)
       else {
@@ -468,7 +485,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
       views.shockwave(world, q.x, q.y, q.z, q.k)
       sound.collapse(q.x, q.y, q.z, q.k)
-      q.k = 0
+      boom.slam.k = 0
     }
     cview.update(world, dt)
     hb.update(world, dt)
@@ -476,7 +493,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const me = world.fighters[0]
     if (director) {
       director.shakeK = inputSettings.shake
-      director.update(world, drawnAt, opts.capture ? fxdt : dt, rig.camera, clear, floorAt, hard)
+      const cdt = opts.capture ? fxdt : dt
+      director.update(world, drawnAt, cdt, rig.camera, clear, floorAt, hard)
+      if (director.pov) {
+        pov.update(director.mode as PovMode, world, director.who, drawnAt(director.who, povAt), cdt, clear, drawnAt, floorAt, inputSettings.shake)
+        director.adopt(rig.camera)
+      } else pov.stop()
       target.copy(director.focus)
     } else if (me) {
       const p = prev[0]!
@@ -574,7 +596,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     look.y = 0
     atmosphere.follow(target, look.normalize())
     world3d?.update({ dt: vdt, time: now / 1000, camera: rig.camera, player: target, world })
-    if (director) aimSee(rig.camera.position, director.feet[0]!, director.feet[1]!, director.mode === 'free' ? 0 : 1, dt)
+    if (director) aimSee(rig.camera.position, director.feet[0]!, director.feet[1]!, director.mode === 'free' || director.mode === 'eyes' ? 0 : 1, dt)
     post.render(dt)
     if (opts.capture) {
       const r = renderer.info.render as unknown as { drawCalls: number; triangles: number }

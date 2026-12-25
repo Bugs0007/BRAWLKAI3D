@@ -5,7 +5,7 @@
   "controller": {
     "radius": 0.35,
     "height": 1.7,
-    "step_up": 0.35,
+    "step_up": 0.5,
     "slope_limit_deg": 50,
     "ground_snap": 0.3,
     "kill_y": -25

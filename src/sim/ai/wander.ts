@@ -9,9 +9,9 @@ import { next } from '../rng'
 import { manaCost, SLOTS } from '../abilities/engine'
 import type { World } from '../world'
 import { launchReady } from '../combat/moves'
-import { abilityOf, SLOT_KEYS } from '../abilities/engine'
+import { abilityOf, reachOf, SLOT_KEYS } from '../abilities/engine'
 import { formLevel, layerOf } from '../abilities/forms'
-import { canBreak } from '../combat/breakout'
+import { canBreak, canSlip } from '../combat/breakout'
 import { heroDef } from '../../data/heroes'
 import { navGoal, navGuard } from '../level/nav'
 import { riding } from '../level/flowlines'
@@ -34,7 +34,15 @@ const WAYPOINTS: [number, number][] = [
 const targetOf = (w: World, f: Fighter): number => Math.floor(w.tick / 240 + f.id * 3) % WAYPOINTS.length
 
 export function botIntent(w: World, f: Fighter): Intent {
-  if (riding(w, f)) return { ...NO_INPUT, yaw: quantYaw(f.facing) } // hands off: the wind knows the way
+  {
+    // hands off: the wind knows the way. With an enemy at the other end he comes down as a smash
+    const q = riding(w, f)
+    if (q) {
+      const p = q.kind === 0 ? w.level.pads![q.i]! : undefined
+      const near = p !== undefined && w.fighters.some(o => o.team !== f.team && o.act !== ACT.DEAD && sq(o.pos.x - p.tx) + sq(o.pos.z - p.tz) < 16 * 16)
+      return { ...NO_INPUT, yaw: quantYaw(f.facing), buttons: near && q.at > 30 && !(f.prevButtons & BTN.CROUCH) ? BTN.CROUCH : 0 }
+    }
+  }
   const skill = f.bot / 100
   const wp = WAYPOINTS[targetOf(w, f)]!
   let tx = wp[0]
@@ -126,6 +134,7 @@ export function botIntent(w: World, f: Fighter): Intent {
   if (lost && f.aiB % 26 < 3) buttons |= BTN.JUMP
   const r = next(w.rng)
   // caught in a combo: break free, not always and not at once
+  if (canSlip(f) && f.cmbT > 45 && r < 0.012 + 0.03 * skill && !(f.prevButtons & BTN.SHIFT)) return { ...NO_INPUT, yaw, mx: plan % 2 ? 127 : -127, buttons: BTN.SHIFT }
   if (canBreak(f) && f.cmbT > 75 && r < 0.02 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
   if (fighting) {
     const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)
@@ -169,12 +178,15 @@ export function botIntent(w: World, f: Fighter): Intent {
         if (s >= 6) continue // defence has its own rules below
         const ab = abilityOf(f, s)
         if (!ab || f.ch[s]! <= 0 || (ab.minForm ?? 0) > formLevel(f) || (f.clone > 0 && s !== 0) || f.mana < manaCost(s)) continue
-        if (s === 3 && dist > 8 && ab.do[0]?.kind !== 'dragon') continue
+        // out of reach: keep it. A wind shell is for shots, not for attack
+        if (dist > reachOf(ab)) continue
         buttons |= SLOT_KEYS[s]!
         break
       }
     }
   }
+  // high above him: the landing smash
+  if (foe && !f.grounded && f.act === ACT.NONE && f.state === 'air' && f.pos.y - foe.pos.y > 2.5 && dist > 1.5 && dist < 11 && r < 0.09 * skill) buttons = BTN.CROUCH
   // an enemy dragon is out: the best answer is the own dragon
   if (f.act === ACT.NONE && f.clone === 0 && f.ch[3]! > 0 && f.mana >= manaCost(3) && w.dragons.some(d => w.fighters[d.owner]!.team !== f.team) && r < 0.25 * skill && (abilityOf(f, 3)?.minForm ?? 0) <= formLevel(f) && abilityOf(f, 3)?.do[0]?.kind === 'dragon' && !w.dragons.some(d => d.owner === f.id)) buttons = SLOT_KEYS[3]!
   // an attack flies at him: raise a wall in its way (stone or ice)

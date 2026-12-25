@@ -9,7 +9,8 @@ import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
 
 export type ShotKind = 'intro' | 'side' | 'orbit' | 'shoulder' | 'low' | 'chase' | 'reveal' | 'crane' | 'ko' | 'winner' | 'duel' | 'rush' | 'sky' | 'track' | 'close' | 'catch' | 'fall'
-export type CamMode = 'director' | 'orbit' | 'a' | 'b' | 'free'
+/** play: behind one fighter as if you play him. eyes: what he sees (both: pov.ts) */
+export type CamMode = 'director' | 'orbit' | 'a' | 'b' | 'play' | 'eyes' | 'free'
 type P3 = { x: number; y: number; z: number }
 /** free length along a ray (dir is a unit vector), at most max */
 type Clear = (o: THREE.Vector3, dir: THREE.Vector3, max: number) => number
@@ -39,7 +40,7 @@ const V = (): THREE.Vector3 => new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 const CHEST = 1.15
 /** least time between two cuts, seconds */
-const MIN_CUT = 1.15
+const MIN_CUT = 1.3
 /** metres between the two from which the picture stays with one of them: two dots far away are no picture */
 const FAR = 18
 const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
@@ -48,6 +49,8 @@ const damp = (tau: number, dt: number): number => 1 - Math.exp(-dt / Math.max(1e
 
 export class Director {
   mode: CamMode = 'director'
+  /** play and eyes: which fighter */
+  who = 0
   /** speed of the fight that the picture asks for: 1 normal, less = slow motion */
   time = 1
   shot: Shot = { kind: 'intro', a: 0, b: 1, t: 0, dur: 5, prio: 9, az: 0.6, turn: -0.28, side: 1, elev: 0.6, fov: 40 }
@@ -121,28 +124,30 @@ export class Director {
           this.warm(src, 1.2)
           this.shake((0.1 + Math.min(0.35, e.a / 40)) * (0.4 + k))
           if (e.a > 9) this.kick = Math.min(1, this.kick + e.a / 34)
-          if (e.a > 17) this.slow(0.42, 0.09)
+          if (e.a > 45) this.slow(0.14, 0.7)
+          else if (e.a > 24) this.slow(0.24, 0.32)
+          else if (e.a > 15) this.slow(0.4, 0.12)
           break
         case 'transform':
           this.shake(0.6)
-          this.slow(0.4, 0.5)
+          this.slow(0.28, 0.8)
           break
         case 'smash':
           this.call({ kind: this.rnd() < 0.55 ? 'catch' : 'chase', a: e.f, b: src, prio: 7, dur: 1.9 })
-          this.slow(0.22, 0.4)
+          this.slow(0.16, 0.65)
           this.kick = 1
           this.shake(0.7)
           break
         case 'throw':
           if (e.a > 20 || this.rnd() < 0.5) {
             this.call({ kind: this.rnd() < 0.5 ? 'catch' : 'chase', a: e.f, b: src, prio: 5, dur: 1.6 })
-            this.slow(0.35, 0.22)
+            this.slow(0.26, 0.4)
           }
           this.shake(0.5)
           break
         case 'ko':
           this.call({ kind: 'ko', a: e.f, b: src, prio: 10, dur: 3.2 })
-          this.slow(0.2, 1.3)
+          this.slow(0.13, 1.7)
           this.shake(0.8)
           break
         case 'victory':
@@ -153,9 +158,11 @@ export class Director {
           if (e.a === 3) this.call({ kind: 'duel', a: e.f, b: src, prio: 8, dur: 3 })
           if (e.a === 4) {
             this.spot.set(e.x, e.y, e.z)
-            this.slow(0.25, 0.7)
+            this.slow(0.14, 1.1)
             this.shake(1)
           }
+          if (e.a === 0) this.slow(0.4, 0.6)
+          if (e.a === 2) this.slow(0.25, 0.4)
           if (e.a === 0) this.call({ kind: 'crane', a: e.f, prio: 6, dur: 2.6 })
           if (e.a === 1) this.warm(e.f, 1.5)
           this.shake((e.a === 1 ? 0.3 : 0.5) * k)
@@ -169,8 +176,20 @@ export class Director {
           break
         case 'through':
           this.kick = 1
-          this.slow(0.3, 0.16)
+          this.slow(0.18, 0.4)
           this.shake(0.85 * k)
+          break
+        case 'slip':
+          this.slow(0.25, 0.4)
+          this.call({ kind: 'side', a: e.f, b: w.fighters[e.f]?.lastHitBy ?? src, prio: 4, dur: 1.5 })
+          break
+        case 'warded':
+          if (e.a === 4) this.slow(0.2, 0.5)
+          break
+        case 'pound':
+          if (e.a > 3.8) this.slow(0.2, 0.3)
+          this.kick = 1
+          this.shake(0.9 * k)
           break
         case 'splat':
         case 'groundbounce':
@@ -185,6 +204,7 @@ export class Director {
           if (k > 0.25 && this.clock - this.lastFall > 7) {
             this.lastFall = this.clock
             this.house.set(e.x, e.y, e.z)
+            this.slow(0.35, 0.6)
             this.call({ kind: 'fall', a: this.shot.a, b: this.shot.b, prio: 5, dur: 2.3 })
           }
           break
@@ -252,7 +272,18 @@ export class Director {
     this.freePitch = Math.max(-1.45, Math.min(1.45, this.freePitch - dy * 0.0032))
   }
 
+  get pov(): boolean {
+    return this.mode === 'play' || this.mode === 'eyes'
+  }
+
+  /** The free camera and the next shot start where the picture is now. */
+  adopt(cam: THREE.Camera): void {
+    this.pos.copy(cam.position)
+    cam.getWorldDirection(this.look).multiplyScalar(6).add(this.pos)
+  }
+
   setMode(m: CamMode): void {
+    if (m === 'play' || m === 'eyes') this.time = Math.max(this.time, 0.3)
     if (m === 'free' && this.mode !== 'free') {
       this.tmp.copy(this.look).sub(this.pos).normalize()
       this.freeYaw = Math.atan2(-this.tmp.x, -this.tmp.z)
@@ -281,6 +312,19 @@ export class Director {
     this.tremor = Math.max(0, this.tremor - dt * 0.8)
     this.dtNow = dt
     this.groundAt = ground
+    if (this.pov) {
+      // pov.ts holds the camera. The time, the feet and the focus stay with the director
+      const f = w.fighters[this.who] ?? w.fighters[0]!
+      const o = w.fighters.find(q => q.team !== f.team && q.clone === 0) ?? f
+      this.shot.a = f.id
+      this.shot.b = o.id
+      at(f.id, this.feet[0]!)
+      at(o.id, this.feet[1]!)
+      this.focus.copy(this.feet[0]!)
+      this.focus.y += CHEST
+      this.pending = this.after = null
+      return
+    }
     if (this.mode === 'free') this.fly(dt, ground)
     else this.direct(w, at, dt, cam.aspect, clear, ground)
     this.apply(cam)
