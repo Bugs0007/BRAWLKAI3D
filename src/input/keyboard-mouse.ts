@@ -1,20 +1,16 @@
 // Keyboard and mouse to Intent (one of the sources of src/input/hub.ts). Click the game to lock the mouse; Esc frees it
 // for menus and the lab panel.
-// Keys: WASD move, Space jump, Shift move, C slide /
-// ground pound / drop, Caps Lock (or X) block, LMB light, RMB heavy (hold to charge),
-// Q: lock on an enemy. Z or middle mouse: grab. E / F skills, R ultimate, V dragon or chord special, 1 / 2 attack skills,
-// 3 / 4 defence skills, wheel zooms, G first person.
-import { BTN, quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
+// Which key does what: binds.ts. The player can change it. Mouse buttons are keys too (Mouse0 ...). The wheel zooms.
+import { BIT, binds, type Act } from './binds'
+import { quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
 
 export class KeyboardMouse {
   yaw = 0
   pitch = -0.12
   sensitivity = 1
   private keys = new Set<string>()
-  private mouse = 0
   /** pressed since the last sim tick: a tap shorter than one tick still counts */
   private taps = new Set<string>()
-  private clicks = 0
   onZoom: (d: number) => void = () => {}
   /** Q: lock on an enemy */
   onLock: () => void = () => {}
@@ -27,17 +23,15 @@ export class KeyboardMouse {
   constructor(private readonly canvas: HTMLElement) {
     window.addEventListener('keydown', e => {
       if (isTyping(e.target)) return
-      if (e.code === 'Space' || e.code === 'CapsLock') e.preventDefault()
+      // a key of the game does nothing else in the browser (search, scroll)
+      if (e.code === 'Space' || e.code === 'CapsLock' || (this.locked && binds.actOf(e.code))) e.preventDefault()
       this.keys.add(e.code)
-      if (!e.repeat) this.taps.add(e.code)
-      if (e.code === 'KeyQ' && !e.repeat) this.onLock()
-      if (e.code === 'KeyG' && !e.repeat) this.onView()
+      if (!e.repeat) this.press(e.code)
     })
     window.addEventListener('keyup', e => this.keys.delete(e.code))
     window.addEventListener('blur', () => {
       this.keys.clear()
       this.used()
-      this.mouse = 0
     })
     canvas.addEventListener('click', e => {
       if ((e as PointerEvent).pointerType === 'touch') return
@@ -63,15 +57,24 @@ export class KeyboardMouse {
     })
     canvas.addEventListener('mousedown', e => {
       if (document.pointerLockElement === canvas) {
-        this.mouse |= 1 << e.button
-        this.clicks |= 1 << e.button
-        if (e.button === 1) {
-          e.preventDefault()
-        }
+        this.keys.add(`Mouse${e.button}`)
+        this.press(`Mouse${e.button}`)
+        if (e.button > 0) e.preventDefault()
       }
     })
-    window.addEventListener('mouseup', e => (this.mouse &= ~(1 << e.button)))
+    window.addEventListener('mouseup', e => {
+      this.keys.delete(`Mouse${e.button}`)
+      // the thumb buttons go back and forward in the browser
+      if (e.button > 2 && this.locked) e.preventDefault()
+    })
     canvas.addEventListener('wheel', e => this.onZoom(e.deltaY), { passive: true })
+  }
+
+  private press(code: string): void {
+    this.taps.add(code)
+    const a = binds.actOf(code)
+    if (a === 'lock') this.onLock()
+    if (a === 'view') this.onView()
   }
 
   /** Lock the mouse. Raw movement if the browser has it: no Windows acceleration, no false jumps. */
@@ -92,34 +95,19 @@ export class KeyboardMouse {
   /** Call after a sim tick used the sample. */
   used(): void {
     this.taps.clear()
-    this.clicks = 0
   }
 
   sample(): Intent {
-    const k = { has: (c: string): boolean => this.keys.has(c) || this.taps.has(c) }
-    const mouse = this.mouse | this.clicks
+    const down = { has: (c: string): boolean => this.keys.has(c) || this.taps.has(c) }
+    const on = (a: Act): number => (binds.has(a, down) ? 1 : 0)
     let buttons = 0
-    if (k.has('Space')) buttons |= BTN.JUMP
-    if (k.has('KeyC')) buttons |= BTN.CROUCH
-    if (k.has('ShiftLeft') || k.has('ShiftRight')) buttons |= BTN.SHIFT
-    if (k.has('CapsLock') || k.has('KeyX')) buttons |= BTN.GUARD
-    if (k.has('KeyE')) buttons |= BTN.SKILL1
-    if (k.has('KeyT')) buttons |= BTN.POWER
-    if (k.has('KeyF')) buttons |= BTN.SKILL2
-    if (k.has('KeyR')) buttons |= BTN.ULT
-    if (k.has('KeyV')) buttons |= BTN.SPECIAL
-    if (k.has('Digit1')) buttons |= BTN.ART1
-    if (k.has('Digit2')) buttons |= BTN.ART2
-    if (k.has('Digit3')) buttons |= BTN.WARD1
-    if (k.has('Digit4')) buttons |= BTN.WARD2
-    if (k.has('KeyZ') || mouse & 2) buttons |= BTN.GRAB
-    if (mouse & 1) buttons |= BTN.LIGHT
-    if (mouse & 4) buttons |= BTN.HEAVY
-    const mx = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0)
-    const mz = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0)
+    for (const a of BUTTONS) if (on(a)) buttons |= BIT[a]
+    const mx = on('right') - on('left'), mz = on('fwd') - on('back')
     return { buttons, mx: quantAxis(mx), mz: quantAxis(mz), yaw: quantYaw(this.yaw), pitch: quantPitch(this.pitch) }
   }
 }
+
+const BUTTONS = (Object.keys(BIT) as Act[]).filter(a => BIT[a] > 0)
 
 /** One mouse event that is far larger than the moves before it. usual: running size of the moves, px. */
 export const isSpike = (m: number, usual: number): boolean => m > 160 && m > usual * 7

@@ -16,6 +16,7 @@ import { abilityIcon, heroIcon, icon, shiftIcon } from './ui/icons'
 import { portrait } from './ui/portraits'
 import { kbd, startPrompts } from './ui/prompts'
 import { shelfList } from './cine/shelf'
+import { nameOf } from '../input/binds'
 import { controlsHtml, settingsBlock } from './ui/screens'
 
 const ELEMENTALS = ['ember', 'tide', 'boulder', 'gale', 'volt', 'umbra']
@@ -236,7 +237,7 @@ export function showMenu(host: HTMLElement): void {
     const dragon = kit?.q?.do[0]?.kind === 'dragon'
     const shiftNote = d.shift.kind === 'element' ? 'Your element carries you across the arena.' : d.shift.kind === 'flight' ? 'Take off and steer with your aim.' : d.shift.kind === 'blink' ? 'A short, fast step.' : 'A charge with a shoulder hit.'
     const attack =
-      move('fist', 'LMB', d.moves?.light?.[0]?.name ?? 'Light string', d.moves ? `${d.moves.light.length} step string. RMB is ${d.moves.heavy.name}.` : 'RMB: charged heavy.') +
+      move('fist', 'LMB', d.moves?.light?.[0]?.name ?? 'Light string', d.moves ? `${d.moves.light.length} step string. ${nameOf('RMB')} is ${d.moves.heavy.name}.` : `${nameOf('RMB')}: charged heavy.`) +
       ab('1', kit?.a1) + ab('2', kit?.a2) + ab('E', kit?.e) + ab('F', kit?.f) + (dragon ? '' : ab('V', kit?.q))
     const defence = ab('3', kit?.d1) + ab('4', kit?.d2)
     const movement = move(shiftIcon(id), 'SHIFT', shiftName(id), shiftNote)

@@ -108,3 +108,4 @@
 - 2026-12-26 (evening): direct cut into the eyes of a thrown fighter (src/render/dive.ts), checked live on Bhagath's computer.
 - 2026-12-26 (evening, 2): first person flight with the real ragdoll and a free head, no fixed pose. Checked live on Bhagath's computer.
 - 2026-12-26 (night): scared island flight (panic.ts, shouts, setting), new wings, hair and shoulder plates for the power-up forms (form-wing.ts, form-hair.ts). Seen live on Bhagath's computer.
+- 2026-12-26 (late evening): health bars on by default, see-through props and debris in a match, enemy pointer, own keys for keyboard, mouse and gamepad.

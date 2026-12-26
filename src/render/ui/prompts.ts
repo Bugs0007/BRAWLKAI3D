@@ -1,15 +1,27 @@
 // Button prompts that follow the device in use: key names, pad buttons, or none (touch).
 // Write kbd('E') in a screen, or prompt('fight') for a sentence. Everything on the page changes by itself.
+import { binds, HINT, nameOf, readLayout } from '../../input/binds'
 import { device } from '../../input/device'
 import { startPhone } from './phone'
 import { el } from './theme'
 
 type Pad = 'A' | 'B' | 'X' | 'Y' | 'LB' | 'RB' | 'LT' | 'RT' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'START' | 'BACK' | 'L' | 'R' | 'L3' | 'R3'
 
-/** keyboard name -> pad buttons */
-const PAD_OF: Record<string, Pad[]> = {
-  WASD: ['L'], MOUSE: ['R'], SPACE: ['A'], C: ['B'], LMB: ['X'], RMB: ['Y'], Z: ['X', 'Y'], CAPS: ['LB'], SHIFT: ['RB'], R: ['RT'],
-  E: ['LT', 'A'], F: ['LT', 'B'], 1: ['LT', 'X'], 2: ['LT', 'Y'], V: ['LT', 'RT'], 3: ['LEFT'], 4: ['RIGHT'], T: ['UP'], WHEEL: ['DOWN'], Q: ['R3'], ESC: ['START'], TAB: ['BACK'],
+/** pad button number -> name */
+export const PAD_NAMES: readonly Pad[] = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'L3', 'R3', 'UP', 'DOWN', 'LEFT', 'RIGHT']
+/** 'LT+0' -> LT, A */
+export const padNames = (b: string): Pad[] => (b.startsWith('LT+') ? ['LT', PAD_NAMES[Number(b.slice(3))]!] : b === '' ? [] : [PAD_NAMES[Number(b)]!])
+/** What the pad has for a keyboard name of the first layout. */
+function padOf(key: string): Pad[] | undefined {
+  if (key === 'WASD') return ['L']
+  if (key === 'MOUSE') return ['R']
+  if (key === 'ESC') return ['START']
+  if (key === 'TAB') return ['BACK']
+  const a = HINT[key]
+  if (!a) return undefined
+  const own = padNames(binds.pad[a] ?? '')
+  // without a button of its own a grab is light and heavy together
+  return own.length ? own : a === 'grab' ? [...padNames(binds.pad.light ?? ''), ...padNames(binds.pad.heavy ?? '')] : undefined
 }
 
 const SHAPE: Record<string, string> = {
@@ -31,10 +43,11 @@ export function padGlyph(b: Pad): string {
   return `<i class="pg sh">${(shapes && NAME2[b]) || b}</i>`
 }
 
+const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 function keyInner(key: string): string {
-  if (device.current !== 'pad') return key
-  const p = PAD_OF[key]
-  return p ? p.map(padGlyph).join('') : key
+  if (device.current !== 'pad') return esc(nameOf(key))
+  const p = padOf(key)
+  return p ? p.map(padGlyph).join('') : esc(nameOf(key))
 }
 
 /** A key label that follows the device. */
@@ -45,22 +58,23 @@ export function kbd(key: string): string {
 /** Short plain text for a key, for places without HTML. */
 export function keyText(key: string): string {
   if (device.current === 'touch') return key === 'T' ? 'AWAKEN' : ''
-  if (device.current === 'kbm') return key
-  return (PAD_OF[key] ?? []).map(b => ({ UP: '▲', DOWN: '▼', LEFT: '◀', RIGHT: '▶' })[b as string] ?? b).join('+') || key
+  if (device.current === 'kbm') return nameOf(key)
+  return (padOf(key) ?? []).map(b => ({ UP: '▲', DOWN: '▼', LEFT: '◀', RIGHT: '▶' })[b as string] ?? b).join('+') || nameOf(key)
 }
 
 const TEXT = {
   fight: ['CLICK TO FIGHT', 'PRESS {A} TO FIGHT', 'TAP TO FIGHT'],
   resume: ['click to resume', 'press {A} or {START} to resume', 'tap to resume'],
-  launch: ['RIGHT CLICK: LAUNCH', '{Y} LAUNCH', 'HEAVY: LAUNCH'],
-  awaken: ['T · AWAKEN', '{UP} AWAKEN', 'AWAKEN READY'],
-  dragon: ['PRESS V', 'PRESS {LT}{RT}', 'TAP THE DRAGON'],
+  launch: ['[RMB]: LAUNCH', '{RMB} LAUNCH', 'HEAVY: LAUNCH'],
+  awaken: ['[T] · AWAKEN', '{T} AWAKEN', 'AWAKEN READY'],
+  dragon: ['PRESS [V]', 'PRESS {V}', 'TAP THE DRAGON'],
 } as const
 export type PromptId = keyof typeof TEXT
 
 function promptInner(id: PromptId): string {
   const t = TEXT[id][device.current === 'kbm' ? 0 : device.current === 'pad' ? 1 : 2]
-  return t.replace(/\{(\w+)\}/g, (_, b: Pad) => padGlyph(b))
+  // [T] = the key that does it now, {A} = this pad button, {T} = the pad button that does it now
+  return t.replace(/\[(\w+)\]/g, (_, k: string) => esc(nameOf(k)).replace(/^RMB$/, 'RIGHT CLICK')).replace(/\{(\w+)\}/g, (_, b: string) => (b === 'A' || b === 'START' ? [b as Pad] : (padOf(b) ?? [])).map(padGlyph).join(''))
 }
 
 /** A sentence that follows the device. */
@@ -98,6 +112,8 @@ export function startPrompts(): void {
   started = true
   el('style', '', CSS, document.head)
   device.onChange(paintPrompts)
+  binds.onChange(paintPrompts)
+  void readLayout().then(paintPrompts)
   paintPrompts()
   startPhone()
 }

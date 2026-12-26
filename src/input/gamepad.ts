@@ -2,36 +2,18 @@
 // Left stick move, right stick camera. A jump, B crouch / slide / pound, X light, Y heavy,
 // LB block, RB Shift move, RT super. LT held is the skill layer: A B X Y = E F 1 2, RT = dragon (V).
 // D-pad left / right = 3 / 4 (with or without LT). D-pad up or L3 + R3 = awaken. D-pad down = camera distance.
+// That is the first layout: the player can change it (binds.ts). LT, Start, Back, the sticks and L3 + R3 stay.
 // Start = pause. Back = training panel.
 import { BTN } from '../sim/input'
+import { BIT, binds } from './binds'
 import { device, inputSettings, speedFactor, type PadStyle } from './device'
 
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const
 
-const BASE: Record<number, number> = {
-  [PAD.A]: BTN.JUMP,
-  [PAD.B]: BTN.CROUCH,
-  [PAD.X]: BTN.LIGHT,
-  [PAD.Y]: BTN.HEAVY,
-  [PAD.LB]: BTN.GUARD,
-  [PAD.RB]: BTN.SHIFT,
-  [PAD.RT]: BTN.ULT,
-  [PAD.UP]: BTN.POWER,
-  [PAD.LEFT]: BTN.WARD1,
-  [PAD.RIGHT]: BTN.WARD2,
-}
-const SKILL: Record<number, number> = {
-  ...BASE,
-  [PAD.A]: BTN.SKILL1,
-  [PAD.B]: BTN.SKILL2,
-  [PAD.X]: BTN.ART1,
-  [PAD.Y]: BTN.ART2,
-  [PAD.RT]: BTN.SPECIAL,
-}
-
 /** The Intent button of a pad button that goes down now. skill: LT is held. */
 export function padButton(index: number, skill: boolean): number {
-  return (skill ? SKILL : BASE)[index] ?? 0
+  const a = binds.padAct(index, skill)
+  return a ? BIT[a] : 0
 }
 
 /** Round dead zone, then 0..1 up to the outer ring. pow > 1 gives fine control near the centre. */
@@ -125,18 +107,15 @@ export class PadInput {
         this.down.add(i)
         this.pressed.push(i)
         if (menu) continue
-        const b = padButton(i, skill)
-        if (i === PAD.RT && !skill) this.wait = RT_WAIT
-        else if (b) {
-          this.act.set(i, b)
-          this.taps |= b
-        } else if (i === PAD.DOWN) this.onZoom()
+        if (i === PAD.RT && !skill && binds.padAct(i, true) !== binds.padAct(i, false)) this.wait = RT_WAIT
+        else this.fire(i, skill)
       } else if (!on && this.down.has(i)) {
         this.down.delete(i)
         this.act.delete(i)
         if (i === PAD.RT && this.wait > 0) {
           this.wait = 0
-          this.taps |= BTN.ULT
+          this.fire(PAD.RT, false)
+          this.act.delete(PAD.RT)
         }
       }
     }
@@ -144,9 +123,7 @@ export class PadInput {
       this.wait -= dt
       if (skill || this.wait <= 0) {
         this.wait = 0
-        const b = padButton(PAD.RT, skill)
-        this.act.set(PAD.RT, b)
-        this.taps |= b
+        this.fire(PAD.RT, skill)
       }
     }
     const both = this.down.has(PAD.L3) && this.down.has(PAD.R3)
@@ -154,7 +131,7 @@ export class PadInput {
     // a click of the right stick alone: lock (on release, so L3 + R3 stays the transformation)
     const r3 = this.down.has(PAD.R3)
     if (both) this.r3Used = true
-    if (this.r3 && !r3 && !this.r3Used && !menu) this.onLock()
+    if (this.r3 && !r3 && !this.r3Used && !menu && binds.padAct(PAD.R3, false) === 'lock') this.onLock()
     if (!r3) this.r3Used = false
     this.r3 = r3
     this.bothSticks = both
@@ -174,6 +151,17 @@ export class PadInput {
       yaw: -right.x * YAW_RATE * (1 + BOOST * this.edge) * k,
       pitch: -right.y * PITCH_RATE * k * (inputSettings.invertY ? -1 : 1),
     }
+  }
+
+  /** A pad button goes down in the fight. */
+  private fire(i: number, skill: boolean): void {
+    const b = padButton(i, skill), a = binds.padAct(i, skill)
+    if (b) {
+      this.act.set(i, b)
+      this.taps |= b
+    } else if (a === 'zoom') this.onZoom()
+    // the right stick locks when it goes up again: see r3Used
+    else if (a === 'lock' && i !== PAD.R3) this.onLock()
   }
 
   get buttons(): number {

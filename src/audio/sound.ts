@@ -12,6 +12,7 @@ import { Synth, type Out } from './synth'
 import { sfx, type ElementSound } from './sfx'
 import { makeRoom } from './heavy'
 import { Music } from './music'
+import { binds } from '../input/binds'
 import { bufferOf, storedVoice, take } from './voice'
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from './settings'
 
@@ -77,7 +78,7 @@ class Sound {
     window.addEventListener('keydown', e => {
       unlock()
       const t = e.target as HTMLElement | null
-      if (e.code === 'KeyM' && !e.repeat && t?.tagName !== 'INPUT') this.setMuted(!this.settings.muted)
+      if (binds.actOf(e.code) === 'mute' && !e.repeat && t?.tagName !== 'INPUT') this.setMuted(!this.settings.muted)
     })
     document.addEventListener('visibilitychange', () => {
       const c = this.synth?.ctx

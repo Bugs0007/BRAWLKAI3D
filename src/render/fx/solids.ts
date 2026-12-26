@@ -134,7 +134,7 @@ const edgeD = (): Nd => {
  * Rock: painted planes, light top, chipped bright edges, layers in the stone.
  * A blue below zero means hot rock: dark crust, fire in the cracks and corners (-1 = very hot).
  */
-export function rockMat(wall = false): THREE.MeshStandardNodeMaterial {
+export function rockMat(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0, flatShading: true })
   const w = positionWorld as Nd
   const n = nz(vec2(w.x.add(w.z.mul(0.7)).mul(0.17), w.y.mul(0.31).add(w.z.mul(0.08))))
@@ -156,9 +156,9 @@ export function rockMat(wall = false): THREE.MeshStandardNodeMaterial {
   const heat = saturate(vein).mul(pulse)
   m.emissiveNode = mix(vec3(0.95, 0.12, 0.01), vec3(1.9, 0.95, 0.22), smoothstep(0.35, 0.95, heat)).mul(heat.add(0.03)).mul(hot) as never
   // a stone that flies past the lens must not fill the screen
-  // walls and pillars turn see-through for the film camera, small flying stones do not
   const far = (cameraPosition as Nd).sub(w).length().greaterThan(2.4) as Nd
-  m.maskNode = (wall ? far.and(seeMask()) : far) as never
+  // a stone between the lens and a fighter turns see-through (see.ts)
+  m.maskNode = far.and(seeMask()) as never
   m.maskShadowNode = tsl.bool(true) as never
   return m
 }
@@ -188,6 +188,8 @@ export function iceMat(): THREE.MeshStandardNodeMaterial {
   m.colorNode = n.color as never
   m.emissiveNode = n.emissive as never
   m.opacityNode = n.opacity as never
+  m.maskNode = seeMask() as never
+  m.maskShadowNode = tsl.bool(true) as never
   return m
 }
 
@@ -262,12 +264,12 @@ export type SolidKind = 'rock0' | 'rock1' | 'column' | 'spire' | 'crystal0' | 'c
 export type EnergyKind = 'crescent' | 'spear' | 'star' | 'leaf' | 'fist' | 'bolt' | 'lance'
 
 export function makeSolids(): Record<SolidKind, Solids> {
-  const rock = rockMat(), wall = rockMat(true), ice = iceMat()
+  const rock = rockMat(), ice = iceMat()
   return {
     rock0: new Solids(boulder(3, 17, 1, 0.82, 0.92), rock, 420),
     rock1: new Solids(boulder(12, 12, 1.1, 0.55, 0.8), rock, 260),
-    column: new Solids(column(5, 7, 0.25, 0.55), wall, 90),
-    spire: new Solids(column(9, 6, 0.95, 0.16), wall, 260),
+    column: new Solids(column(5, 7, 0.25, 0.55), rock, 90),
+    spire: new Solids(column(9, 6, 0.95, 0.16), rock, 260),
     crystal0: new Solids(crystal(4), ice, 320),
     crystal1: new Solids(crystal(15), ice, 220),
     slab: new Solids(slab(21), rock, 90),

@@ -1,6 +1,7 @@
 // See-through props for the film camera: the last resort. A thing between the lens and a fighter stays solid, and first the camera
 // looks for a better place (director.ts, vantage.ts). Only when he stays hidden for a while, a small window opens around him. Plants open theirs at once. When
 // somebody flies, or a wall or a house near him breaks, everything is solid: the crash is the picture (Window). Render only.
+// In a match (aimPlay) it is simpler: whatever stands between the player and his enemy opens at once, broken pieces too.
 // It is a screen-door pattern in the mask of the material, so it works for every solid without sorting.
 import * as THREE from 'three/webgpu'
 import type { World } from '../sim/world'
@@ -9,17 +10,18 @@ import { tsl, type Nd } from './fx/gpu'
 const { bool, dot, float, Fn, fract, max, min, positionWorld, saturate, screenCoordinate, smoothstep, uniform, vec2 } = tsl
 
 const eye = uniform(new THREE.Vector3())
-/** the two fighters: xyz = middle of the body, w = radius of the window there */
-const spots = [0, 1].map(() => uniform(new THREE.Vector4(0, -900, 0, 1)))
+/** the fighters who must be seen: xyz = middle of the body, w = radius of the window there. The film uses two of the three */
+const spots = [0, 1, 2].map(() => uniform(new THREE.Vector4(0, -900, 0, 1)))
 /** how far each window is open, 0..1 */
-const wide = [0, 1].map(() => uniform(0))
+const wide = [0, 1, 2].map(() => uniform(0))
 /** below this height nothing fades: the floor stays */
 const floorY = uniform(-900)
 const on = uniform(0)
 /** props nearer to the lens than this are never in the picture, metres */
 const close = uniform(1.8)
-/** how much of a faded prop stays: 0 = gone */
-const LEFT = 0.3
+/** how much of a faded prop stays: 0 = gone. Less in a match: there he must see, not admire */
+const LEFT = { film: 0.3, play: 0.16 } as const
+const left = uniform(LEFT.film as number)
 
 /** true = draw this pixel. green: a plant. Nobody misses a bush, so it makes room at once. */
 const mask = (green: boolean): Nd => Fn(() => {
@@ -41,7 +43,7 @@ const mask = (green: boolean): Nd => Fn(() => {
   hide = hide.mul(on).mul(smoothstep((floorY as Nd).add(0.12), (floorY as Nd).add(0.4), p.y))
   const sc = (screenCoordinate as Nd).xy.floor()
   const grain = fract(fract(dot(sc, vec2(0.06711056, 0.00583715))).mul(52.9829189))
-  return min(float(1).sub(hide.mul(1 - LEFT)), 1).greaterThan(grain.mul(0.999))
+  return min(float(1).sub(hide.mul(float(1).sub(left))), 1).greaterThan(grain.mul(0.999))
 })()
 export const seeMask = (): Nd => mask(false)
 
@@ -91,6 +93,69 @@ export class Window {
 /** seconds after a crash in which nothing fades, and how long he must be hidden */
 const CALM = 1, WAIT = 0.6
 const rules = [new Window(), new Window()]
+
+/** In a match: which enemy has which window. A window closes before it goes to another enemy, so nothing jumps. */
+export class Slots {
+  readonly id: number[]
+  readonly open: number[]
+  constructor(n: number) {
+    this.id = Array.from({ length: n }, () => -1)
+    this.open = Array.from({ length: n }, () => 0)
+  }
+  /** want: the enemies who matter now, the first one is the most important. solid: this one is in a crash, keep the walls. */
+  update(want: readonly number[], solid: (id: number) => boolean, dt: number): void {
+    for (let i = 0; i < this.id.length; i++) {
+      const keep = this.id[i]! >= 0 && want.includes(this.id[i]!)
+      if (!keep && this.open[i]! <= 0) this.id[i] = want.find(w => !this.id.includes(w)) ?? -1
+      const goal = this.id[i]! >= 0 && want.includes(this.id[i]!) && !solid(this.id[i]!) ? 1 : 0
+      this.open[i] = Math.max(0, Math.min(1, this.open[i]! + (goal ? dt / 0.16 : -dt / 0.14)))
+    }
+  }
+}
+const foes = new Slots(2)
+/** metres: an enemy who is further away has only the pointer (ui/foemark.ts) */
+const FAR = 75
+const ahead = new THREE.Vector3(), to = new THREE.Vector3()
+type Seen = { id: number; d: number }
+
+/**
+ * Every frame of a match. me: the player. lock: the enemy that the camera is locked on, or -1. at: the drawn feet of a fighter.
+ * crash: something near this point breaks right now.
+ */
+export function aimPlay(cam: THREE.Camera, w: World, me: number, lock: number, at: (i: number, out: THREE.Vector3) => THREE.Vector3, crash: (p: THREE.Vector3) => boolean, dt: number): void {
+  const m = w.fighters[me]
+  if (!m) return
+  eye.value.copy(cam.position)
+  cam.getWorldDirection(ahead)
+  const list: Seen[] = []
+  for (const f of w.fighters) {
+    if (f.team === m.team || f.hp <= 0 || f.clone > 0 || f.born > 1) continue
+    at(f.id, to).sub(cam.position)
+    const d = to.length()
+    // only who is in the picture
+    if (d > FAR || to.dot(ahead) < d * 0.45) continue
+    list.push({ id: f.id, d: f.id === lock ? 0 : d })
+  }
+  list.sort((a, b) => a.d - b.d)
+  foes.update(list.slice(0, 2).map(q => q.id), i => crash(at(i, chest)), dt)
+  let low = at(me, chest).y
+  // his own body: broken pieces between it and the lens
+  spots[0]!.value.set(chest.x, chest.y + 1.05, chest.z, 1.0)
+  wide[0]!.value = m.hp > 0 ? 1 : 0
+  foes.id.forEach((id, i) => {
+    wide[i + 1]!.value = foes.open[i]!
+    if (id < 0) return
+    at(id, chest)
+    low = Math.min(low, chest.y)
+    // far away he is small: the window does not get smaller than he needs
+    const d = chest.distanceTo(cam.position)
+    spots[i + 1]!.value.set(chest.x, chest.y + 1.05, chest.z, 1.5 + d * 0.02)
+  })
+  floorY.value = low
+  close.value = 1.2
+  left.value = LEFT.play
+  on.value += (1 - on.value) * (1 - Math.exp(-dt * 8))
+}
 const chest = new THREE.Vector3(), way = new THREE.Vector3()
 
 /** Every frame of the film camera. a, b: the two fighters of the picture and their drawn feet. */

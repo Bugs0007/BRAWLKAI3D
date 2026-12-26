@@ -1,8 +1,10 @@
 // The controls sheet with three tabs (keyboard, gamepad, touch), and the settings of pad and touch.
+import { binds, type Act } from '../../input/binds'
 import { device, inputSettings, saveInput, type InputSettings } from '../../input/device'
 import { sound } from '../../audio/sound'
 import { icon } from './icons'
 import { padGlyph } from './prompts'
+import { remapHtml, stopWait } from './remap'
 import { el } from './theme'
 
 const CSS = `
@@ -26,6 +28,11 @@ const CSS = `
 .bk-tkeys i{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#ffd879;background:radial-gradient(circle at 50% 35%,#3b2e52,#17111f);box-shadow:0 0 0 1.5px var(--gold)}
 `
 
+const SHORT: Record<Act, string> = {
+  fwd: '', left: '', back: '', right: '', mute: '', view: '', jump: 'Jump', crouch: 'Slide, smash', shift: 'Hold: Shift move', guard: 'Hold: block', light: 'Light', heavy: 'Heavy', grab: 'Grab',
+  skill1: 'Skill 1', skill2: 'Skill 2', art1: 'Attack 1', art2: 'Attack 2', ward1: 'Def. 1', ward2: 'Def. 2', ult: 'Super', special: 'Dragon', power: 'Transform', lock: 'Lock', zoom: 'Distance',
+}
+
 function lab(x: number, y: number, w: number, glyph: string, text: string, left = false, small = ''): string {
   const s = small ? `<small>${small}</small>` : ''
   return `<foreignObject x="${x}" y="${y - 11}" width="${w}" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="bk-padlab${left ? ' l' : ''}">${left ? `<span>${text} ${s}</span>${glyph}` : `${glyph}<span>${text} ${s}</span>`}</div></foreignObject>`
@@ -33,6 +40,8 @@ function lab(x: number, y: number, w: number, glyph: string, text: string, left 
 
 function padMap(): string {
   const g = padGlyph
+  // what the button does now
+  const on = (i: number, skill = false): string => SHORT[binds.padAct(i, skill)!] ?? '-'
   const face = (x: number, y: number, c: string): string => `<circle cx="${x}" cy="${y}" r="7" fill="#120c1a" stroke="${c}" stroke-width="2"/>`
   return (
     '<svg class="bk-padmap" viewBox="-30 0 580 206">' +
@@ -44,14 +53,14 @@ function padMap(): string {
     '<rect class="pt" x="240" y="80" width="13" height="8" rx="4"/><rect class="pt" x="267" y="80" width="13" height="8" rx="4"/>' +
     face(330, 73, '#ffd35a') + face(347, 90, '#ff7d6b') + face(330, 107, '#8fe36b') + face(313, 90, '#74b8ff') +
     '<path class="ln" d="M130 26h56M130 52h46M130 90h44M130 132h82M390 26h-56M390 52h-46M390 90h-34M390 172h-40l-46-34M273 80V10h20"/>' +
-    lab(-30, 26, 156, g('LT'), 'Hold: skills', true) + lab(-30, 52, 156, g('LB'), 'Block', true) + lab(-30, 90, 156, g('L'), 'Move', true) +
-    lab(-30, 121, 156, g('UP'), 'Awaken', true, 'or L3 + R3') + lab(-30, 143, 156, g('LEFT') + g('RIGHT'), 'Defence', true, '3, 4') + lab(-30, 165, 156, g('DOWN'), 'Camera distance', true) +
-    lab(394, 26, 156, g('RT'), 'Super') + lab(394, 52, 156, g('RB'), 'Hold: Shift move') +
-    lab(394, 79, 156, g('Y'), 'Heavy', false, 'hold: charge') + lab(394, 101, 156, g('X'), 'Light string') + lab(394, 123, 156, g('A'), 'Jump, double jump') + lab(394, 145, 156, g('B'), 'Slide, pound') +
-    lab(394, 172, 156, g('R'), 'Camera (click: lock)') + lab(296, 10, 90, g('START'), 'Pause') +
+    lab(-30, 26, 156, g('LT'), 'Hold: skills', true) + lab(-30, 52, 156, g('LB'), on(4), true) + lab(-30, 90, 156, g('L'), 'Move', true) +
+    lab(-30, 121, 156, g('UP'), on(12), true) + lab(-30, 143, 156, g('LEFT') + g('RIGHT'), `${on(14)}, ${on(15)}`, true) + lab(-30, 165, 156, g('DOWN'), on(13), true) +
+    lab(394, 26, 156, g('RT'), on(7)) + lab(394, 52, 156, g('RB'), on(5)) +
+    lab(394, 79, 156, g('Y'), on(3)) + lab(394, 101, 156, g('X'), on(2)) + lab(394, 123, 156, g('A'), on(0)) + lab(394, 145, 156, g('B'), on(1)) +
+    lab(394, 172, 156, g('R'), 'Camera') + lab(296, 10, 90, g('START'), 'Pause') +
     '</svg>' +
     `<div class="bk-layer"><b>${g('LT')} +</b>` +
-    ([['A', 'Skill E'], ['B', 'Skill F'], ['X', 'Attack 1'], ['Y', 'Attack 2'], ['RT', 'Dragon']] as const).map(([b, t]) => `<div>${g(b)}<span>${t}</span></div>`).join('') +
+    ([['A', 0], ['B', 1], ['X', 2], ['Y', 3], ['RT', 7]] as const).map(([b, i]) => `<div>${g(b)}<span>${on(i, true)}</span></div>`).join('') +
     '</div>'
   )
 }
@@ -67,8 +76,8 @@ function touchList(): string {
 }
 
 let wired = false
-/** The controls sheet. keys: the keyboard list. It opens on the tab of the device in use. */
-export function controlsTabs(keys: string): string {
+/** The controls sheet. It opens on the tab of the device in use. */
+export function controlsTabs(): string {
   if (!wired) {
     wired = true
     el('style', '', CSS, document.head)
@@ -77,11 +86,15 @@ export function controlsTabs(keys: string): string {
       const box = b?.closest('.bk-ctl')
       if (!b || !box) return
       sound.uiClick()
+      stopWait()
+      // the picture shows the buttons as they are now
+      const map = box.querySelector('[data-padmap]')
+      if (map) map.innerHTML = padMap()
       for (const t of box.querySelectorAll<HTMLElement>('[data-ctl]')) t.classList.toggle('on', t === b)
       for (const p of box.querySelectorAll<HTMLElement>('[data-page]')) p.hidden = p.dataset.page !== b.dataset.ctl
     })
   }
-  const pages: [string, string, string][] = [['kbm', 'KEYBOARD', keys], ['pad', 'GAMEPAD', padMap()], ['touch', 'TOUCH', touchList()]]
+  const pages: [string, string, string][] = [['kbm', 'KEYBOARD', remapHtml('keys')], ['pad', 'GAMEPAD', `<div data-padmap>${padMap()}</div>`], ['padkeys', 'CHANGE BUTTONS', remapHtml('pad')], ['touch', 'TOUCH', touchList()]]
   const now = device.current
   return (
     `<div class="bk-ctl"><div class="bk-ctl-tabs">${pages.map(([id, n]) => `<button type="button" class="bk-btn${id === now ? ' on' : ''}" data-ctl="${id}">${n}</button>`).join('')}</div>` +
@@ -93,7 +106,7 @@ export function controlsTabs(keys: string): string {
 type Slider = (parent: HTMLElement, label: string, value: number, on: (v: number) => void) => void
 
 /** Settings rows for pad and touch. Only there when the player uses one. */
-type ToggleKey = 'aimHelp' | 'rumble' | 'invertY' | 'autoLock' | 'headHealth' | 'glow' | 'keyCam' | 'fear'
+type ToggleKey = 'aimHelp' | 'rumble' | 'invertY' | 'autoLock' | 'headHealth' | 'glow' | 'keyCam' | 'fear' | 'foeMark'
 function toggleRow(box: HTMLElement, label: string, key: ToggleKey): void {
     el('span', '', label, box)
     const b = el('button', 'bk-btn', '', el('div', 'bk-seg', '', box))
@@ -119,6 +132,7 @@ export function cameraRows(box: HTMLElement, slider: Slider): void {
   toggleRow(box, 'Light at the heart', 'glow')
   toggleRow(box, 'Fear in an island flight', 'fear')
   toggleRow(box, 'Health over fighters', 'headHealth')
+  toggleRow(box, 'Enemy pointer at the edge', 'foeMark')
 }
 
 export function inputRows(box: HTMLElement, slider: Slider): void {

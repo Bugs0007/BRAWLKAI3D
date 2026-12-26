@@ -55,14 +55,21 @@ export type InputSettings = {
   keyCam: boolean
   /** a fighter who is thrown to another island is afraid: he fights for balance and shouts */
   fear: boolean
+  /** an arrow at the edge of the screen shows where an enemy is who is not in the picture */
+  foeMark: boolean
+  /** version of the stored settings */
+  v: number
 }
 
 const KEY = 'bk3d.input'
-const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false, autoLock: false, shake: 0.5, headHealth: false, glow: true, keyCam: true, fear: true }
+const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false, autoLock: false, shake: 0.5, headHealth: true, glow: true, keyCam: true, fear: true, foeMark: true, v: 2 }
 
 function load(): InputSettings {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<InputSettings>) }
+    const old = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<InputSettings>
+    // version 1 stored every setting with the first change, also health over fighters = off, which nobody had chosen. Now it is on
+    if ((old.v ?? 1) < 2) delete old.headHealth
+    return { ...DEFAULTS, ...old, v: DEFAULTS.v }
   } catch {
     return { ...DEFAULTS }
   }

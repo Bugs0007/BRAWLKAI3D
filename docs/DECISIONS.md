@@ -491,3 +491,10 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - `form-hair.ts`: hair in rows from the brow to the nape, for EMBER (fire), GALE and VOLT. EMBER and GALE have shoulder plates that lie over the shoulder, no thorns and no floating blades.
 - Only the look changed. No number of the fight changed.
 - Cost: at most about 34,000 triangles in the last form. Ten fighters in the last form: 81 to 88 frames per second on Bhagath's computer, 82 to 106 without forms.
+
+## 2026-12-26 (late evening): seeing the enemy, and own keys
+- Bhagath: health over fighters must be the default. Props and debris between the player and his enemy must be see-through. The map is big: a pointer must always show where the enemy is. An option to change the controls.
+- Health over fighters is ON. Old browsers stored "off" without a choice of the player, so stored settings of version 1 lose that one value once (`v` in device.ts).
+- See-through props (see.ts) worked only in WATCH and replays. Now also in a match (`aimPlay`): a window around the two nearest enemies in the picture and around the player, at once, no waiting. Broken stones and ice are in it too. Only in the moment when something near him breaks the walls stay solid. 16 % of a prop stays in a match, 30 % in the film.
+- `ui/foemark.ts`: an enemy out of the picture has his face, an arrow and the metres at the edge of the screen. Two arrows = behind you. It beats when he loads an attack within 20 m. In the picture but further than 30 m: a small mark over his head. At most three. Setting "Enemy pointer at the edge", default ON.
+- `input/binds.ts` + `ui/remap.ts`: every action has up to two keys or mouse buttons, and one gamepad button (also with LT). A key in use changes places with the other action. Esc, Tab, Ctrl, Alt and the F keys are refused, because the browser needs them. All hints on the screen (`kbd()`) show the real key. Touch buttons cannot be changed.

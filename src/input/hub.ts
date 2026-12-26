@@ -13,6 +13,8 @@ import { rumbleOf } from './rumble'
 import { TouchInput } from './touch'
 
 const PITCH_MAX = 1.35
+/** Somebody (render/ui/remap.ts) wants the next pad button for himself. */
+export const padCatch: { on: ((pressed: readonly number[], skill: boolean) => void) | null } = { on: null }
 /** far, near, normal. After the last one: first person */
 const ZOOMS = [160, -320, 160]
 
@@ -99,6 +101,8 @@ export class InputHub {
     dt = Math.min(dt, 0.05)
     const menu = (this.pad.connected || device.current === 'touch') && this.nav.scope() !== null
     const p = this.pad.poll(dt, menu || paused)
+    // the key screen waits for a pad button: the menu does not get it
+    if (padCatch.on) return void padCatch.on(this.pad.pressed, this.pad.skillLayer)
     this.nav.update(dt, this.pad)
     if (menu) return this.touch.release()
     const t = this.touch.poll(dt)

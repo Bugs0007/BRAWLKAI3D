@@ -24,8 +24,10 @@ import { Pov } from './pov'
 import { WatchHud, type MatchHud } from './watch-hud'
 import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
+import { binds } from '../input/binds'
 import { inputSettings } from '../input/device'
-import { aimSee, fadeProps } from './see'
+import { aimPlay, aimSee, fadeProps } from './see'
+import { FoeMarks } from './ui/foemark'
 import { Tutorial } from './tutorial'
 import { LockMark } from './ui/lockmark'
 import { TouchUi } from './ui/touch-ui'
@@ -163,10 +165,11 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   scene.add(hb.group)
   const tp = opts.train ? new TrainPanel(document.body, world) : null
   if (tp) tp.onHitboxes = on => (hb.on = on)
-  if (tp) window.addEventListener('keydown', e => e.code === 'KeyB' && !e.repeat && tp.reset())
+  if (tp) window.addEventListener('keydown', e => e.code === 'KeyB' && !binds.actOf('KeyB') && !e.repeat && tp.reset())
 
   const rig = new CameraRig(window.innerWidth / window.innerHeight)
   const lockMark = new LockMark(document.body)
+  const foeMarks = opts.watch || opts.cine ? null : new FoeMarks(document.body)
   const post = new Post(renderer, scene, rig.camera, tier)
   const moment = new PowerMoment()
   const look = new THREE.Vector3()
@@ -205,7 +208,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const t = raycast(bare, o, d, max)
     return t < 0 ? max : t
   }
-  if (director && world3d) {
+  if (world3d) {
     const skip = new Set<THREE.Object3D>([world3d.ground.terrain, world3d.group.children[2]!])
     fadeProps(world3d.group, skip)
     fadeProps(lview.group, skip)
@@ -806,6 +809,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     }
 
     if (!director) lockMark.update(world, km.lock, prev, alpha, rig.camera, playHud.paused)
+    foeMarks?.update(world, 0, km.lock.hard ? km.lock.id : -1, drawnAt, rig.camera, playHud.paused || entrance.active || curtain || keyCam.who >= 0 || world.winner >= 0 || !inputSettings.foeMark, dt)
     playHud.menuCamera(rig.camera, now)
     // dev: a fixed camera for screenshots, window.__cam = [x, y, z, lookX, lookY, lookZ]
     const fixed = opts.capture ? (window as unknown as { __cam?: number[] }).__cam : undefined
@@ -819,6 +823,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     world3d?.update({ dt: vdt + Math.min(4, skipped / 60), time: now / 1000, camera: rig.camera, player: target, world })
     keeper.pass(dt)
     if (director) aimSee(rig.camera.position, world, director.shot.a, director.shot.b, director.feet, clear, p => keeper.crash(p), director.mode === 'free' || (director.eyes && keeper.age < 0) ? 0 : 1, dt)
+    else aimPlay(rig.camera, world, 0, km.lock.id, drawnAt, p => keeper.crash(p), dt)
     post.render(dt)
     if (opts.capture) {
       const r = renderer.info.render as unknown as { drawCalls: number; triangles: number }

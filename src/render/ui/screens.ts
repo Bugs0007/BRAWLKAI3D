@@ -3,6 +3,7 @@
 import { el, injectTheme } from './theme'
 import { title } from './glyphs'
 import { portrait } from './portraits'
+import { nameOf } from '../../input/binds'
 import { heroDef } from '../../data/heroes'
 import { sound } from '../../audio/sound'
 import { QUALITY_KEY, remember, type Tier } from '../quality'
@@ -16,8 +17,6 @@ const CSS = `
 .bk-screen[hidden]{display:none}
 .bk-dim{background:radial-gradient(ellipse at center,rgba(20,12,30,.55),rgba(12,7,20,.86))}
 .bk-sheet{display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--panel) 0 0/100% 100% no-repeat;padding:34px 46px 30px;animation:bk-in .25s ease-out both;scale:var(--fit,1)}
-.bk-keys{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:7px 10px;align-items:center;font-size:14px;color:#e9defa}
-.bk-keys kbd{justify-self:end}
 .bk-set{display:grid;grid-template-columns:auto auto 42px;gap:8px 12px;align-items:center;font-size:14px;font-weight:700}
 .bk-seg{display:flex;gap:4px;grid-column:2/4}
 .bk-seg .bk-btn{padding:5px 10px;font-size:12px}
@@ -43,14 +42,7 @@ function css(): void {
 }
 
 export function controlsHtml(): string {
-  const rows: [string, string][] = [
-    ['WASD', 'Move'], ['LMB', 'Light string'], ['SPACE', 'Jump, double jump'], ['RMB', 'Heavy (hold to charge)'],
-    ['SHIFT', 'Hold: hero movement (uses stamina)'], ['LMB LMB RMB', 'Launch into the air, then LMB'], ['CAPS', 'Hold: block (or X). In a combo: break free (45 power)'], ['T', 'Power bar full: transform'], ['E  F', 'Abilities (hold: they grow). Skills cost mana'],
-    ['1  2', 'Attack skills'], ['R', 'Super (new with every form). Super against super: press LMB fast to win'], ['3  4', 'Defence skills'], ['V', 'Element dragon / special'],
-    ['C', 'Slide. In the air: landing smash'], ['Z', 'Grab (or middle mouse). Then LMB beats, RMB throws, SPACE throws up'], ['Q', 'Lock on an enemy'], ['WHEEL', 'Camera distance'], ['G', 'First person / behind the hero'],
-    ['M', 'Mute sound'], ['ESC', 'Pause, free the mouse'],
-  ]
-  return controlsTabs(`<div class="bk-keys">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div>`)
+  return controlsTabs()
 }
 
 function slider(parent: HTMLElement, label: string, value: number, on: (v: number) => void): void {
@@ -88,7 +80,7 @@ export function settingsBlock(): HTMLDivElement {
   const mute = el('div', 'bk-seg', '', box)
   const mb = el('button', 'bk-btn', '', mute)
   const paint = (): void => {
-    mb.textContent = sound.settings.muted ? 'MUTED (M)' : 'ON (M)'
+    mb.textContent = `${sound.settings.muted ? 'MUTED' : 'ON'} (${nameOf('M')})`
     mb.classList.toggle('on', !sound.settings.muted)
   }
   mb.onclick = () => {
@@ -114,7 +106,7 @@ export function settingsBlock(): HTMLDivElement {
     }
     return b
   })
-  el('span', '', 'View (key G)', box)
+  el('span', '', `View (key ${nameOf('G')})`, box)
   const vs = el('div', 'bk-seg', '', box)
   const vb = ([false, true] as const).map(on => {
     const b = el('button', 'bk-btn' + (firstPerson() === on ? ' on' : ''), on ? 'FIRST PERSON' : 'BEHIND', vs)
@@ -211,7 +203,7 @@ export class PauseScreen {
     const row = el('div', 'bk-row', '', s)
     row.style.cssText = 'align-items:flex-start;gap:34px'
     const a = el('div', '', '<div class="bk-h" style="margin-bottom:10px">Controls</div>' + controlsHtml(), row)
-    a.style.width = '430px'
+    a.style.width = '590px'
     const b = el('div', '', '<div class="bk-h" style="margin-bottom:10px">Settings</div>', row)
     b.appendChild(settingsBlock())
     const menu = el('button', 'bk-btn', 'BACK TO MENU', s)

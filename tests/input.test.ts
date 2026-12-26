@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, afterEach } from 'vitest'
 import { BTN, NO_INPUT } from '../src/sim/input'
+import { binds } from '../src/input/binds'
 import { PAD, PadInput, padButton, padStyleOf, stick, type PadLike } from '../src/input/gamepad'
 import { TouchInput, STICK_R } from '../src/input/touch'
 import { aimHelp, aimTarget, type AimFighter } from '../src/input/aim-help'
@@ -233,5 +234,37 @@ describe('merge, aim help, menus, rumble', () => {
     device.use('pad')
     device.use('touch')
     expect([device.current, n]).toEqual(['touch', 2])
+  })
+})
+
+describe('changed gamepad buttons', () => {
+  const pad = (...down: number[]): PadLike => ({ id: 'x', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down.includes(i), value: down.includes(i) ? 1 : 0 })) })
+  const press = (...down: number[]): number => {
+    let now = pad()
+    const p = new PadInput(() => [now])
+    p.poll(1 / 60, false)
+    now = pad(...down)
+    let b = 0
+    for (let i = 0; i < 6; i++) {
+      p.poll(1 / 60, false)
+      b |= p.buttons
+    }
+    return b
+  }
+  afterEach(() => binds.reset('pad'))
+  it('the new button does it, and the old one does the other thing', () => {
+    expect(press(PAD.A)).toBe(BTN.JUMP)
+    binds.setPad('jump', String(PAD.B))
+    expect(press(PAD.B)).toBe(BTN.JUMP)
+    expect(press(PAD.A)).toBe(BTN.CROUCH)
+  })
+  it('super and dragon on RT, also when they change places or move away', () => {
+    expect(press(PAD.RT)).toBe(BTN.ULT)
+    expect(press(PAD.LT, PAD.RT)).toBe(BTN.SPECIAL)
+    binds.setPad('ult', `LT+${PAD.RT}`)
+    expect(press(PAD.RT)).toBe(BTN.SPECIAL)
+    expect(press(PAD.LT, PAD.RT)).toBe(BTN.ULT)
+    binds.setPad('grab', String(PAD.RT))
+    expect(press(PAD.RT)).toBe(BTN.GRAB)
   })
 })

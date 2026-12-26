@@ -6,7 +6,7 @@ import { heroHp } from '../sim/combat/tuning'
 import { HERO_DEFS, HERO_IDS, heroDef, PLAYABLE } from '../data/heroes'
 import { shiftName } from './hud'
 import { el as make, injectTheme } from './ui/theme'
-import { kbd } from './ui/prompts'
+import { kbd, keyText } from './ui/prompts'
 import { title } from './ui/glyphs'
 import { elementOf } from '../sim/movement/tuning'
 import { abilityOf, cdLeft, initAbilities, SLOTS } from '../sim/abilities/engine'
@@ -351,7 +351,7 @@ export class TrainPanel {
     if (!me || !this.open) return
     const def = heroDef(me.hero)
     const row = (key: string, name: string, cd: string, dmg: string, note: string): string =>
-      `<div style="display:grid;grid-template-columns:20px 1fr 44px 44px;gap:4px;padding:2px 0;border-bottom:1px solid rgba(233,184,92,.18)"><b>${key}</b><span title="${note.replace(/"/g, "'")}">${name}</span><span>${cd}</span><span style="color:#ffd35a">${dmg}</span></div>`
+      `<div style="display:grid;grid-template-columns:20px 1fr 44px 44px;gap:4px;padding:2px 0;border-bottom:1px solid rgba(233,184,92,.18)"><b>${key && keyText(key)}</b><span title="${note.replace(/"/g, "'")}">${name}</span><span>${cd}</span><span style="color:#ffd35a">${dmg}</span></div>`
     let h = row('', '<i>move</i>', '<i>cd</i>', '<i>last</i>', '')
     h += row('LMB', 'Light string', '', fmt(this.dmg['LIGHT']), 'hold it: the whole string')
     h += row('RMB', 'Charged bolt', '', fmt(this.dmg['HEAVY']), 'tap: heavy melee, aim up: launcher, in the air: slam. Hold: charged bolt')
