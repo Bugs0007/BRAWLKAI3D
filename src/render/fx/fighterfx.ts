@@ -1,3 +1,4 @@
+import { inputSettings } from '../../input/device'
 import { ClashFx } from './clashfx'
 import { layerOf } from '../../sim/abilities/forms'
 // Everything a fighter gives off: swings, charges, Shift moves, casts, auras, shots, zones, orbs, health bars.
@@ -11,6 +12,7 @@ import { formOf } from '../../sim/combat/combat'
 import { combat as C } from '../../sim/combat/tuning'
 import type { SimEvent } from '../../sim/events'
 import { ACT, type Fighter } from '../../sim/fighter'
+import { raycast } from '../../sim/physics/geom'
 import type { World } from '../../sim/world'
 import { MODE } from './cards'
 import { Attacks } from './attacks'
@@ -59,14 +61,35 @@ type St = {
   flash: number // shield flash
   aura: number
   hurt: number
+  /** light around him, 0..1 */
+  mark: number
+  /** 0..1 through one beat of his heart */
+  pulse: number
+  /** 1: nothing solid stands before him */
+  wall: number
+  wallT: number
   beamT: number; beamMax: number; beamLen: number; beamHalf: number; beamPal: Pal; bx: number; by: number; bz: number; stretch: boolean
 }
 /** Stones of the earth ride: they rise, stay a moment and sink. */
 type Stone = { on: boolean; x: number; y: number; z: number; yaw: number; t: number; life: number; s: number; k: number; lean: number }
 type Seen = { x: number; y: number; z: number; pal: Pal; r: number; boom: boolean; hist: Float32Array; n: number; dx: number; dy: number; dz: number; shape: string; key?: ReturnType<Supers['shotKey']>; mx: number; my: number; mz: number }
 
-/** watch mode: no bars over the heads, the picture shows only the fight */
-export const film = { on: false, /** many fighters: a small bar in the colour of his team over every head */ teams: false }
+/**
+ * What is drawn over the fighters. hide: nothing at all (an entrance, or the viewer hides everything). teams: every bar in the colour
+ * of its team (watch mode, replays). The two switches of the player, health and glow, are in the settings (inputSettings).
+ */
+export const film = { hide: false, teams: false }
+
+/** The colours of a storm with this much dust in it. */
+const mud: Pal = { ...CLEAR, core: [0, 0, 0], mid: [0, 0, 0], edge: [0, 0, 0] }
+function dusty(k: number): Pal {
+  const q = Math.min(0.8, k * 0.9)
+  for (const n of ['core', 'mid', 'edge'] as const) for (let i = 0; i < 3; i++) (mud[n] as number[])[i] = CLEAR[n][i]! * (1 - q) + DUST[n][i]! * 0.92 * q
+  return mud
+}
+
+/** where a fighter is drawn: feet, size, and the middle of his chest */
+export type Place = { x: number; y: number; z: number; scale: number; visible: boolean; chest: { x: number; y: number; z: number } }
 
 export class FighterFx {
   private st: St[] = []
@@ -202,7 +225,7 @@ export class FighterFx {
     let s = this.st[i]
     if (!s) {
       s = this.st[i] = {
-        seed: i * 1.7 + 0.3, hist: new Float32Array(HIST * 3), histN: 0, chStep: 0, dist: 0, lx: f.pos.x, ly: f.pos.y, lz: f.pos.z, lag: 1, lagWait: 0, hp: 1, guard: 0, flash: 0, aura: 0, hurt: 0,
+        seed: i * 1.7 + 0.3, hist: new Float32Array(HIST * 3), histN: 0, chStep: 0, dist: 0, lx: f.pos.x, ly: f.pos.y, lz: f.pos.z, lag: 1, lagWait: 0, hp: 1, guard: 0, flash: 0, aura: 0, hurt: 0, mark: 0, pulse: 0, wall: 1, wallT: 0,
         beamT: 0, beamMax: 1, beamLen: 1, beamHalf: 0.3, beamPal: HIT, bx: 0, by: 0, bz: 0, stretch: false,
       }
     }
@@ -211,7 +234,7 @@ export class FighterFx {
 
   // --- frame ----------------------------------------------------------------------------
   /** at(i): drawn position of fighter i (between two ticks). */
-  update(world: World, dt: number, at: (i: number) => { x: number; y: number; z: number; scale: number; visible: boolean } | null): void {
+  update(world: World, dt: number, at: (i: number) => Place | null): void {
     this.events(world)
     for (let i = 0; i < world.fighters.length; i++) {
       const f = world.fighters[i]!
@@ -721,7 +744,7 @@ export class FighterFx {
   }
 
   // --- one fighter --------------------------------------------------------------------------
-  private fighter(world: World, f: Fighter, s: St, p: { x: number; y: number; z: number; scale: number; visible: boolean }, dt: number, i: number): void {
+  private fighter(world: World, f: Fighter, s: St, p: Place, dt: number, i: number): void {
     const h = this.h, v = this.v
     const pal = this.palOf(f)
     const { x, y, z } = p
@@ -751,10 +774,26 @@ export class FighterFx {
     if (hp > s.lag) s.lag = hp
     if (s.lagWait > 0) s.lagWait -= dt
     else s.lag += (hp - s.lag) * (1 - Math.exp(-dt * 7))
-    if (alive && (film.teams || (!film.on && (i !== 0 || world.fighters.length === 1)))) {
-      const layer = layerOf(f.hero)
-      const col: RGB = film.teams ? TEAMS[f.team % TEAMS.length]!.rgb : f.team === world.fighters[0]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
-      h.bars.now(x, y + 2.12 * p.scale, z, f.clone > 0 ? 0.5 : 0.78, hp, s.lag, clamp01(f.formHp / layer / 4), col)
+    if (alive && !film.hide && !(f.born > 1)) {
+      const mine = !film.teams && i === 0, col: RGB = film.teams ? TEAMS[f.team % TEAMS.length]!.rgb : f.team === world.fighters[0]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
+      // his own health is big in the corner of the screen: no bar in front of his aim
+      if (inputSettings.headHealth && !mine) h.bars.now(x, y + 2.12 * p.scale, z, f.clone > 0 ? 0.5 : 0.95, hp, s.lag, clamp01(f.formHp / layerOf(f.hero) / 4), col)
+      if (inputSettings.glow && f.clone === 0) {
+        // a small light in his chest. It beats, and it beats faster when he is near his end. Brighter when smoke stands before him
+        const e = h.eye, far = Math.hypot(x - e.x, y - e.y, z - e.z)
+        // behind a wall it is only a hint
+        if (h.time > s.wallT) {
+          s.wallT = h.time + 0.12
+          s.wall = far > 1.5 && raycast(world.geo, { x: e.x, y: e.y, z: e.z }, { x: (x - e.x) / far, y: (y + 1.2 - e.y) / far, z: (z - e.z) / far }, far - 0.9) >= 0 ? 0.35 : 1
+        }
+        const want = s.wall * ((mine ? 0.34 : 0.5) + (mine ? 0.4 : 0.7) * h.blobs.veil(e.x, e.y, e.z, x, y + 1, z) + (mine ? 0 : 0.25 * clamp01((far - 14) / 20)))
+        s.mark += (want - s.mark) * (1 - Math.exp(-dt * 5))
+        s.pulse = (s.pulse + dt * (1.05 + 1.35 * (1 - hp))) % 1
+        // two beats, then a rest
+        const beat = Math.exp(-s.pulse * 9) + 0.6 * Math.exp(-Math.max(0, s.pulse - 0.26) * 11) * (s.pulse > 0.26 ? 1 : 0)
+        const c = p.chest, light: RGB = mine ? [0.7, 0.88, 1] : [col[0] * 0.92 + 0.08, col[1] * 0.92 + 0.08, col[2] * 0.92 + 0.08]
+        h.hearts.now(c.x, c.y, c.z, p.scale * (0.36 + 0.07 * beat) * Math.min(3, Math.max(1, far / 11)), light, s.mark * (0.75 + 0.5 * beat))
+      }
     }
     s.lx = x
     s.ly = y
@@ -1448,7 +1487,24 @@ export class FighterFx {
   private tornado(z: Zone, seed: number, g: number, k: number, end: number, dt: number): void {
     const h = this.h, v = this.v, t = h.time
     // the wind took up fire or water
-    const STORM = z.took === 1 ? FIRE : z.took === 2 ? WATER : CLEAR
+    // it is full of stones and dust: brown, and heavier
+    const load = (z.deb ?? 0) * (1 - end)
+    const STORM = z.took === 1 ? FIRE : z.took === 2 ? WATER : load > 0.12 ? dusty(load) : CLEAR
+    // the stones that it tore out of the floor and out of the houses, big ones outside where one sees them
+    if (load > 0.12) for (let i = Math.round(34 * load * Math.max(0.6, h.amount)); i > 0; i--) {
+      const own = (i * 0.618) % 1, u = (t * (0.12 + own * 0.1) + own * 7.3) % 1, a = t * (3.4 - u * 1.2 + own) + i * 2.4
+      const d = z.r * (0.42 + 0.72 * u + own * 0.14) * k, e = (0.12 + own * own * 0.34) * Math.min(1, u * 9, (1 - u) * 6), c = rockColor(i)
+      h.solid[i % 3 ? 'rock0' : 'rock1'].now(z.x + Math.cos(a) * d, g + 0.3 + u * z.r * 2, z.z + Math.sin(a) * d, a * 1.3, i + t * 3, a * 0.8, e, e, e, c[0], c[1], c[2])
+    }
+    if (load > 0.15) for (let i = emitN(dt * 46 * load * h.amount); i > 0; i--) {
+      const a = R() * 6.283, d = z.r * (0.45 + R() * 0.5) * k, up = R() * z.r * 1.2
+      h.blobs.add(z.x + Math.cos(a) * d, g + 0.3 + up, z.z + Math.sin(a) * d, { pal: i % 3 ? DUST : DIRT, lit: 1, r0: 0.25, r1: 0.6 + z.r * 0.09, life: 0.6 + R() * 0.3, vx: -Math.sin(a) * 9, vy: 2, vz: Math.cos(a) * 9, drag: 1, amp: 0.45, flow: 0.18, hold: 0.3 })
+    }
+    if (z.took === 5 && emitN(dt * 12)) {
+      const a = R() * 6.283, d = z.r * 0.8, q = g + z.r * (0.8 + R())
+      v.bolt(z.x + Math.cos(a) * d, q, z.z + Math.sin(a) * d, z.x + Math.cos(a + 1.4) * d, g + 0.1, z.z + Math.sin(a + 1.4) * d, BY_ELEM[5]!, 0.09, 0.12)
+    }
+    if (z.took === 6 && emitN(dt * 16)) v.wisps(z.x + S() * z.r * 0.7, g + R() * z.r, z.z + S() * z.r * 0.7, 2, 3)
     if (z.took > 0) {
       for (let i = emitN(dt * 60 * h.amount); i > 0; i--) {
         const a = R() * 6.283, d = z.r * 0.5 * k
@@ -1582,6 +1638,12 @@ export class FighterFx {
       const u = q.t / q.life
       if (u >= 1) {
         q.on = false
+        continue
+      }
+      // the floor under it is gone: it falls
+      if ((q.k + Math.floor(h.time * 60)) % 9 === 0 && !h.holds(q.x, q.y, q.z)) {
+        q.on = false
+        h.bit('rock0', q.x, q.y + q.s * 0.3, q.z, S(), 0, S(), q.s * 0.8, 2.5, rockColor(q.k), q.y - 0.3)
         continue
       }
       const up = u < 0.2 ? backOut(u / 0.2) : u > 0.6 ? 1 - ((u - 0.6) / 0.4) ** 2 : 1

@@ -1,12 +1,13 @@
 // Entry point. URL flags:
 //   ?hero=<hero id>                 player hero (default ember; any id in src/data/heroes)
 //   ?lab=move|terrain|fx|chars|anim dev labs (chars: character creator, anim: animation lab)
-//   ?bot=0..1                       add one wander bot with this skill (default page: 0.7; labs: none)
+//   ?bot=0..1                       add one wander bot with this skill (default page: the level in the menu; labs: none)
 //   ?mode=train|1v1|2v2|3v3|ffa     match mode (train = training room with panel)
 //   ?map=test-arena|greybox         map (default test-arena; labs use greybox)
 //   ?foe=<id>                       training dummy hero, or the second fighter in watch mode
 //   ?mode=watch&hero=a&foe=b&ko=3   watch two bots fight, with a film camera (src/render/director.ts)
 //      &cam=play|eyes|orbit|a|b start camera, &side=b the second fighter (play, eyes)
+//   ?mode=match&s=...&ko=5          MATCH SETUP: any number of fighters, bots and teams (src/data/match.ts). Without you: WATCH
 //   ?mode=1v1|2v2|3v3|ffa           match mode (default 1v1; ffa uses ?n=3..8 fighters, default 4)
 //   ?mode=replay&id=x               the film of a finished duel (src/render/cine); &cut=best one minute, &make=1 write the
 //                                   video file; without id: &hero=a&foe=b&seed=n films a new bot fight
@@ -17,11 +18,13 @@
 //   ?script=golden                  drive all fighters with the golden input script
 //   ?golden                         also compute the golden hash into __brawlkai.golden
 //   ?body=code                      old code-built bodies instead of the MakeHuman bodies
+import { botLevel } from './data/bots'
 import { CRIT } from './sim/combat/crit'
 import { startApp, type Probe } from './render/app'
 import { showMenu } from './render/menu'
 import { initialTier } from './render/quality'
 import { PLAYABLE } from './data/heroes'
+import { parseMatch, placeMatch } from './data/match'
 import { parseTeams, placeTeams } from './data/teams'
 import { HERO_IDS, type HeroId } from './sim/movement/tuning'
 import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent, goldenPre } from './sim/script'
@@ -63,16 +66,24 @@ function setup(): WorldSetup {
   const hero: HeroId = open.includes(h as HeroId) ? (h as HeroId) : 'ember'
   const labRaw = params.get('lab')
   const botParam = params.get('bot')
-  const skill = botParam !== null ? Number(botParam) : labRaw ? 0 : 0.7
+  const skill = botParam !== null ? Number(botParam) : labRaw ? 0 : botLevel(false).skill / 100
   const fighters: WorldSetup['fighters'] = [{ hero, team: 0, spawn: 0 }]
-  const bot = Math.round(Math.min(1, Math.max(0.05, skill || 0.7)) * 100)
+  const bot = Math.round(Math.min(1, Math.max(0.05, skill || 0.5)) * 100)
   // bots play the heroes that have a finished model (the first four)
   const pool = PLAYABLE
   const pick = (k: number): HeroId => pool[(Math.max(0, pool.indexOf(hero)) + k) % pool.length]!
   const mode = params.get('mode')
+  const spots = mode === 'match' ? parseMatch(params.get('s'), open) : null
+  if (spots) {
+    const seed = params.has('seed') ? Number(params.get('seed')) | 0 : (Math.random() * 2 ** 31) | 0
+    return {
+      killLimit: Math.min(50, Math.max(1, Number(params.get('ko') ?? 5) | 0)), crit: critChance, seed, map: params.get('map') ?? 'sky-temple',
+      fighters: placeMatch(spots, open, seed).map(q => ({ ...q, hero: q.hero as HeroId })),
+    }
+  }
   const roster = mode === 'watch' ? parseTeams(params.get('teams'), open) : null
   if (roster) {
-    const level = botParam !== null ? bot : 90
+    const level = botParam !== null ? bot : botLevel(true).skill
     return {
       killLimit: Math.min(20, Math.max(1, Number(params.get('ko') ?? 5) | 0)), crit: critChance,
       seed: params.has('seed') ? Number(params.get('seed')) | 0 : (Math.random() * 2 ** 31) | 0, map: params.get('map') ?? 'sky-temple',
@@ -82,7 +93,7 @@ function setup(): WorldSetup {
   if (mode === 'watch') {
     const foe = params.get('foe')
     const second: HeroId = open.includes(foe as HeroId) ? (foe as HeroId) : pick(1)
-    const level = botParam !== null ? bot : 90
+    const level = botParam !== null ? bot : botLevel(true).skill
     return {
       killLimit: Math.min(10, Math.max(1, Number(params.get('ko') ?? 3) | 0)),
       // every fight is a new one; ?seed=n repeats one
@@ -117,7 +128,7 @@ async function replay(): Promise<void> {
   if (!r && params.has('seed')) {
     const p = new URLSearchParams(location.search)
     const hero = p.get('hero') as HeroId, foe = p.get('foe') as HeroId
-    r = { id: 'seed', v: SIM_VERSION, when: Date.now(), ticks: 5 * 3600, hash: '', kills: [0, 0], win: -1, setup: { killLimit: Math.max(1, Number(p.get('ko') ?? 3)), seed: Number(p.get('seed')) | 0, crit: critChance, map: 'sky-temple', fighters: [{ hero, bot: 90, team: 0, spawn: 0 }, { hero: foe, bot: 90, team: 1, spawn: 4 }] } }
+    r = { id: 'seed', v: SIM_VERSION, when: Date.now(), ticks: 5 * 3600, hash: '', kills: [0, 0], win: -1, setup: { killLimit: Math.max(1, Number(p.get('ko') ?? 3)), seed: Number(p.get('seed')) | 0, crit: critChance, map: 'sky-temple', fighters: [{ hero, bot: botLevel(true).skill, team: 0, spawn: 0 }, { hero: foe, bot: botLevel(true).skill, team: 1, spawn: 4 }] } }
   }
   if (!r) {
     location.href = location.pathname
@@ -182,7 +193,7 @@ async function main(): Promise<void> {
       forceWebGL: params.has('webgl'),
       capture: params.has('capture'),
       train: params.get('mode') === 'train',
-      watch: params.get('mode') === 'watch',
+      watch: params.get('mode') === 'watch' || (params.get('mode') === 'match' && start.fighters.every(f => f.bot)),
       tutorial: params.get('mode') === 'tutorial',
       script: params.get('script') === 'golden' ? goldenIntent : undefined,
     },

@@ -28,7 +28,7 @@ export const ember: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'fire' },
   status: 'ported',
-  stats: { hp: 170, attack_speed: 1.2, damage: 3.2, reach: 1, knockback: 1, poise: 0 },
+  stats: { hp: 186, attack_speed: 1.2, damage: 3.95, reach: 1.08, knockback: 1, poise: 0 },
   moves: EMBER_MOVES,
   kit: {
     e: { name: 'PROPEL', cd: 4, windup: 0.14, recover: 0.2, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 26, time: 0.25, hold: 0.8, aimed: true, damage: 0, radius: 0, invuln: true }, { kind: 'blast', radius: 3, damage: 6.3, burn: 1.5, knockback: 6, elem: 'fire', stun: 0.2 }], note: 'Jet forward where you aim, also in the air. Hold to fly longer. Ends in a burst of fire.', status: 'ported' },

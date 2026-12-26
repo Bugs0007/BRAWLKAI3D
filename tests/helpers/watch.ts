@@ -13,14 +13,17 @@ import { Pov } from '../../src/render/pov'
 import { ACT } from '../../src/sim/fighter'
 import { NO_INPUT } from '../../src/sim/input'
 import { raycast, terrainAt } from '../../src/sim/physics/geom'
-import { createWorld, step, type WorldSetup } from '../../src/sim/world'
+import { createWorld, step, type World, type WorldSetup } from '../../src/sim/world'
 
 export type Seen = { frames: number; good: number; both: number; blind: { t: number; tick: number; sec: number; kind: string; why: string; travel: boolean }[]; kinds: Record<string, [number, number]>; cuts: number; sec: number; whys: Record<string, number>; /** jerks of the lens: what moved, how much, in which shot */ jerks: { t: number; tick: number; kind: string; turn: number; move: number; subject: number; note: string }[]; /** mean change of speed of lens and subject on the screen */ pan: number; race: number; size: number; runs: string[]; by: Record<string, number[]>; all: Record<string, number[]>; sp: Record<string, number[]>; rough: { turn: number; move: number; subject: number } }
 
 /** pictures per second, as on a real screen */
 const FPS = 60
 
-export async function watch(setup: WorldSetup, sec: number, replay = false): Promise<Seen> {
+/** one picture, for tests of single moments */
+export type Frame = { w: World; cam: THREE.PerspectiveCamera; kind: string; eyes: number; time: number; at: (i: number, out: THREE.Vector3) => THREE.Vector3 }
+
+export async function watch(setup: WorldSetup, sec: number, replay = false, each?: (f: Frame) => void): Promise<Seen> {
   const w = createWorld(setup)
   let r = (setup.seed ?? 1) * 7919
   const rnd = (): number => (r = (r * 16807) % 2147483647) / 2147483647
@@ -79,15 +82,17 @@ export async function watch(setup: WorldSetup, sec: number, replay = false): Pro
     at(d.shot.a, a)
     at(d.shot.b, b)
     if (duel) a.add(b).multiplyScalar(0.5)
-    const mine = d.pov && d.eyes ? d.who : -1, spot = !d.pov ? d.sight(w) : null
+    const mine = d.pov && d.eyes ? d.who : -1, held = d.held, spot = !d.pov ? d.sight(w) : null
     if (cine && cine.fade > 0.96) keeper.reset()
     keeper.pass(dt)
     keeper.patience = d.patient ? 1e9 : 0.3
     if (d.patient && d.snap) glide.reset()
     steady.calm = d.patient
-    const key = keeper.before(w, at, d.shot.a, d.shot.b, mine, `${d.cuts} ${d.pov ? (d.eyes ? 'e' : 'p') + d.who : ''}`, dt, cam, clear, floor)
+    const kp = `${d.cuts} ${d.pov ? (d.eyes ? 'e' : 'p') + d.who : ''}`
+    const key = held ? kp : keeper.before(w, at, d.shot.a, d.shot.b, mine, kp, dt, cam, clear, floor)
     glide.apply(cam, a, key, dt, hard, floor, keeper.snap)
-    keeper.after(w, at, d.shot.a, d.shot.b, keeper.age < 0 ? mine : -1, keeper.age < 0 ? spot : null, dt, cam, clear, mine < 0 || glide.moving || keeper.age >= 0)
+    if (held) keeper.reset()
+    else keeper.after(w, at, d.shot.a, d.shot.b, keeper.age < 0 ? mine : -1, keeper.age < 0 ? spot : null, dt, cam, clear, mine < 0 || glide.moving || keeper.age >= 0)
     if (glide.cut) steady.reset()
     at(keeper.age >= 0 ? keeper.who : d.shot.a === mine ? d.shot.b : d.shot.a, subj3).y += 1
     if (spot && keeper.age < 0) subj3.copy(spot)
@@ -98,6 +103,7 @@ export async function watch(setup: WorldSetup, sec: number, replay = false): Pro
       continue
     }
     cam.updateMatrixWorld()
+    each?.({ w, cam, at, time: d.time, eyes: keeper.age < 0 ? mine : -1, kind: keeper.age >= 0 ? 'KEEP' : cine ? cine.cut?.kind ?? '' : d.shot.kind })
     // --- how steady is it? the change of the speed from one frame to the next
     {
       const kd = keeper.age >= 0 ? 'KEEP' : d.pov ? (d.eyes ? 'eyes' : 'play') : d.shot.kind

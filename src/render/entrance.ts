@@ -2,7 +2,7 @@
 // Used by matches (after the first click), by the watch mode and at the beginning of a replay, so it is in the video file too.
 import * as THREE from 'three/webgpu'
 import { heroDef } from '../data/heroes'
-import { TEAMS } from '../data/teams'
+import { teamLook } from '../data/teams'
 import { sound } from '../audio/sound'
 import { ANNOUNCER, take } from '../audio/voice'
 import type { World } from '../sim/world'
@@ -24,7 +24,7 @@ export function castList(w: World): number[] {
   const all = w.fighters.filter(f => f.clone === 0)
   if (all.length < 2) return []
   // watch mode: the first fighter of every team
-  if (all.every(f => f.bot > 0)) return all.filter((f, i) => all.findIndex(q => q.team === f.team) === i).map(f => f.id)
+  if (all.every(f => f.bot > 0)) return all.filter((f, i) => all.findIndex(q => q.team === f.team) === i).slice(0, 4).map(f => f.id)
   const me = all.find(f => f.bot === 0)!
   return [...all.filter(f => f.team !== me.team).slice(0, all.length > 2 ? 2 : 1).map(f => f.id), me.id]
 }
@@ -107,10 +107,10 @@ export class Entrance {
     this.len = Math.max(2.5, ((ANNOUNCER && take(`intro-${f.hero}`)?.[2]) || 0) + 0.45)
     sound.say(`intro-${f.hero}`, 9 + this.i, 0.8)
     if (!this.card) return
-    const crowd = this.w.fighters.every(q => q.bot > 0) && this.w.fighters.filter(q => q.clone === 0).length > 2, team = TEAMS[f.team % TEAMS.length]!
+    const crowd = this.w.fighters.every(q => q.bot > 0) && this.w.fighters.filter(q => q.clone === 0).length > 2, team = teamLook(f.team), alone = this.w.fighters.filter(q => q.team === f.team && q.clone === 0).length < 2
     const a = accentOf(f.hero)
     this.card.className = 'bk' + (this.i % 2 ? ' r' : '')
-    this.card.innerHTML = `<div class="c">${title(heroDef(f.hero).name, 92, { fill: a.light })}<b${crowd ? ` style="color:${team.color}"` : ''}>${crowd ? team.name : lineOf(f.hero)}</b></div><div class="s">ANY KEY: SKIP</div>`
+    this.card.innerHTML = `<div class="c">${title(heroDef(f.hero).name, 92, { fill: a.light })}<b${crowd ? ` style="color:${team.color}"` : ''}>${crowd && !alone ? team.name : lineOf(f.hero)}</b></div><div class="s">ANY KEY: SKIP</div>`
     const c = this.card.firstElementChild as HTMLElement, s = this.i % 2 ? 1 : -1
     c.animate([{ opacity: 0, translate: `${s * 120}px 0`, scale: 1.25 }, { opacity: 1, translate: '0 0', scale: 1, offset: 0.14 }, { opacity: 1, translate: `${-s * 14}px 0`, scale: 1.02, offset: 0.9 }, { opacity: 0, translate: `${-s * 20}px 0`, scale: 1.02 }], { duration: this.len * 1000, easing: 'ease-out', fill: 'both' })
   }

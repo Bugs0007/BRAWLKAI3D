@@ -108,6 +108,22 @@ export class Blobs {
     p.on = true
   }
 
+  /** How much smoke and dust stands between two points, 0..1. */
+  veil(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1
+    let sum = 0
+    for (const p of this.ps) {
+      if (!p.on || p.t < 0) continue
+      const u = p.t / p.life, r = p.r0 + (p.r1 - p.r0) * u
+      if (r < 0.15) continue
+      const k = Math.min(1.03, Math.max(0.05, ((p.x - ax) * dx + (p.y - ay) * dy + (p.z - az) * dz) / l2))
+      const x = ax + dx * k - p.x, y = ay + dy * k - p.y, z = az + dz * k - p.z, w = r + 0.45
+      const d2 = x * x + y * y + z * z
+      if (d2 < w * w) sum += Math.min(1, r) * (1 - u) * (1 - d2 / (w * w))
+    }
+    return Math.min(1, sum / 0.9)
+  }
+
   /** Draw one blob for this frame only (things that follow a shot or a hand). u: age 0..1, cut: break-up 0..1. */
   now(x: number, y: number, z: number, r: number, pal: Pal, seed: number, amp = 0.35, flow = 0.5, heat = 0, dx = 0, dy = 1, dz = 0, stretch = 0, u = 0, cut = 0, lit = 0): void {
     const inst = lit > 0 ? this.clouds : this.inst

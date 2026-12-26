@@ -2,6 +2,7 @@
 // Every chunk is a bevelled box with a surface from the shared library (planks, plaster, stone ...). The map says how a
 // part looks (Part.style); whole roof, window and awning chunks get a shaped piece on top, which goes when the chunk breaks.
 // Damage draws cracks, fire draws char and embers. Debris and small chips tumble. Dust is a pool of soft puffs.
+import { hub } from './fx/hub'
 import * as THREE from 'three/webgpu'
 import { attribute, cameraWorldMatrix, Fn, mix, positionLocal, smoothstep, uv, varying, vec2, vec4 } from 'three/tsl'
 import type { Part } from '../data/maps/sky-temple'
@@ -10,6 +11,7 @@ import { terrainAt } from '../sim/physics/geom'
 import { MATERIAL_IDS } from '../sim/physics/materials'
 import { LIMITS, type Chunk, type Debris } from '../sim/physics/phys'
 import type { World } from '../sim/world'
+import { floorBelow } from './support'
 import { bevelBox, InstBatch, Q0, UVM } from './world/arch-inst'
 import { awning, latticePanel, lump, ridgeEnd, ridgePiece, roofPanel, shard } from './world/arch-pieces'
 import { L } from './world/arch-tex'
@@ -167,7 +169,8 @@ export class ChunkView {
   private spins: (Spin | undefined)[] = []
   private chips: Chip[] = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), ax: new THREE.Vector3(1, 0, 0), w: 0, s: 0, shape: 0, life: 0, r: 1, g: 1, b: 1 }))
   private chipHead = 0
-  private heap: { shape: 0 | 1 | 2; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number }[] = []
+  private heap: { shape: 0 | 1 | 2; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number; /** it flies (a storm took it, or its floor is gone) */ v?: { x: number; y: number; z: number; ax: THREE.Vector3; w: number } }[] = []
+  private heapLook = 0
   private heapHead = 0
   private heapNew = false
   private phys: World['phys'] | null = null
@@ -309,6 +312,65 @@ export class ChunkView {
     }
   }
 
+  /** Rubble that lies: a storm picks it up, and it falls when its floor is gone. */
+  private readonly air = { x: 0, y: 0, z: 0 }
+  private stir(world: World, dt: number): boolean {
+    const heap = this.heap
+    if (heap.length === 0 || dt <= 0) return false
+    let any = false
+    const loose = (q: (typeof heap)[number]): NonNullable<(typeof heap)[number]['v']> => (q.v ??= { x: 0, y: 0, z: 0, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 4 + Math.random() * 8 })
+    // the floor under it
+    for (let n = Math.min(14, heap.length); n > 0; n--) {
+      const q = heap[(this.heapLook = (this.heapLook + 1) % heap.length)]!
+      if (!q.v && floorBelow(world, q.x, q.y, q.z) < q.y - q.hy - 0.35) loose(q)
+    }
+    if (world.zones.some(z => (z.elem === 4 || z.elem === 6) && z.pull > 0 && z.every > 0)) {
+      let n = 0
+      for (const q of heap) {
+        const was = q.v, v = was ?? this.air
+        if (!was) v.x = v.y = v.z = 0
+        // not all at once
+        if (!was && Math.random() > dt * 6) continue
+        if (n > 150 || !hub().whirl(q.x, q.y, q.z, 0.7 + ((q.hx * 97) % 1) * 0.6, v, dt)) continue
+        n++
+        if (!was) {
+          const go = loose(q)
+          go.x = v.x
+          go.y = v.y
+          go.z = v.z
+        }
+      }
+    }
+    for (const q of heap) {
+      const v = q.v
+      if (!v) continue
+      any = true
+      v.y -= 14 * dt
+      q.x += v.x * dt
+      q.y += v.y * dt
+      q.z += v.z * dt
+      q.q.premultiply(this.q.setFromAxisAngle(v.ax, v.w * dt))
+      if (v.y > 0) continue
+      const g = floorBelow(world, q.x, q.y - v.y * dt, q.z) + q.hy * 0.75
+      if (q.y > g) {
+        if (q.y < -50) q.hx = q.hy = q.hz = 0.0001
+        continue
+      }
+      q.y = g
+      v.x *= 0.5
+      v.z *= 0.5
+      v.w *= 0.4
+      if (v.y < -3) {
+        v.y *= -0.3
+        continue
+      }
+      v.y = 0
+      this.settle(q.q, dt * 3)
+      if (Math.abs(v.x) + Math.abs(v.z) < 0.4) delete q.v
+    }
+    return any
+  }
+
   update(world: World, dt: number): void {
     const p = world.phys
     this.shake = p.shake
@@ -365,7 +427,7 @@ export class ChunkView {
         s.q.premultiply(this.q.setFromAxisAngle(s.ax, s.w * sp * dt))
       }
     }
-    let chips = false
+    let chips = this.stir(world, dt)
     for (const c of this.chips) {
       if (c.life <= 0) continue
       chips = true

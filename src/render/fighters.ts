@@ -61,6 +61,7 @@ type View = {
   turnT: number
   ko: boolean // it is a knocked-out body
   out: number // seconds since the knock-out
+  outAt: number // the tick of the knock-out
   gone: number // this much of him has turned into his element, 0..1
   size: number // body scale shown now
   heroScale: number // render scale from the hero's model.heightM (render only; the sim capsule never changes)
@@ -79,7 +80,7 @@ export class FighterViews {
   get blow(): { k: number; x: number; y: number; z: number } {
     return this.fx.clashes.blow
   }
-  private pt = { x: 0, y: 0, z: 0, scale: 1, visible: true }
+  private pt = { x: 0, y: 0, z: 0, scale: 1, visible: true, chest: new THREE.Vector3() }
   private e = new THREE.Euler(0, 0, 0, 'YXZ')
   private m = new THREE.Matrix4()
   private q = new THREE.Quaternion()
@@ -120,7 +121,9 @@ export class FighterViews {
       v.gone = 1 - ease3(Math.max(0, Math.min(1, (k - 0.56) / 0.4)))
       this.fx.forming(f, k, s.x, s.y, s.z, dt)
     } else if (f.act === ACT.DEAD) {
-      v.out = f.corpse > 0 ? v.out + dt : 9
+      // in ticks of the fight: the camera and the slow motion count the same way (lifepace.ts)
+      if (v.out === 0) v.outAt = world.tick
+      v.out = f.corpse > 0 ? Math.max(0.001, (world.tick - v.outAt + this.hub.alpha) / 60) : 9
       v.gone = f.corpse > 0 ? Math.max(0, Math.min(1, (v.out - (last ? 1.5 : 0.72)) / (last ? 1.5 : 0.95))) : 1
       if (v.gone > 0 && was < 1) {
         const at = (): { x: number; y: number; z: number } => {
@@ -209,7 +212,7 @@ export class FighterViews {
     spin.add(ch.root)
     root.add(body)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, turn: 0, turnT: 0, ko: false, out: 0, gone: 0, size: 1, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, turn: 0, turnT: 0, ko: false, out: 0, outAt: 0, gone: 0, size: 1, heroScale: ch.heroScale ?? 1 }
     // a finished anime model replaces the code-built body and its animator
     const url = ACTORS[f.hero]
     if (url) {
@@ -271,8 +274,9 @@ export class FighterViews {
     }
   }
 
-  update(world: World, prev: readonly Prev[], alpha: number, dt: number, camQ?: THREE.Quaternion): void {
+  update(world: World, prev: readonly Prev[], alpha: number, dt: number, camQ?: THREE.Quaternion, eye?: THREE.Vector3): void {
     if (camQ) this.hub.view.set(0, 0, -1).applyQuaternion(camQ)
+    if (eye) this.hub.eye.copy(eye)
     this.hub.begin(dt)
     this.hub.alpha = alpha
     for (let i = 0; i < world.fighters.length; i++) {
@@ -391,6 +395,13 @@ export class FighterViews {
       p.z = v.root.position.z
       p.scale = v.root.scale.y
       p.visible = v.root.visible
+      // his heart: a little to the left, in the chest of the drawn body
+      const b = v.anim.bone(v.anim instanceof Actor ? 'spine_03' : 'chest')
+      if (b) {
+        b.updateWorldMatrix(true, false)
+        p.chest.setFromMatrixPosition(b.matrixWorld)
+        p.chest.y += 0.05 * p.scale
+      } else p.chest.set(p.x, p.y + 1.25 * p.scale, p.z)
       return p
     })
     // LivingView.update adds its own effects and then closes the frame (hub.end)

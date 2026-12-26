@@ -27,7 +27,7 @@ export const boulder: HeroDef = {
   shift: { kind: 'element', element: 'earth' },
   rocks: true,
   status: 'ported',
-  stats: { hp: 190, attack_speed: 0.9, damage: 4.5, reach: 1.1, knockback: 1.1, poise: 34 },
+  stats: { hp: 190, attack_speed: 0.9, damage: 4.5, reach: 1.1, knockback: 1.1, poise: 40 },
   moves: BOULDER_MOVES,
   movement: { base: { run_speed: 8.0, sprint_speed: 10.8, jump_vel: 10.0, double_jump_vel: 9.0, air_control: 0.65 }, flow: { ground_pound_shock_radius: 4, wall_kick_up: 13 } },
   kit: {

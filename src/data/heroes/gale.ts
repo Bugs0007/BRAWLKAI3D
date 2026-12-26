@@ -29,7 +29,7 @@ export const gale: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'air' },
   status: 'ported',
-  stats: { hp: 190, attack_speed: 1.2, damage: 5.3, reach: 1.1, knockback: 1.4, poise: 0 },
+  stats: { hp: 198, attack_speed: 1.2, damage: 5.9, reach: 1.1, knockback: 1.4, poise: 0 },
   moves: GALE_MOVES,
   movement: { base: { run_speed: 9.0, sprint_speed: 12.2, air_control: 1.0, double_jump_vel: 10.0 } },
   kit: {

@@ -1,6 +1,7 @@
 // The film crew of a replay. script.ts has decided what is seen and when; here the camera is really placed, frame by frame. The
 // crew knows the tape: a camera that follows a flying body aims at where he will be, and one that waits behind a wall is there
 // before he comes. Two pictures (behind the fighter, his eyes) are made by pov.ts, all others here. Render only.
+import { skyView } from '../keycam'
 import * as THREE from 'three/webgpu'
 import type { SimEvent } from '../../sim/events'
 import { vantage } from '../vantage'
@@ -52,13 +53,19 @@ export class Cine extends Director {
     this.slowMo = true
   }
 
+  /** the eyes of one who flies to another island: no other picture may come between */
+  override get held(): boolean {
+    return this.mode === 'eyes' && this.cut?.flight === true
+  }
+
   get cut(): Cut | undefined {
     return this.script.cuts[this.i]
   }
 
   override onEvents(events: readonly SimEvent[], w: World): void {
-    void w
     if (this.skip > 0) return
+    this.weigh(events, w)
+    this.life.onEvents(events, w)
     for (const e of events) {
       const near = Math.max(0, 1 - this.p.distanceTo(this.q.set(e.x, e.y, e.z)) / 34)
       switch (e.kind) {
@@ -325,19 +332,9 @@ export class Cine extends Director {
         fov = 50 - 4 * k
         break
       }
-      case 'back': { // one still picture from the side: the sky where he comes together, the enemy, and the way between (director.ts 'return')
-        const top = this.at(c.who, c.t0 + 6, 0, V()), h = V().set(c.at![0], c.at![1], c.at![2]), e = V().copy(h).sub(top).setY(0), len = e.length()
-        if (len < 1) e.set(1, 0, 0)
-        e.normalize()
-        fov = 52
-        const tv = Math.tan((fov * Math.PI) / 360)
-        l.copy(top).add(h).multiplyScalar(0.5)
-        l.y += 1
-        const need = Math.min(24, Math.max(8, (Math.abs(top.y - h.y) / 2 + 2.4) / tv, (len / 2 + 2.5) / (tv * 1.7)))
-        p.copy(l).addScaledVector(V().set(-e.z, 0, e.x), need * s)
-        p.y = Math.min(l.y, h.y + 1.8)
+      case 'back': // in the air before him, and then after him down to the enemy: keycam.ts, the same as in WATCH
+        fov = skyView(this.at(c.who, c.t0 + 6, 0, V()), V().set(c.at![0], c.at![1], c.at![2]), this.feet[0]!, s, 1, p, l)
         break
-      }
       case 'dive': {
         const h = this.at(c.who, c.hit ?? c.t1, 0, V()), e = this.way(c.who, (c.hit ?? c.t1) - 30, c.hit ?? c.t1, V())
         p.copy(h).addScaledVector(new THREE.Vector3(-e.z, 0, e.x), 4.8 * s).addScaledVector(e, 3.4)
@@ -384,6 +381,9 @@ export class Cine extends Director {
     const k = sat((now - c.t0) / Math.max(1, c.t1 - c.t0))
     this.jolt *= Math.exp(-dt * 5.2)
     this.punch *= Math.exp(-dt * 6)
+    this.clock += dt
+    this.recoil.update(dt)
+    this.snug *= Math.exp(-dt / 2.6)
     this.shot = { ...this.shot, a: c.who, b: c.foe }
     if (fresh) {
       if (this.film > 0) this.since = this.film
@@ -461,8 +461,8 @@ export class Cine extends Director {
   }
 
   override feels(): Hand {
-    const t = Math.max(0, this.jolt - 0.45) / 0.55
-    return { hit: Math.min(1, t * t) * 0.6 * this.shakeK, rumble: 0, kick: Math.max(0, this.punch - 0.5) * 0.4 }
+    const t = Math.max(0, this.jolt - 0.42) / 0.58
+    return { hit: Math.min(1, t * t) * 0.6 * this.shakeK, rumble: 0, kick: Math.max(0, this.punch - 0.25) * 0.75, push: this.push.copy(this.recoil.x).multiplyScalar(this.shakeK * 4.4) }
   }
 
   override adopt(cam: THREE.PerspectiveCamera): void {

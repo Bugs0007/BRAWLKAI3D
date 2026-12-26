@@ -40,6 +40,8 @@ import { PowerMoment } from './fx/awaken'
 import { CameraRig } from './camera'
 import { quantYaw } from '../sim/input'
 import { sound } from '../audio/sound'
+import { KeyCam } from './keycam'
+import { LifePace } from './lifepace'
 import { SlowMo } from './slowmo'
 import { Boom } from './world/arch-boom'
 import { uFocus } from './fx/gpu'
@@ -210,7 +212,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
   const asEyes = new URLSearchParams(location.search).get('view') === 'eyes' // pictures (?capture)
   const pov = new Pov(rig, views), povAt = new THREE.Vector3()
-  film.on = director !== null
+  film.teams = director !== null
   const replayHud = cine ? new ReplayHud(document.body, cine, opts.cine!.make) : null
   const watchHud = director && !cine ? new WatchHud(document.body, world, director) : null
   if (director && !opts.cine?.make && !opts.capture) soundHint()
@@ -283,7 +285,11 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   let holdT = 0
   let lastWallYaw = 0
   const slowmo = new SlowMo()
+  // a match of the player: the enemy goes and comes back in slow motion, and the lens goes to him
+  const life = new LifePace(), keyCam = new KeyCam()
+  const keyOn = (): boolean => inputSettings.keyCam && !lab && !tp && !tut && !opts.capture && !opts.script
   const prev: Prev[] = world.fighters.map(f => ({ x: f.pos.x, y: f.pos.y, z: f.pos.z, facing: f.facing }))
+  const lifePace = (): number => (keyOn() && keyCam.who >= 0 ? life.pace(world, world.fighters[keyCam.who]) : 1)
   const savePrev = (): void => {
     for (let i = 0; i < world.fighters.length; i++) {
       const f = world.fighters[i]!
@@ -301,6 +307,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const me = world.fighters[my]
     if (!director) moment.onEvents(events, world)
     if (!director) slowmo.onEvents(events, world, 0)
+    if (!director) life.onEvents(events, world)
     for (const e of events) {
       const mine = e.f === my || e.src === my
       const near = me ? Math.max(0, 1 - Math.hypot(e.x - me.pos.x, e.y - me.pos.y, e.z - me.pos.z) / 28) : 0
@@ -527,7 +534,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     }
     if (!opts.capture && !playHud.paused && !entrance.active && !curtain) {
       if (holdT > 0) holdT -= dt
-      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * flowOf() : slowmo.update(dt))
+      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * flowOf() : Math.min(slowmo.update(dt), lifePace()))
       const player = km.sample()
       const rollCam = storedWallCam() === 'roll'
       let ticked = false
@@ -554,7 +561,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     viewTick = world.tick
     // a transformation near the player: dark moment, shake, and the picture (not the sim) runs slower for some frames
     if (!director) moment.update(world, alpha, fxdt)
-    const vdt = entrance.active ? dt : fxdt * moment.slow * (director ? director.time * flowOf() : opts.capture ? 1 : slowmo.pace)
+    const vdt = entrance.active ? dt : fxdt * moment.slow * (director ? director.time * flowOf() : opts.capture ? 1 : Math.min(slowmo.pace, lifePace()))
     if (!director && slowmo.began > 0) {
       // the world holds its breath: the music steps back, the lens moves in
       if (slowmo.began > 0.3) sound.room(slowmo.began, 0.3)
@@ -567,13 +574,13 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (moment.shake > 0) rig.shake(moment.shake)
     if (moment.burst > 0) rig.punch(moment.burst * 4 + 6)
     if (director) uFocus.value = Math.max(0, rig.camera.position.distanceTo(director.focus) - 0.8)
-    views.update(world, prev, alpha, vdt, rig.camera.quaternion)
+    views.update(world, prev, alpha, vdt, rig.camera.quaternion, rig.camera.position)
     lview.update(world, vdt, rig.camera.quaternion)
     if (!playHud.paused) {
       masterBar?.update(dt)
       replayHud?.overlay.master.update(dt)
     }
-    post.punch.value = Math.max(post.punch.value, views.punch * (director ? 0.15 : 0.3))
+    post.punch.value = Math.max(post.punch.value, views.punch * (director ? 0.22 : 0.3))
     // explosions shake the hand that holds the camera
     if (views.blow.k > 0.03) {
       const b = views.blow
@@ -614,8 +621,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     hb.update(world, dt)
     tp?.update()
     const me = world.fighters[0]
-    film.on = director !== null || entrance.active // no health bars over the heads
-    film.teams = crowd && !entrance.active && !watchHud!.plain
+    // health and glow over the fighters: not in an entrance, not when the viewer hides everything
+    film.hide = entrance.active || (watchHud?.plain ?? false)
     if (entrance.active) {
       // nobody's eyes: a replay may have begun behind the eyes of the first fighter, and then he had no head here
       pov.stop()
@@ -651,9 +658,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         keeper.patience = director.patient ? 1e9 : 0.3
         if (director.patient && director.snap) glide.reset()
         steady.calm = director.patient
-        const kept = ours ? keeper.before(world, drawnAt, director.shot.a, director.shot.b, mine, shot, dt, rig.camera, clear, floorAt) : shot
+        const kept = ours && !director.held ? keeper.before(world, drawnAt, director.shot.a, director.shot.b, mine, shot, dt, rig.camera, clear, floorAt) : shot
         glide.apply(rig.camera, a, kept, dt, hard, floorAt, keeper.snap)
-        if (ours) keeper.after(world, drawnAt, director.shot.a, director.shot.b, keeper.age < 0 ? mine : -1, keeper.age < 0 && !director.pov ? director.sight(world) : null, dt, rig.camera, clear, mine < 0 || glide.moving || keeper.age >= 0)
+        if (director.held) keeper.reset()
+        else if (ours) keeper.after(world, drawnAt, director.shot.a, director.shot.b, keeper.age < 0 ? mine : -1, keeper.age < 0 && !director.pov ? director.sight(world) : null, dt, rig.camera, clear, mine < 0 || glide.moving || keeper.age >= 0)
         // the last stage: no jump of a shot reaches the screen
         if (glide.cut) steady.reset()
         const sight = ours && keeper.age < 0 && !director.pov ? director.sight(world) : null
@@ -724,6 +732,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         povAt.copy(target)
         pov.first(world, 0, povAt, yaw, dt, clear, floorAt)
       } else pov.stop()
+      const was = keyCam.who
+      if (keyCam.update(world, life, keyOn() && !playHud.paused, drawnAt, dt, rig.camera, i => views.sizeOf(i), clear, floorAt)) {
+        // the lens is not in his head now
+        if (eyes) pov.stop()
+        if (was < 0) sound.room(1.6, 0.35)
+      }
       if (cview.shake > 0.05) rig.shake(cview.shake * dt * 4)
     }
 

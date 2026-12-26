@@ -54,7 +54,7 @@ export async function startFormLab(probe: { ready: boolean; backend: string; fra
         step(world, world.fighters.map((_, i) => ({ ...NO_INPUT, ...by[i] })))
         views.onEvents(world.events)
       }
-      views.update(world, prev, 1, DT * every, camera.quaternion)
+      views.update(world, prev, 1, DT * every, camera.quaternion, camera.position)
       hub().end(DT * every)
     }
   }

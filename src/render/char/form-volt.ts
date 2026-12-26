@@ -1,6 +1,6 @@
 // VOLT in his four forms. 1 CHARGED: arcs on the arms and shins, hair that glows. 2 OVERLOAD: tesla coils on the shoulders and forearms.
 // 3 THUNDERBIRD: wings of hard light, a tail of bolts. 4 STORM GOD: golden thunder, a ring of seven drums behind him.
-import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V } from './form-look'
+import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V, plumage } from './form-look'
 
 const NAVY = 0x14182c, STEEL = 0x39415e, GOLD = 0xf2b51e, PALE = 0xfff3b0, BLUE = 0x3a6cf0, SKY = 0x7fd0ff, ICE = 0xdff6ff, AMBER = 0xe07a10
 
@@ -45,21 +45,19 @@ function overload(k: Kit): void {
   })
 }
 
-/** One wing blade: a hard kinked bolt, gold at the root and white blue at the tip. */
+/** Wings of hard golden blades, white blue at the tips, with a line of light in each one. */
 function thunderbird(k: Kit): void {
-  const list = [[2, 0.1, 74, -30, 0.95], [2, 0, 50, -46, 1.16], [2, 0, 27, -58, 1.1], [1, 0.6, 5, -68, 0.92], [1, 0.1, -18, -78, 0.7]] as const
   k.wing({
-    at: [0.075, 1.2, 0.13], from: 3, to: 3, arm: [0.2, 0.16], open: [46, 20], shut: [58, 0], small: 0.8, back: [14, 34], beat: 38,
-    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.22 : 0.25, w: 0.085, thick: 0.7, prof: 'shard', c: [NAVY, GOLD], flat: true }),
-    feathers: list.map(([on, u, open, shut, len], i) => ({
-      on, u, open, shut, z: 0.014 * i,
+    at: [0.075, 1.2, 0.13], from: 3, to: 3, arm: [0.23, 0.25], open: [48, 6], shut: [58, 0], small: 0.8, back: [14, 34], beat: 38,
+    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.29 : 0.27, w: 0.085, thick: 0.7, prof: 'shard', c: [NAVY, GOLD], flat: true }),
+    feathers: plumage({ len: 1.02, w: 0.17, long: 6, arm: 5, cover: 7, fan: [52, -26] }).map(f => ({
+      ...f,
       draw: (x: 1 | -1) => {
-        // three pieces that break left and right: the shape of a bolt
-        const q = len / 3
-        k.leaf({ at: [0.03 * x, 0, 0], dir: [x, 0.3, 0], face: [0, 0, 1], len: q * 1.35, w: 0.13, thick: 0.22, prof: [0.5, 1, 0.95, 0.7, 0], c: [AMBER, GOLD, PALE], kind: 'glow', segs: 4 })
-        k.leaf({ at: [(0.03 + q * 0.85) * x, q * 0.1, 0.004], dir: [x, -0.34, 0], face: [0, 0, 1], len: q * 1.4, w: 0.12, thick: 0.22, prof: [0.6, 1, 0.95, 0.7, 0], c: [GOLD, PALE, ICE], kind: 'glow', segs: 4 })
-        k.leaf({ at: [(0.03 + q * 1.75) * x, -q * 0.12, 0.008], dir: [x, 0.16, 0], face: [0, 0, 1], len: q * 1.45, w: 0.1, thick: 0.22, prof: [0.6, 1, 0.8, 0.45, 0], c: [PALE, ICE, SKY], kind: 'glow', segs: 4 })
-        if (i % 2 === 0) k.strip({ at: [0.05 * x, 0, 0.03], dir: [x, 0, 0], face: [0, 0, 1], len, w: 0.26, prof: [1, 1], c: [ICE], kind: 'bolt' })
+        if (f.row === 'cover') return void k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len * 0.9, w: f.w, thick: 0.2, prof: 'shard', c: [NAVY, STEEL, GOLD], flat: true, segs: 4 })
+        // a hard blade with a step in its edge, like a bolt
+        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.14, prof: [0.4, 0.9, 1, 1, 0.68, 0.72, 0.42, 0], sweep: -0.06, c: [AMBER, GOLD, PALE, ICE], flat: true, segs: 7 })
+        k.leaf({ at: [0.1 * x, 0, 0], dir: [x, 0, 0], face: [0, 0, 1], len: f.len * 0.84, w: 0.028, thick: 1.1, prof: 'blade', sweep: -0.05, c: [PALE, ICE], kind: 'glow', ink: false, segs: 4 })
+        if (f.row === 'long' && f.i % 3 === 1) k.strip({ at: [0.05 * x, 0, 0.03], dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: 0.26, prof: [1, 1], c: [ICE], kind: 'bolt' })
       },
     })),
   })

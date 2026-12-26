@@ -7,7 +7,9 @@ import { rockColor, type Vfx } from '../vfx'
 import { MODE } from './cards'
 import type { Hub } from './hub'
 import { TILE } from './noise'
-import { AIR, DIRT, DUST, FIRE, ICE, STEAM, WATER, type Pal, type RGB } from './palette'
+import { AIR, DIRT, DUST, FIRE, ICE, LIGHTNING, SHADOW, STEAM, WATER, type Pal, type RGB } from './palette'
+import { OutcomeFx } from './outcomefx'
+import { pairOf } from '../../sim/abilities/outcome'
 import { Surge } from './surge'
 
 const R = Math.random
@@ -20,11 +22,16 @@ export class Mix {
   /** waves of the last frame: a wave that ends spreads out as water */
   private waves = new Map<number, { x: number; y: number; z: number; dx: number; dz: number; r: number; held: boolean }>()
 
-  constructor(private h: Hub, private v: Vfx) {}
+  private out: OutcomeFx
+  constructor(private h: Hub, private v: Vfx) {
+    this.out = new OutcomeFx(h, v)
+  }
 
   event(e: SimEvent, w: World): void {
     const h = this.h, v = this.v, { x, y, z } = e
     const g = h.groundAt(x, z, y - 0.6)
+    const pair = pairOf(e.a)
+    if (pair) return this.out.start(pair[0], pair[1], x, y, z, e.src ?? 0)
     switch (e.a) {
       case MIX.PRESS: {
         const s = w.shots.find(q => q.owner === e.f && q.hold > 0 && Math.abs(q.x - x) + Math.abs(q.z - z) < 1)
@@ -109,6 +116,37 @@ export class Mix {
       case MIX.HISS:
         for (let k = 0; k < 6; k++) v.steam(x + S() * 0.4, y - 0.2, z + S() * 0.4, 1.1)
         break
+      // fire on somebody wet, or water on somebody who burns: he stands in a cloud of steam
+      case MIX.SCALD:
+        for (let k = 0; k < 9; k++) v.steam(x + S() * 0.4, y - 0.5 + R(), z + S() * 0.4, 1.5)
+        for (let k = this.count(8); k > 0; k--) h.blobs.add(x, y, z, { pal: STEAM, lit: 1, r0: 0.25, r1: 0.8 + R() * 0.4, life: 0.8 + R() * 0.4, vx: S() * 2.6, vy: 1 + R() * 1.6, vz: S() * 2.6, drag: 2.2, amp: 0.45, flow: 0.15, hold: 0.3 })
+        break
+      // lightning on somebody wet: the current runs over all of him and into the wet floor
+      case MIX.SHOCK:
+        for (let k = 0; k < 10; k++) v.bolt(x + S() * 0.35, y - 0.8 + R() * 1.6, z + S() * 0.35, x + S() * 0.8, y - 0.9 + R() * 1.9, z + S() * 0.8, LIGHTNING, 0.05, 0.16 + R() * 0.16)
+        for (let k = 0; k < 5; k++) {
+          const a = R() * 6.283, d = 1.2 + R() * 1.6
+          v.bolt(x, g + 0.4, z, x + Math.cos(a) * d, g + 0.05, z + Math.sin(a) * d, LIGHTNING, 0.045, 0.2)
+        }
+        v.sparks(x, y, z, 22, 6, LIGHTNING)
+        for (let k = 0; k < 4; k++) v.steam(x + S() * 0.4, y - 0.3, z + S() * 0.4, 1)
+        h.flash(x, y, z, LIGHTNING.light, 110, 13, 0.3)
+        break
+      case MIX.SAND:
+        for (let k = this.count(26); k > 0; k--) h.blobs.add(x + S(), g + 0.3 + R(), z + S(), { pal: DUST, lit: 1, r0: 0.3, r1: 1 + R() * 0.7, life: 0.9 + R() * 0.6, vx: S() * 7, vy: 1 + R() * 3, vz: S() * 7, drag: 2, amp: 0.45, flow: 0.16, hold: 0.3 })
+        v.pebbles(x, g, z, 20, 7, 0.16)
+        break
+      case MIX.THUNDER:
+        for (let k = 0; k < 7; k++) {
+          const a = R() * 6.283
+          v.bolt(x + Math.cos(a) * 1.5, g + 6 + R() * 5, z + Math.sin(a) * 1.5, x + Math.cos(a) * 3, g + 0.05, z + Math.sin(a) * 3, LIGHTNING, 0.14, 0.24)
+        }
+        h.flash(x, g + 3, z, LIGHTNING.light, 170, 20, 0.4)
+        break
+      case MIX.GLOOM:
+        v.wisps(x, g + 1, z, 40, 5)
+        v.groundRing(x, g, z, 5, SHADOW, 0.5)
+        break
       case MIX.FIREWHIRL:
         v.embers(x, g + 0.6, z, 40, 9, 2)
         v.groundRing(x, g, z, 5, FIRE, 0.5)
@@ -121,12 +159,16 @@ export class Mix {
     }
   }
 
+  private count(n: number): number {
+    return Math.max(1, Math.round(n * this.h.amount))
+  }
   private add(s: Surge): void {
     if (this.surges.length >= 3) this.surges.shift()
     this.surges.push(s)
   }
 
   update(w: World, dt: number): void {
+    this.out.update(dt)
     const wave = SHAPES.indexOf('wave')
     for (const s of w.shots) if (s.shape === wave) this.waves.set(s.id, { x: s.x, y: s.y, z: s.z, dx: s.dx, dz: s.dz, r: s.r, held: s.hold > 0 })
     for (const [id, q] of this.waves) if (!w.shots.some(s => s.id === id)) {

@@ -966,7 +966,13 @@ export class Actor {
       }
       case 'fly': {
         const hs = Math.hypot(i.vx, i.vz)
-        this.whole(o, 0.35 + 0.95 * smooth((hs - 4) / 9) - clamp(i.vy * 0.05, -0.5, 0.5))
+        // not flat on the belly: the chest stays up, so he looks like he flies and not like he lies on a board
+        this.whole(o, 0.30 + 0.72 * smooth((hs - 4) / 10) - clamp(i.vy * 0.045, -0.5, 0.45))
+        o[AT.s]! -= 0.10
+        o[AT.p + 1]! += 0.05 * Math.sin(w * 9.4)
+        // the legs trail and swing a little behind the turn
+        o[AT.fl + 2]! += 0.06 * Math.sin(w * 2.3)
+        o[AT.fr + 2]! += 0.05 * Math.sin(w * 2.3 + 2.4)
         o[AT.fr + 1]! += 0.03 * Math.sin(w * 7)
         o[AT.fl + 1]! += 0.04 * Math.sin(w * 6.3 + 1)
         o[AT.hr + 1]! += 0.02 * Math.sin(w * 15)

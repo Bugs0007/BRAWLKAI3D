@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu'
 import { at4, dirUv, Inst, local, nz, nzv, premul, toCam, toCamLen, uSun, uTime, type Nd, tsl } from './gpu'
 import type { Pal, RGB } from './palette'
 
-const { abs, atan, cos, cross, Discard, dot, Fn, float, fract, If, max, min, mix, normalize, positionWorld, pow, saturate, select, sin, smoothstep, step, uv, varying, vec2, vec3, vec4 } = tsl
+const { abs, atan, clamp, cos, cross, Discard, dot, Fn, float, fract, If, max, min, mix, normalize, positionWorld, pow, saturate, select, sin, smoothstep, step, uv, varying, vec2, vec3, vec4 } = tsl
 
 const put = (i: Inst, v: number[]): void => {
   const k = i.slot()
@@ -360,7 +360,9 @@ function barMat(): THREE.MeshBasicNodeMaterial {
     const right = normalize(cross(vec3(0, 1, 0), V))
     const up = cross(V, right)
     // a bar close to the camera keeps the size it has at 5 m
-    const w = P.w.mul(saturate(toCamLen(P.xyz).div(5)))
+    const far = toCamLen(P.xyz)
+    // and one that is far away does not get too small to read
+    const w = P.w.mul(saturate(far.div(5))).mul(clamp(far.div(9), 1, 3))
     return P.xyz.add(right.mul(local.x.mul(w))).add(up.mul(local.y.mul(w).mul(H)))
   })() as never
   m.colorNode = Fn(() => {
@@ -393,6 +395,34 @@ export class Bars {
   now(x: number, y: number, z: number, w: number, hp: number, lag: number, form: number, color: RGB, fade = 1): void {
     if (EYE.on && inEye(x, y, z, 0.8)) return
     put(this.inst, [x, y, z, w, hp, lag, form, fade, ...color, 0])
+  }
+}
+
+// --- the heart of a fighter: where is he in all that smoke? --------------------------------
+/** A small burning point with a soft light around it. It is drawn over smoke, fire and the body. */
+function heartMat(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })
+  const P = at4('gP'), Q = at4('gQ')
+  // gP place, radius of the light | gQ colour, strength
+  m.positionNode = Fn(() => {
+    const V = toCam(P.xyz)
+    const right = normalize(cross(vec3(0, 1, 0), V))
+    const up = cross(V, right)
+    return P.xyz.add(right.mul(local.x.mul(P.w).mul(2))).add(up.mul(local.y.mul(P.w).mul(2)))
+  })() as never
+  m.colorNode = Fn(() => {
+    const d = (uv() as Nd).sub(0.5).length().mul(2)
+    const edge = smoothstep(1, 0.55, d)
+    const core = d.mul(-15).exp().mul(1.5), light = d.mul(-4.6).exp().mul(0.5)
+    return vec4(mix(Q.xyz, vec3(1, 1, 1), 0.65).mul(core).add(Q.xyz.mul(light)).mul(edge).mul(Q.w), 1)
+  })() as never
+  return m
+}
+export class Hearts {
+  readonly inst = new Inst(new THREE.PlaneGeometry(1, 1), ['gP', 'gQ'], 24, heartMat(), 9)
+  now(x: number, y: number, z: number, r: number, color: RGB, k: number): void {
+    if (k < 0.01 || (EYE.on && inEye(x, y, z, 0.8))) return
+    put(this.inst, [x, y, z, r, ...color, k])
   }
 }
 

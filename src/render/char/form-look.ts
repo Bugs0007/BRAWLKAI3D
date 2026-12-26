@@ -221,6 +221,31 @@ export type Wing = {
   feathers: readonly Feather[]
 }
 
+export type Plume = Omit<Feather, 'draw'> & { row: 'long' | 'arm' | 'cover'; /** place in its row, 0 = top or outside */ i: number; len: number; w: number }
+/**
+ * The feathers of a real wing: long ones that spread from the hand, a row that hangs from the arm, and short ones that lie over both.
+ * They lie close, one over the other: the wing is one surface, not a fan of leaves.
+ */
+export function plumage(o: { len: number; w: number; long?: number; arm?: number; cover?: number; /** first and last angle of the long ones */ fan?: readonly [number, number] }): Plume[] {
+  const out: Plume[] = [], n = o.long ?? 7, m = o.arm ?? 6, c = o.cover ?? 8, [a0, a1] = o.fan ?? [46, -34]
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1)
+    out.push({ row: 'long', i, on: 2, u: 0, open: mix(a0, a1, t), shut: -52 - 26 * t, len: o.len * (0.88 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.12)) - 0.2 * t * t), w: o.w, z: 0.007 * i })
+  }
+  // along the arm, from the hand to the shoulder: two thirds on the fore arm
+  const row = (t: number): { on: 0 | 1; u: number } => (t < 0.62 ? { on: 1, u: 0.9 * (1 - t / 0.62) } : { on: 0, u: 0.92 * (1 - (t - 0.62) / 0.38) + 0.06 })
+  for (let i = 0; i < m; i++) {
+    const t = i / (m - 1)
+    out.push({ row: 'arm', i, ...row(t), open: a1 - 9 - 40 * t, shut: -80 - 8 * t, len: o.len * (0.76 - 0.3 * t), w: o.w, z: 0.007 * (n + i) })
+  }
+  const h = Math.ceil(c / 2)
+  for (let i = 0; i < c; i++) {
+    const hand = i < h, t = hand ? i / (h - 1) : (i - h) / Math.max(1, c - h - 1)
+    out.push({ row: 'cover', i, ...(hand ? { on: 2 as const, u: 0 } : row(t * 0.94)), open: hand ? mix(a0 - 4, a1 + 2, t) : a1 - 8 - 38 * t, shut: hand ? -56 - 24 * t : -82, len: o.len * (hand ? 0.46 : 0.38 - 0.08 * t), w: o.w * 0.86, z: 0.05 + 0.006 * i })
+  }
+  return out
+}
+
 export class Kit {
   readonly pieces: Piece[] = []
   readonly chains: ChainDef[] = []
@@ -234,7 +259,7 @@ export class Kit {
   piece(s: PieceSpec): number {
     this.cur = this.pieces.length
     if (this.cur >= SLOTS) throw new Error('form kit has too many pieces')
-    this.pieces.push({ delay: 0, to: 4, ...s, bone: BI[s.bone]!, link: -1 })
+    this.pieces.push({ delay: 0, ...s, to: s.to ?? 4, bone: BI[s.bone]!, link: -1 })
     return this.cur
   }
 
@@ -536,7 +561,9 @@ export class Kit {
       const back = w.back ?? [12, 50], small = w.small ?? 0.8, beat = (w.beat ?? 34) * (Math.PI / 180)
       const D = Math.PI / 180
       // the angle of the arm parts now
-      const arm = (i: 0 | 1, s: FormState): number => mix(w.shut[i], w.open[i], s.open) * D
+      // on the way back the wing folds a little at the elbow, on the stroke it is wide: that is what makes a beat strong
+      const fold = (s: FormState): number => clamp(-s.beatV, 0, 1) * clamp(s.open, 0, 1)
+      const arm = (i: 0 | 1, s: FormState): number => (mix(w.shut[i], w.open[i], s.open) + (i ? -26 : 12) * fold(s) + (i ? 5 : 9) * s.beat * clamp(s.open, 0, 1)) * D
       const size = (s: FormState): number => mix(small, 1.18, s.open)
       const place = (o: Live, s: FormState, on: number, u: number, ang: number, z: number, lag: number): void => {
         const k = size(s)
@@ -557,7 +584,7 @@ export class Kit {
       w.feathers.forEach((f, n) => {
         this.piece({
           bone, at, from: w.from, to: w.to, delay: (w.delay ?? 0) + 0.08 + n * 0.02,
-          move: (o, s) => place(o, s, f.on, f.u, mix(f.shut, f.open, s.open) * D, (f.z ?? 0) + 0.004 * (n % 3), 0.25 * f.on * (0.4 + f.u)),
+          move: (o, s) => place(o, s, f.on, f.u, (mix(f.shut, f.open, s.open) - (f.on === 2 ? 20 : 8) * fold(s) - (f.on === 2 ? 7 : 3) * s.beatV * clamp(s.open, 0, 1)) * D, (f.z ?? 0) + 0.004 * (n % 3), 0.25 * f.on * (0.4 + f.u)),
         })
         f.draw(side)
       })

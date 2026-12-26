@@ -28,6 +28,8 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | `/?mode=1v1&hero=ember` | 1v1 against a bot |
 | `/?mode=watch&hero=ember&foe=gale` | Two bots fight, film camera. After the fight: CINEMATIC REPLAY |
 | `/?mode=replay&id=...` | A finished duel as a film (menu: REPLAYS). DOWNLOAD writes a 1080p MP4 |
+| `&bot=0.25 .. 1` | Skill of the bots, instead of the level in the menu (EASY, NORMAL, HARD, MASTER) |
+| `/?mode=match&s=you.ember.1.0-75.tide.2.0-100.any.2.1&ko=5` | A match from MATCH SETUP: 2 to 10 spots, each is who (you or bot skill), fighter, team (0 alone, 1 to 4), start form. Without `you`: WATCH |
 | `/?mode=2v2&hero=zoro` or `3v3` | Team match |
 | `/?mode=ffa&n=8&hero=yuno` | Free for all, 3 to 8 fighters |
 | `/?lab=move&hero=tide` | Movement lab with tuning sliders |

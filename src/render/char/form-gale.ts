@@ -1,6 +1,6 @@
 // GALE in his four forms. 1 TAILWIND: rings and tails of wind. 2 STORMCALLER: thunder bands, floating shoulder blades.
 // 3 SKYWING: wings of long wind blades, the scarf is a stream. 4 TEMPEST KING: storm halo, clouds, violet lightning, long hair.
-import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V } from './form-look'
+import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V, plumage } from './form-look'
 
 const MIST = 0xe8fbff, AIR = 0x9fe6f6, SKY = 0x4fb4e8, DEEP = 0x1c4fa8, NIGHT = 0x1a2350, VOLT = 0xffe45a, SPARK = 0xbfd4ff
 const VIOLET = 0x7a4cff, LILAC = 0xc9b0ff, STORM = 0x4a4a78, WHITE = 0xf4f0ff
@@ -61,12 +61,13 @@ function stormcaller(k: Kit): void {
 
 function skywing(k: Kit): void {
   k.wing({
-    at: [0.075, 1.2, 0.13], from: 3, to: 3, arm: [0.2, 0.16], open: [42, 20], shut: [58, 0], small: 0.8, back: [14, 34], beat: 34,
-    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.2 : 0.23, w: 0.075, thick: 0.7, prof: 'shard', c: [DEEP, SKY], flat: true }),
-    feathers: ([[2, 0, 64, -44, 0.92], [2, 0, 42, -53, 1.08], [2, 0, 21, -62, 1.06], [1, 0.6, 1, -70, 0.92], [1, 0.1, -20, -78, 0.76], [0, 0.6, -42, -86, 0.58]] as const).map(([on, u, open, shut, len], i) => ({
-      on, u, open, shut, z: 0.012 * i,
+    at: [0.075, 1.2, 0.13], from: 3, to: 3, arm: [0.23, 0.25], open: [48, 4], shut: [58, 0], small: 0.8, back: [14, 34], beat: 34,
+    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.29 : 0.27, w: 0.075, thick: 0.7, prof: 'shard', c: [DEEP, SKY], flat: true }),
+    feathers: plumage({ len: 0.98, w: 0.2, long: 7, arm: 5, cover: 7, fan: [50, -30] }).map(f => ({
+      ...f,
       draw: (x: 1 | -1) => {
-        k.leaf({ at: [0.03 * x, 0, 0], dir: [x, 0, 0], face: [0, 0, 1], len, w: 0.15, thick: 0.13, prof: [0.3, 0.75, 1, 0.98, 0.86, 0.66, 0.38, 0], bend: 0.1, sweep: -0.17, c: [DEEP, SKY, AIR, MIST], kind: 'glass', segs: 7 })
+        const top = f.row === 'cover'
+        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.1, prof: top ? 'scale' : 'feather', bend: 0.08, sweep: -0.16, c: top ? [MIST, AIR, SKY] : [DEEP, SKY, AIR, MIST], kind: 'glass', segs: top ? 4 : 6 })
       },
     })),
   })

@@ -201,6 +201,12 @@ export class ClashFx {
       h.cards.streak.add(x + dx * r * 0.7, y + dy * r * 0.7, z + dz * r * 0.7, { life: 0.2 + R() * 0.14, w0: 0.1, w1: 0.01, h0: 1 + r, h1: 0.3, a: p.core, b: p.edge, mode: MODE.ALONG, vx: dx * sp, vy: dy * sp, vz: dz * sp, drag: 3, follow: true, add: 0.7 })
       if (k < 2) h.blobs.add(x + dx * r * 0.6, y + dy * r * 0.6, z + dz * r * 0.6, { pal: p, r0: 0.12 + r * 0.09, r1: 0.05, life: 0.35 + R() * 0.2, vx: dx * sp * 0.6, vy: dy * sp * 0.6, vz: dz * sp * 0.6, drag: 2.4, stretch: 1.1, amp: 0.4, heat: 0.08 })
     }
+    // what the two do to each other already while they push
+    if ((c.ea === 1 && c.eb === 2) || (c.ea === 2 && c.eb === 1) || (c.ea === 2 && c.eb === 5) || (c.ea === 5 && c.eb === 2)) for (let k = 0; k < (c.big ? 3 : 2); k++) {
+      const a = R() * 6.283, sp = 3 + R() * 4
+      h.blobs.add(x, y, z, { pal: STEAM, lit: 1, r0: 0.2 + r * 0.12, r1: 0.6 + r * 0.55, life: 0.7 + R() * 0.5, vx: -c.dz * Math.cos(a) * sp, vy: Math.sin(a) * sp + 1.5, vz: c.dx * Math.cos(a) * sp, drag: 2, amp: 0.5, flow: 0.18, hold: 0.3 })
+    }
+    if (c.ea === 5 || c.eb === 5) this.v.bolt(x, y, z, x + S() * r * 3.4, y + S() * r * 3.4, z + S() * r * 3.4, BY_ELEM[5]!, 0.06, 0.08)
     // the ground below cannot take it
     const g = h.groundAt(x, z, y - 1)
     if (y - g < 4.5 && R() < 0.5) {

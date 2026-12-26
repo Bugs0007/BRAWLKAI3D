@@ -43,7 +43,7 @@ export type PropState = { x: number; y: number; z: number; kind: number; hp: num
 /** kind: 0 stone wall, 1 stone pillar, 2 ice wall, 3 frost pool, 4 ward, 5 steam */
 export type Obj = { kind: number; obb: number; x: number; y: number; z: number; r: number; hp: number; born: number; life: number; owner: number; /** size from holding the key, 1 = normal */ grow: number; grown: number; h0: number; w0: number }
 export type Fire = { x: number; y: number; z: number; t: number; spread: number }
-export type Living = { walls: WallState[]; props: PropState[]; objs: Obj[]; fires: Fire[]; craters: number[]; staticObbs: number; solid: Solids; /** only on maps with pads or rails */ rides?: Rides }
+export type Living = { walls: WallState[]; props: PropState[]; objs: Obj[]; fires: Fire[]; craters: number[]; /** where parts of buildings came down: x, z, how much (storms lift it) */ rubble: number[]; staticObbs: number; solid: Solids; /** only on maps with pads or rails */ rides?: Rides }
 
 export const OBJ = { STONE_WALL: 0, PILLAR: 1, ICE_WALL: 2, FROST_POOL: 3, WARD: 4, STEAM: 5, MUD: 6 } as const
 const PROP_KIND = { barrel: 0, tnt: 1, crate: 2 } as const
@@ -61,6 +61,7 @@ export function makeLiving(w: Pick<World, 'level' | 'geo'>): Living {
     objs: [],
     fires: [],
     craters: [],
+    rubble: [],
     staticObbs: w.geo.obbs.length,
     solid: makeSolids(w.level.landmarks),
     ...(w.level.pads || w.level.rails ? { rides: makeRides(16) } : {}),
@@ -480,12 +481,23 @@ function stepFires(w: World): void {
   }
 }
 
+export function leaveRubble(w: World, x: number, z: number, n: number): void {
+  const q = w.living.rubble
+  for (let i = 0; i < q.length; i += 3) if (sq(q[i]! - x) + sq(q[i + 1]! - z) < 6) {
+    q[i + 2] = Math.min(12, q[i + 2]! + n)
+    return
+  }
+  q.push(x, z, n)
+  if (q.length > 180) q.splice(0, 3)
+}
+
 function destroyWall(w: World, i: number): void {
   const ws = w.living.walls[i]!
   if (ws.dead) return
   ws.dead = true
   const b = w.geo.obbs[w.level.living.walls[i]!.obb]!
   w.events.push({ kind: 'break', f: -1, x: b.c.x, y: b.c.y, z: b.c.z, a: 0 })
+  leaveRubble(w, b.c.x, b.c.z, 3)
   killObb(b)
 }
 
@@ -503,6 +515,7 @@ function stepObjs(w: World): void {
         if (sq(f.pos.x - o.x) + sq(f.pos.z - o.z) < sq(o.r) && Math.abs(f.pos.y - o.y) < 1.5) {
           f.slowT = Math.max(f.slowT, 8)
           if (o.kind === OBJ.FROST_POOL) f.burnT = 0
+          f.wetT = Math.max(f.wetT, 60)
         }
       }
     }
@@ -725,7 +738,8 @@ export function crater(w: World, x: number, z: number, r: number, depth: number)
       hf.h[idx] = hf.h[idx]! - depth * left * (0.5 + 0.5 * cos((d / r) * 3.141592653589793))
     }
   w.living.craters.push(x, z, r, depth)
-  w.events.push({ kind: 'crater', f: -1, x, y: 0, z, a: r })
+  leaveRubble(w, x, z, Math.min(6, r * 1.8)) // the stones that were in the hole
+  w.events.push({ kind: 'crater', f: -1, x, y: terrainAt(hf, x, z)?.h ?? 0, z, a: r })
 }
 
 /** Position helpers for yawed walls (render and kits). */

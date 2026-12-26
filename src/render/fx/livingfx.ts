@@ -43,7 +43,7 @@ export class LivingFx {
       const n = Math.round(6 + e.a * 3)
       for (let k = 0; k < n; k++) {
         const a = (k / n) * 6.283 + S() * 0.2, d = e.a * (0.85 + R() * 0.3)
-        const x = e.x + Math.cos(a) * d, z = e.z + Math.sin(a) * d, g = h.groundAt(x, z, y)
+        const x = e.x + Math.cos(a) * d, z = e.z + Math.sin(a) * d, g = h.floorUnder(x, y + 2, z) ?? y
         h.bit(k % 2 ? 'rock0' : 'rock1', x, g + 0.2, z, Math.cos(a) * 1.2, 2.5 + R() * 2, Math.sin(a) * 1.2, 0.16 + R() * 0.2 + e.a * 0.02, 5, k % 3 ? [0.33, 0.23, 0.16] : rockColor(k), g - 0.05)
       }
       return

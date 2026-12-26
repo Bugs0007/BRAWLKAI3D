@@ -29,7 +29,7 @@ export const tide: HeroDef = {
   anime: 'original',
   shift: { kind: 'element', element: 'water' },
   status: 'ported',
-  stats: { hp: 190, attack_speed: 1.15, damage: 4.7, reach: 1.3, knockback: 1.1, poise: 0 },
+  stats: { hp: 194, attack_speed: 1.15, damage: 4.95, reach: 1.3, knockback: 1.1, poise: 0 },
   moves: TIDE_MOVES,
   movement: { base: { ground_accel: 80, air_control: 0.85 } },
   kit: {

@@ -10,8 +10,30 @@ const JUMP = 2.5
 /** farther than this in one frame: another place, a cut */
 const ELSEWHERE = 30
 
-/** hit: a blow, 0..1; rumble: a house comes down, 0..1; kick: the lens jumps in, 0..1 */
-export type Hand = { hit: number; rumble: number; kick: number }
+/** hit: a blow, 0..1; rumble: a house comes down, 0..1; kick: the lens jumps in, 0..1; push: metres that a blow shoves the lens */
+export type Hand = { hit: number; rumble: number; kick: number; push?: THREE.Vector3 }
+
+/**
+ * The weight of a blow. A shake says "something happened", a shove says where it went: the lens is pushed once the way the fist
+ * goes, and comes back. One soft swing, no shiver.
+ */
+export class Recoil {
+  readonly x = new THREE.Vector3()
+  private readonly v = new THREE.Vector3()
+  /** dir: the way of the blow. amount: metres at the far point. */
+  add(dir: THREE.Vector3, amount: number): void {
+    // blows that follow fast do not add up to an earthquake
+    const now = this.x.length() + this.v.length() / 26, go = Math.max(0, Math.min(amount, 0.5) - now * 0.7)
+    this.v.addScaledVector(dir, go * 27)
+  }
+  update(dt: number): void {
+    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 240) {
+      const h = Math.min(left, 1 / 240)
+      this.v.addScaledVector(this.x, -230 * h).multiplyScalar(1 - 17 * h)
+      this.x.addScaledVector(this.v, h)
+    }
+  }
+}
 const STILL: Hand = { hit: 0, rumble: 0, kick: 0 }
 
 /** A heavy point that goes after a goal. */
@@ -201,6 +223,14 @@ export class Steady {
     cam.rotateX(h * n(1.1, 4) + s * 0.038 * n(40, 0) + r * 0.011 * n(15, 2))
     cam.rotateZ(h * 0.7 * n(0.7, 2.5) + s * 0.026 * n(31, 4) + r * 0.012 * n(9, 5))
     cam.position.y += r * 0.09 * n(18, 1)
+    if (hand.push) {
+      // the lens goes a little, its head goes more: the picture gets the push, the place stays
+      const x = hand.push, k = 1 - e, r1 = this.a.set(1, 0, 0).applyQuaternion(cam.quaternion).dot(x) * k, u1 = this.u.set(0, 1, 0).applyQuaternion(cam.quaternion).dot(x) * k
+      cam.position.addScaledVector(x, 0.5 * k)
+      cam.rotateY(-0.075 * r1)
+      cam.rotateX(0.075 * u1)
+      cam.rotateZ(-0.05 * r1)
+    }
     cam.fov = Math.max(12, this.fov.x * (1 - 0.11 * hand.kick))
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()

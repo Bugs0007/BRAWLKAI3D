@@ -30,7 +30,7 @@ export const umbra: HeroDef = {
   anime: 'original',
   shift: { kind: 'blink', name: 'SHADE STEP', cooldown: 1.9 },
   status: 'ported',
-  stats: { hp: 178, attack_speed: 1.05, damage: 4.25, reach: 1.2, knockback: 1.1, poise: 0 },
+  stats: { hp: 194, attack_speed: 1.05, damage: 4.95, reach: 1.2, knockback: 1.1, poise: 0 },
   moves: MOVES,
   movement: { base: { run_speed: 8.6, sprint_speed: 11.8, air_control: 0.95, double_jump_vel: 9.4 } },
   kit: {

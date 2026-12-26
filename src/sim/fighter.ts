@@ -183,6 +183,8 @@ export type Fighter = {
   reactH: number // last hit height: 0 low 1 mid 2 high
   reactT: number // ticks since the last hit
   slowT: number // ticks slowed (frost pool)
+  wetT: number // ticks wet: lightning bites more, fire turns to steam
+  skT: number[] // bots: tick of the last use of each skill, so that they show the whole move set
   // Shift stamina
   stam: number // 0..100
   mana: number // 0..100: every skill costs some, time brings it back (abilities/engine.ts MANA)
@@ -413,5 +415,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     reactH: 1,
     reactT: 999,
     slowT: 0,
+    wetT: 0,
+    skT: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   }
 }

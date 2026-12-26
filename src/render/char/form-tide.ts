@@ -2,7 +2,7 @@
 // How pieces work: form-look.ts. The shapes: form-geo.ts. Rest space of public/models/tide.glb.
 import * as THREE from 'three/webgpu'
 import { Shape, V, type P3 } from './form-geo'
-import { turnX, turnY, turnZ, type ChainDef, type FormBuilder, type FormState, type Kit, type Live, type Move } from './form-look'
+import { turnX, turnY, turnZ, type ChainDef, type FormBuilder, type FormState, type Kit, type Live, type Move, plumage } from './form-look'
 
 // the ice goes from deep sea blue at the root to near white at the edge
 const DEEP = 0x0f5cc0, ICE = 0x2f9cec, PALE = 0x74ccff, SNOW = 0xbcecff, WATER = 0x2f9ff0, GLOW = 0x6fd6ff, GOLD = 0xffd98a
@@ -11,16 +11,6 @@ const TAU = Math.PI * 2
 /** The last form makes everything bigger. */
 const big = (k: number): Move => (o, s) => void o.s.multiplyScalar(s.level >= 4 ? k : 1)
 
-/** Wing blades: the way an open blade points, its length and half width, and the way it hangs when the wing is shut. */
-const BLADES: { open: P3; shut: P3; len: number; w: number }[] = [
-  { open: [0.5, 0.86, 0.3], shut: [0.62, 0.42, 0.56], len: 0.98, w: 0.09 },
-  { open: [0.84, 0.52, 0.34], shut: [0.7, -0.05, 0.54], len: 1.12, w: 0.105 },
-  { open: [0.96, 0.12, 0.34], shut: [0.6, -0.48, 0.46], len: 1.02, w: 0.105 },
-  { open: [0.9, -0.28, 0.32], shut: [0.6, -0.72, 0.34], len: 0.84, w: 0.095 },
-  { open: [0.68, -0.66, 0.28], shut: [0.5, -0.86, 0.2], len: 0.62, w: 0.08 },
-]
-const OPEN = BLADES.map(x => V(x.open).normalize()), SHUT = BLADES.map(x => V(x.shut).normalize())
-const root = (i: number): P3 => [0.05, 1.17 - i * 0.022, 0.085 + i * 0.006]
 const SERPENT = 26, SEG = 0.2
 const SHARDS = 4
 
@@ -35,7 +25,7 @@ export const tideForm: FormBuilder = {
     const s = new Shape(k)
     water(s)
     armour(s)
-    wings(s)
+    wings(k)
     crown(s)
     cape(s, k)
     halo(s)
@@ -114,31 +104,19 @@ function armour(s: Shape): void {
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3()
 const m4 = new THREE.Matrix4()
 
-function blade(i: number, m: 1 | -1): Move {
-  return (o, f) => {
-    a.copy(OPEN[i]!)
-    b.copy(SHUT[i]!).lerp(a, f.open)
-    // the lower blades follow the beat a little later
-    const beat = f.beat - f.beatV * 0.1 * i
-    b.y += beat * 0.5 * (1 - i * 0.08) + Math.sin(f.t * 1.7 - i * 0.3) * 0.03
-    b.z += Math.abs(beat) * 0.12 + f.run * 0.25 * (1 - f.open)
-    b.normalize()
-    a.x *= m
-    b.x *= m
-    o.q.setFromUnitVectors(a, b)
-    o.s.setScalar((0.7 + 0.3 * f.open) * (f.level >= 4 ? 1.25 : 1))
-  }
-}
-function wings(s: Shape): void {
-  for (const [sd, m] of [['r', 1], ['l', -1]] as const) BLADES.forEach((_, i) => {
-    const r = root(i)
-    s.piece(`wing${i}_${sd}`, { bone: 'spine_03', at: [m * r[0], r[1], r[2]], from: 3, delay: 0.05 * i, move: blade(i, m) })
+/** Wings of ice: long clear blades that lie close, with snow over the arm. */
+function wings(k: Kit): void {
+  k.wing({
+    at: [0.07, 1.19, 0.12], from: 3, arm: [0.2, 0.22], open: [46, 6], shut: [60, -8], small: 0.74, back: [16, 40], beat: 28,
+    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.26 : 0.24, w: 0.08, thick: 0.7, prof: 'shard', c: [ICE, SNOW], flat: true }),
+    feathers: plumage({ len: 0.86, w: 0.18, long: 6, arm: 4, cover: 6, fan: [52, -30] }).map(f => ({
+      ...f,
+      draw: (x: 1 | -1) => {
+        const top = f.row === 'cover'
+        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: top ? 0.3 : 0.16, prof: top ? 'shard' : [0.4, 0.8, 1, 1, 0.94, 0.8, 0.5, 0], bend: 0.05, sweep: -0.08, c: top ? [PALE, SNOW] : [DEEP, ICE, PALE, SNOW], kind: top ? 'toon' : 'glass', flat: true, segs: top ? 3 : 5 })
+      },
+    })),
   })
-  s.both(g => BLADES.forEach((x, i) => {
-    const side = new THREE.Vector3(0, 0, 1).cross(V(x.open)).normalize()
-    g.seed(20 + i).on(`wing${i}_r`).paint('ice', DEEP, SNOW, 0.16)
-    g.blade(root(i), x.open, [side.x, side.y, side.z], x.len, t => x.w * (t < 0.22 ? 0.28 + 3.3 * t : t < 0.62 ? 1 : ((1 - t) / 0.38) ** 0.85) + 0.001, { n: 6, bend: -0.1 * x.len, thick: 0.2, off: 0.3 })
-  }))
 }
 
 function crown(s: Shape): void {

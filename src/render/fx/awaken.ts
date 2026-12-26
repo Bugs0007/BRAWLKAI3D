@@ -382,6 +382,11 @@ export class Awaken {
         continue
       }
       if (a <= 0) continue
+      if (!h.holds(s.x, s.y, s.z)) {
+        this.spikes.splice(i, 1)
+        h.bit(s.ice ? 'crystal0' : 'spire', s.x, s.y + 0.2, s.z, S(), 0, S(), s.h * 0.5, 2, s.ice ? [1, 1, 1] : s.c, s.y - 0.3)
+        continue
+      }
       const o = Math.min(1, a / 0.1), out = clamp01((s.life - a) / 0.25)
       const k = (1 + 2.7 * (o - 1) ** 3 + 1.7 * (o - 1) ** 2) * out
       const dx = Math.cos(s.yaw) * s.lean, dz = Math.sin(s.yaw) * s.lean

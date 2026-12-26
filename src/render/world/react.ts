@@ -299,8 +299,8 @@ export class Reactor {
       if (!(Math.abs(N0.y) > 0.9 && my < this.live.map.at(mx, mz) + 0.3)) {
         const kind = e === E.FIRE || e === E.BOLT ? MARK.SOOT : e === E.ICE ? MARK.FROST : e === E.WATER ? MARK.WET : MARK.CRACK
         const nx = N0.x * s, ny = N0.y * s, nz = N0.z * s, lift = roof ? 0.12 : style === 'column' ? h[k]! * 0.1 + 0.01 : 0
-        this.marks.add(kind, mx + nx * lift, my + ny * lift, mz + nz * lift, nx, ny, nz, U.x, U.y, U.z, fit)
-        if (kind === MARK.SOOT && r > 1.5) this.marks.add(MARK.CRACK, mx, my, mz, nx, ny, nz, U.x, U.y, U.z, fit * 0.6)
+        this.marks.add(kind, mx + nx * lift, my + ny * lift, mz + nz * lift, nx, ny, nz, U.x, U.y, U.z, fit, b)
+        if (kind === MARK.SOOT && r > 1.5) this.marks.add(MARK.CRACK, mx, my, mz, nx, ny, nz, U.x, U.y, U.z, fit * 0.6, b)
         const wood = /column|dais/.test(style), c = roof ? TILE_COL : wood ? WOOD_COL : STONE_COL
         if (e !== E.WATER) rawBurst(K, mx, my, mz, nx, ny + 0.2, nz, Math.round(clamp(2 + r * 2.2, 3, 10)), roof ? 1 : wood ? 0 : 2, c, roof ? 0.1 : 0.06 + r * 0.012, 2 + r * 0.7, roof ? 7 : wood ? 2 : 7)
       }
@@ -461,6 +461,7 @@ export class Reactor {
     const dt = Math.min(f.dt, 0.1), w = f.world, h: RawHub | null = rawHub(K)
     if (dt <= 0 || !h) return
     this.t += dt
+    this.marks.check()
     if ((this.beat += dt) > 0.5) { this.beat = 0; this.done.clear() }
     const slow = (this.splashT += dt) > 0.09
     if (slow) this.splashT = 0

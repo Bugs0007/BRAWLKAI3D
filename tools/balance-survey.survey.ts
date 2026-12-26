@@ -14,7 +14,9 @@ if (process.env.NOMOVES) moveCfg.on = false // the 'before' run: old shared ligh
 /** the heroes that players see; HEROES=ember,volt for a few of them */
 const HERO_IDS = (process.env.HEROES?.split(',') ?? PLAYABLE) as HeroId[]
 const SEEDS = Number(process.env.SEEDS ?? 16)
-const SKILL = 90
+const SKILL = Number(process.env.SKILL ?? 100)
+/** SKILLB: level of the second one, to compare levels with the same hero */
+const SKILLB = Number(process.env.SKILLB ?? SKILL)
 const MAX = Number(process.env.SEC ?? 90) * 60
 /** the map of a real match; MAP=test for the flat one */
 const MAP = process.env.MAP ?? 'sky-temple'
@@ -22,7 +24,7 @@ const MAP = process.env.MAP ?? 'sky-temple'
 let timeouts = 0
 let matches = 0
 function match(a: HeroId, b: HeroId, seed: number): 0 | 1 | 2 {
-  const w = createWorld({ seed, ...(MAP === 'test' ? {} : { map: MAP }), fighters: [{ hero: a, bot: SKILL, team: 0, spawn: 0 }, { hero: b, bot: SKILL, team: 1, spawn: 4 }] } as never)
+  const w = createWorld({ seed, ...(MAP === 'test' ? {} : { map: MAP }), fighters: [{ hero: a, bot: SKILL, team: 0, spawn: 0 }, { hero: b, bot: SKILLB, team: 1, spawn: 4 }] } as never)
   const idle = [NO_INPUT, NO_INPUT]
   for (let t = 0; t < MAX; t++) {
     step(w, idle)
@@ -42,10 +44,10 @@ it('survey', () => {
   for (const h of HERO_IDS) wins[h] = games[h] = 0
   for (const a of HERO_IDS)
     for (const b of HERO_IDS) {
-      if (a === b) continue
+      if ((a === b) !== (SKILL !== SKILLB)) continue
       let aw = 0
       for (let s = 1; s <= SEEDS; s++) {
-        const r = match(a, b, s * 7919)
+        const r = match(a, b, s * 7919 + Number(process.env.OFF ?? 0))
         games[a]!++
         games[b]!++
         if (r === 1) (wins[a]!++, aw++)
@@ -57,7 +59,7 @@ it('survey', () => {
   for (const h of HERO_IDS) lines.push(`| ${h} | ${((wins[h]! / games[h]!) * 100).toFixed(0)}% |`)
   lines.push('', `Matches that hit the 90 s limit: ${timeouts} of ${matches}.`)
   lines.push('', '| row beats col (row spawns first) | ' + HERO_IDS.join(' | ') + ' |', '|---|' + HERO_IDS.map(() => '---').join('|') + '|')
-  for (const a of HERO_IDS) lines.push(`| ${a} | ` + HERO_IDS.map(b => (a === b ? '-' : `${Math.round(pair[`${a}>${b}`]! * 100)}%`)).join(' | ') + ' |')
+  for (const a of HERO_IDS) lines.push(`| ${a} | ` + HERO_IDS.map(b => (pair[`${a}>${b}`] === undefined ? '-' : `${Math.round(pair[`${a}>${b}`]! * 100)}%`)).join(' | ') + ' |')
   mkdirSync('test-results', { recursive: true })
-  writeFileSync(process.env.NOMOVES ? 'test-results/balance-survey-before.md' : 'test-results/balance-survey.md', lines.join('\n') + '\n')
+  writeFileSync(process.env.OUT ?? (process.env.NOMOVES ? 'test-results/balance-survey-before.md' : 'test-results/balance-survey.md'), lines.join('\n') + '\n')
 })

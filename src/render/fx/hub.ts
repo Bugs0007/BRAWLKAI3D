@@ -13,12 +13,12 @@ import { uTime } from './gpu'
 import { makeEnergy, makeSolids, type EnergyKind, type SolidKind, type Solids } from './solids'
 import { Birds, Goddess, Plates, Walls } from './shapes'
 import { Strips } from './strips'
-import { Bars, Beams, Funnels, Sheets, Shells, Suns, Tubes } from './volumes'
+import { Bars, Hearts, Beams, Funnels, Sheets, Shells, Suns, Tubes } from './volumes'
 
 type Bit = { on: boolean; kind: SolidKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; sx: number; sy: number; sz: number; s: number; t: number; life: number; floor: number; r: number; g: number; b: number; rest: boolean }
 type Lamp = { x: number; y: number; z: number; color: number; power: number; range: number }
 
-const BITS = 280
+const BITS = 340
 
 export class Hub {
   readonly group = Object.assign(new THREE.Group(), { name: 'fx' })
@@ -35,6 +35,7 @@ export class Hub {
   readonly tubes = new Tubes(30)
   readonly sheets = new Sheets(8)
   readonly bars = new Bars()
+  readonly hearts = new Hearts()
   /** bodies of the supers */
   readonly birds = new Birds()
   readonly walls = new Walls()
@@ -49,6 +50,8 @@ export class Hub {
   alpha = 1
   /** camera direction, for shapes that must know their outer side */
   readonly view = new THREE.Vector3(0, 0, -1)
+  /** place of the camera, one frame old */
+  readonly eye = new THREE.Vector3(0, 0, 0)
   private bits: Bit[] = Array.from({ length: BITS }, () => ({ on: false }) as Bit)
   private nextBit = 0
   private lights: THREE.PointLight[] = []
@@ -66,7 +69,7 @@ export class Hub {
     }
     this.amount = tier === 'high' ? 1 : tier === 'medium' ? 0.75 : 0.45
     const k = this.amount
-    this.blobs = new Blobs(Math.round(420 * k), tier === 'low' ? 1 : 2)
+    this.blobs = new Blobs(Math.round(520 * Math.max(0.6, k)), tier === 'low' ? 1 : 2)
     this.cards = {
       glow: new Cards('glow', 70, 60, 2),
       star: new Cards('star', 24, 8, 5),
@@ -82,7 +85,7 @@ export class Hub {
     for (const c of Object.values(this.cards)) this.group.add(c.inst.mesh)
     for (const s of Object.values(this.solid)) this.group.add(s.mesh)
     for (const s of Object.values(this.energy)) this.group.add(s.mesh)
-    for (const s of [this.blobs, this.shells, this.funnels, this.beams, this.suns, this.bars, this.birds, this.walls, this.plates, this.goddess]) this.group.add(s.inst.mesh)
+    for (const s of [this.blobs, this.shells, this.funnels, this.beams, this.suns, this.bars, this.hearts, this.birds, this.walls, this.plates, this.goddess]) this.group.add(s.inst.mesh)
     this.group.add(this.blobs.clouds.mesh)
     this.group.add(this.sheets.mesh, this.strips.mesh, this.decals.mesh, this.tubes.mesh)
     // a mark belongs on a floor: when it starts in the air (the middle of a blast) look for the floor below first
@@ -164,12 +167,13 @@ export class Hub {
     for (const c of Object.values(this.cards)) c.inst.begin()
     for (const s of Object.values(this.solid)) s.begin()
     for (const s of Object.values(this.energy)) s.begin()
-    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars, this.birds, this.walls, this.plates, this.goddess]) s.inst.begin()
+    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars, this.hearts, this.birds, this.walls, this.plates, this.goddess]) s.inst.begin()
     this.tubes.begin()
     this.sheets.begin()
   }
 
   end(dt: number): void {
+    this.decals.check()
     this.blobs.update(dt)
     this.blobs.inst.end()
     this.blobs.clouds.end()
@@ -180,7 +184,7 @@ export class Hub {
     this.stepBits(dt)
     for (const s of Object.values(this.solid)) s.end()
     for (const s of Object.values(this.energy)) s.end()
-    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars, this.birds, this.walls, this.plates, this.goddess]) s.inst.end()
+    for (const s of [this.shells, this.funnels, this.beams, this.suns, this.bars, this.hearts, this.birds, this.walls, this.plates, this.goddess]) s.inst.end()
     this.tubes.end()
     this.sheets.end()
     this.strips.update(dt)
@@ -216,10 +220,67 @@ export class Hub {
     b.rest = false
   }
 
+  /** Does something carry a thing that stands at this place? false: it has to fall. */
+  holds(x: number, y: number, z: number): boolean {
+    const g = this.markAt(x, z, y)
+    return g !== null && g > y - 0.55
+  }
+  private look = 0
+  /**
+   * What a storm does to a loose thing: far out the wind drags it over the floor to the middle, near the middle it climbs and turns.
+   * v: its speed, changed in place. own: 0.7 .. 1.3, no two things fly alike. Returns false when no storm has it.
+   */
+  whirl(x: number, y: number, z: number, own: number, v: { x: number; y: number; z: number }, dt: number): boolean {
+    let got = false
+    for (const s of this.world.zones) {
+      if ((s.elem !== 4 && s.elem !== 6) || s.pull <= 0 || s.every <= 0) continue
+      const dx = x - s.x, dz = z - s.z, l = Math.hypot(dx, dz) || 0.1, h = y - (s.y - 1)
+      if (l > s.r * 2.5 || h > s.r * 3 || h < -3) continue
+      const ux = dx / l, uz = dz / l, k = 1 - Math.exp(-dt * 6)
+      got = true
+      if (l > s.r * 1.05) {
+        // on the way in: it slides, hops and rolls, faster and faster
+        const near = 1 - (l - s.r) / (s.r * 1.6), run = (4 + 9 * near) * own, side = (2 + 5 * near) * own
+        v.x += (-ux * run - uz * side - v.x) * k
+        v.z += (-uz * run + ux * side - v.z) * k
+        if (h < 0.7) v.y = Math.max(v.y, (2 + 3 * near) * own)
+        continue
+      }
+      const want = s.r * (0.5 + 0.14 * h) * own, sp = (10 + s.r * 0.9) * own
+      v.x += (-uz * sp + ux * (want - l) * 3 - v.x) * k
+      v.z += (ux * sp + uz * (want - l) * 3 - v.z) * k
+      v.y += ((h < s.r * 1.7 * own ? 7.5 * own : -2) - v.y) * k + 14 * dt
+    }
+    return got
+  }
+  private readonly gust = { x: 0, y: 0, z: 0 }
   private stepBits(dt: number): void {
-    for (const b of this.bits) {
+    const storm = this.world.zones.some(s => (s.elem === 4 || s.elem === 6) && s.pull > 0 && s.every > 0)
+    this.look = (this.look + 1) % 16
+    for (let i = 0; i < this.bits.length; i++) {
+      const b = this.bits[i]!
       if (!b.on) continue
+      // it lies: is the floor still there?
+      if (b.rest && i % 16 === this.look && !this.holds(b.x, b.floor, b.z)) {
+        b.rest = false
+        b.vx = b.vz = 0
+        b.vy = 0
+      }
       b.t += dt
+      if (storm && dt > 0) {
+        const v = this.gust
+        v.x = b.vx
+        v.y = b.vy
+        v.z = b.vz
+        if (this.whirl(b.x, b.y, b.z, 0.7 + ((i * 0.618) % 1) * 0.6, v, dt)) {
+          b.rest = false
+          b.t = Math.min(b.t, b.life * 0.55) // the wind does not let go of it
+          b.vx = v.x
+          b.vy = v.y + 8 * dt
+          b.vz = v.z
+          if (Math.abs(b.sx) < 3) b.sx = b.sz = 6
+        }
+      }
       if (b.t >= b.life) {
         b.on = false
         continue
@@ -232,6 +293,8 @@ export class Hub {
         b.rx += b.sx * dt
         b.ry += b.sy * dt
         b.rz += b.sz * dt
+        // it was thrown over an edge, or the roof under it is gone: the next floor is further down
+        if (b.vy < 0 && b.y < b.floor + b.s * 0.4 + 0.02 && b.floor > -90 && !this.holds(b.x, b.floor, b.z)) b.floor = Math.min(b.floor - 0.1, this.floorUnder(b.x, b.floor - 0.3, b.z, 60) ?? -99)
         const f = b.floor + b.s * 0.4
         if (b.y < f && b.vy < 0) {
           b.y = f

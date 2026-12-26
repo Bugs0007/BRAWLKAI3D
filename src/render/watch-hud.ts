@@ -1,8 +1,10 @@
 // Watch mode: two bots fight, you watch. Big health bars like in a fighting game, film bars, and a control
 // strip that hides when the mouse rests. It has the same methods that app.ts calls on the player HUD.
+import { inputSettings, saveInput } from '../input/device'
 import type * as THREE from 'three/webgpu'
 import { HERO_DEFS, PLAYABLE } from '../data/heroes'
-import { TEAMS, writeTeams } from '../data/teams'
+import { parseMatch, remix, writeMatch } from '../data/match'
+import { sideName, teamLook, writeTeams } from '../data/teams'
 import { sound } from '../audio/sound'
 import { formDef, formLevel, layerOf, POWER } from '../sim/abilities/forms'
 import type { SimEvent } from '../sim/events'
@@ -135,7 +137,7 @@ export class WatchHud implements MatchHud {
   private roster(): void {
     const cols = ['l', 'r'].map(c => el('div', `team ${c}`, '', this.root))
     this.teams.forEach((t, k) => {
-      const T = TEAMS[t % 4]!, box = el('div', 'tm', `<b>${T.name}</b>`, cols[k % 2]!)
+      const T = teamLook(t), alone = this.all.filter(f => f.team === t).length < 2, box = el('div', 'tm', alone ? '' : `<b>${T.name}</b>`, cols[k % 2]!)
       box.style.setProperty('--t', T.color)
       for (const f of this.all) if (f.team === t) {
         const root = el('div', 'rw', `<div class="pt">${portrait(f.hero, 38)}</div><div><div class="nn">${HERO_DEFS[f.hero]!.name}<i></i></div><div class="hp"><i class="lag"></i><i class="now"></i></div></div>`, box)
@@ -143,7 +145,7 @@ export class WatchHud implements MatchHud {
         this.rows.push({ f, root, now: q('.now'), lag: q('.lag'), ko: q('.nn i'), seen: '' })
       }
     })
-    el('div', 'goal', `FIRST TEAM TO ${this.w.killLimit}`, this.root)
+    el('div', 'goal', `FIRST ${this.teams.length === this.all.length ? '' : 'TEAM '}TO ${this.w.killLimit}`, this.root)
   }
   private total(team: number): number {
     return this.all.reduce((a, f) => a + (f.team === team ? f.kills : 0), 0)
@@ -207,6 +209,13 @@ export class WatchHud implements MatchHud {
       film.classList.toggle('on', !off)
     })
     film.classList.toggle('on', localStorageGet('watch.film') !== '0')
+    for (const [name, tip, key] of [['HEART', 'A light at the heart of every fighter: you find him in smoke', 'glow']] as const) {
+      const b = this.button(s, name, tip, () => {
+        saveInput({ [key]: !inputSettings[key] })
+        b.classList.toggle('on', inputSettings[key])
+      })
+      b.classList.toggle('on', inputSettings[key])
+    }
     const voice = ANNOUNCER && this.button(s, 'VOICE', 'The voice of the game master', () => {
       rememberVoice(!storedVoice())
       if (voice) voice.classList.toggle('on', storedVoice())
@@ -243,7 +252,7 @@ export class WatchHud implements MatchHud {
   private named(): void {
     const f = this.w.fighters[this.dir.who]!
     this.whoBtn.innerHTML = `⇄ ${HERO_DEFS[f.hero]!.name}`
-    this.whoBtn.style.color = this.crowd ? TEAMS[f.team % 4]!.color : ''
+    this.whoBtn.style.color = this.crowd ? teamLook(f.team).color : ''
   }
 
   private togglePause(): void {
@@ -353,7 +362,7 @@ export class WatchHud implements MatchHud {
     const score = this.teams.map(t => this.total(t)).join(' - ')
     if (score !== this.score) {
       this.score = score
-      this.mid.innerHTML = this.crowd ? `<div class="sc">${this.teams.map(t => title(String(this.total(t)), 40, { fill: TEAMS[t % 4]!.color })).join('')}</div>` : title(score, 40)
+      this.mid.innerHTML = this.crowd && this.teams.length > 4 ? '' : this.crowd ? `<div class="sc">${this.teams.map(t => title(String(this.total(t)), 40, { fill: teamLook(t).color })).join('')}</div>` : title(score, 40)
     }
     if (performance.now() > this.rest && !this.stop && !this.over && this.dir.mode !== 'free' && !this.root.classList.contains('rest')) {
       this.root.classList.add('rest')
@@ -370,7 +379,7 @@ export class WatchHud implements MatchHud {
     window.setTimeout(() => (this.frozen = true), 6000)
     window.setTimeout(() => {
       sound.fanfare(true)
-      this.end.innerHTML = this.crowd ? title(`${TEAMS[team % 4]!.name} WINS`, 62, { fill: TEAMS[team % 4]!.color }) : title(`${HERO_DEFS[win.hero]!.name} WINS`, 62)
+      this.end.innerHTML = this.crowd ? title(`${sideName(this.all, team).toUpperCase()} WINS`, 62, { fill: teamLook(team).color }) : title(`${HERO_DEFS[win.hero]!.name} WINS`, 62)
       if (this.crowd) return this.finishTeams(w)
       const line = (name: string, list: number[], unit = ''): string => `<span>${name} ${[0, 1].map(t => {
         const ids = w.fighters.filter(f => f.clone === 0 && (f.team === w.fighters[0]!.team) === (t === 0)).map(f => f.id)
@@ -382,7 +391,7 @@ export class WatchHud implements MatchHud {
       const id = this.replay()
       if (id) this.button(row, 'CINEMATIC REPLAY', 'Watch this fight as a film, and save it as a video', () => (location.search = `mode=replay&id=${id}`)).classList.add('bk-cta')
       this.button(row, 'REMATCH', 'Same fighters, a new fight', () => this.go({}))
-      this.button(row, 'RANDOM MATCH', 'Two other fighters', () => this.go(randomPair()))
+      this.button(row, 'RANDOM MATCH', 'Two other fighters', () => this.go(this.pairs()))
       this.button(row, 'MENU', 'Choose the fighters', () => (location.href = location.pathname))
       const auto = this.button(row, 'AUTO PLAY', 'Go on with random matches by itself', () => {
         const on = localStorageGet('watch.auto') !== '1'
@@ -402,21 +411,33 @@ export class WatchHud implements MatchHud {
   /** The end of a fight of teams. */
   private finishTeams(w: World): void {
     const best = [...this.all].sort((a, b) => b.kills - a.kills || (this.damage[b.id] ?? 0) - (this.damage[a.id] ?? 0))[0]!
-    const cell = (name: string, v: (t: number) => number): string => `<span>${name} ${this.teams.map(t => `<b style="--ac-l:${TEAMS[t % 4]!.color}">${Math.round(v(t))}</b>`).join(' : ')}</span>`
-    el('div', 'st', cell('KNOCK-OUTS', t => this.total(t)) + cell('DAMAGE', t => this.all.reduce((a, f) => a + (f.team === t ? this.damage[f.id] ?? 0 : 0), 0)) + `<span>BEST FIGHTER <b style="--ac-l:${TEAMS[best.team % 4]!.color}">${HERO_DEFS[best.hero]!.name}, ${best.kills} KO</b></span>`, this.end)
+    // many sides: the best three
+    const top = [...this.teams].sort((a, b) => this.total(b) - this.total(a)).slice(0, 4), shown = this.teams.length > 4 ? top : this.teams
+    const cell = (name: string, v: (t: number) => number): string => `<span>${name} ${shown.map(t => `<b style="--ac-l:${teamLook(t).color}">${Math.round(v(t))}</b>`).join(' : ')}</span>`
+    el('div', 'st', cell('KNOCK-OUTS', t => this.total(t)) + cell('DAMAGE', t => this.all.reduce((a, f) => a + (f.team === t ? this.damage[f.id] ?? 0 : 0), 0)) + `<span>BEST FIGHTER <b style="--ac-l:${teamLook(best.team).color}">${HERO_DEFS[best.hero]!.name}, ${best.kills} KO</b></span>`, this.end)
     const row = el('div', 'row', '', this.end)
     this.button(row, 'WATCH AGAIN', 'The same fight once more, blow for blow', () => this.go({ seed: String(w.seed) })).classList.add('bk-cta')
     this.button(row, 'REMATCH', 'Same teams, a new fight', () => this.go({}))
-    this.button(row, 'MIX THE FIGHTERS', 'Same size, other fighters', () => this.go({ teams: writeTeams(this.teams.map(t => this.all.filter(f => f.team === t).map(() => PLAYABLE[Math.floor(Math.random() * 4)]!))) }))
-    this.button(row, 'MENU', 'Change the teams', () => (location.href = location.pathname))
+    this.button(row, 'MIX THE FIGHTERS', 'Same size, other fighters', () => this.go(this.setup() ? { s: writeMatch({ spots: remix(this.setup()!, PLAYABLE), ko: 1, map: '' }) } : { teams: writeTeams(this.teams.map(t => this.all.filter(f => f.team === t).map(() => PLAYABLE[Math.floor(Math.random() * 4)]!))) }))
+    this.button(row, 'MENU', 'Change the match', () => (location.href = location.pathname))
     this.end.hidden = false
     this.root.classList.remove('rest')
     document.body.style.cursor = ''
   }
 
+  /** the spots of MATCH SETUP, when the fight comes from there */
+  private setup(): ReturnType<typeof parseMatch> {
+    const p = new URLSearchParams(location.search)
+    return p.get('mode') === 'match' ? parseMatch(p.get('s'), PLAYABLE) : null
+  }
+  private pairs(): Record<string, string> {
+    const s = this.setup()
+    return s ? { s: writeMatch({ spots: remix(s, PLAYABLE), ko: 1, map: '' }) } : randomPair()
+  }
+
   private arm(on: boolean): void {
     clearTimeout(this.next)
-    if (on) this.next = window.setTimeout(() => this.go(randomPair()), 9000)
+    if (on) this.next = window.setTimeout(() => this.go(this.pairs()), 9000)
   }
 
   private go(change: Record<string, string>): void {

@@ -1,6 +1,6 @@
 // EMBER in his four forms. 1 KINDLED: the hair is fire. 2 WILDFIRE: black-red plates shaped like flames.
 // 3 PHOENIX: layered fire wings and three tail feathers. 4 SUN EMPEROR: white gold, sun disc, crown, mane, six blades.
-import { both, turnX, turnZ, type FormBuilder, type Kit, type V } from './form-look'
+import { both, turnX, turnZ, type FormBuilder, type Kit, type V, plumage } from './form-look'
 
 const RED = 0xc81a08, ORANGE = 0xff5a0a, AMBER = 0xff9a1c, YELLOW = 0xffd24a, WHITE = 0xfff3c8
 const COAL = 0x3a0f12, BLOOD = 0x8a1a14, CRIMSON = 0xa81c18, GOLD = 0xe8a02a, PALE = 0xffe9a0
@@ -65,27 +65,19 @@ function armour(k: Kit): void {
 }
 
 function phoenix(k: Kit): void {
-  type F = [on: 0 | 1 | 2, u: number, open: number, shut: number, len: number, w: number, z: number]
-  const f: F[] = []
-  // flight feathers: a fan at the tip, then a row along the arm
-  for (let i = 0; i < 7; i++) f.push([2, 0, 66 - i * 14.5, -52 - i * 6, [0.7, 0.82, 0.86, 0.84, 0.78, 0.7, 0.62][i]!, 0.15, 0.012])
-  for (let i = 0; i < 5; i++) f.push([i < 3 ? 1 : 0, i < 3 ? 0.78 - i * 0.32 : 0.9 - (i - 3) * 0.45, -34 - i * 10, -84 - i * 2.5, 0.56 - i * 0.05, 0.15, 0.02])
-  // short bright cover feathers on top
-  for (let i = 0; i < 4; i++) f.push([2, 0, 56 - i * 22, -50 - i * 12, 0.4 - i * 0.02, 0.13, 0.05])
-  for (let i = 0; i < 4; i++) f.push([i < 2 ? 1 : 0, i < 2 ? 0.62 - i * 0.45 : 0.8 - (i - 2) * 0.45, -22 - i * 12, -80, 0.31 - i * 0.02, 0.13, 0.055])
   k.wing({
-    at: [0.065, 1.19, 0.12], from: 3, to: 3, arm: [0.24, 0.3], open: [38, 16], shut: [68, -18], small: 0.8, back: [14, 38], beat: 36,
+    at: [0.065, 1.19, 0.12], from: 3, to: 3, arm: [0.25, 0.28], open: [46, 4], shut: [68, -18], small: 0.8, back: [14, 38], beat: 36,
     bones: (part, x) => {
       const len = part ? 0.32 : 0.27
       k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len, w: 0.1, thick: 0.6, prof: [0.6, 0.9, 1, 1, 0.9, 0.7], c: [ORANGE, AMBER], kind: 'fire', erode: 0 })
       // the leading edge: small upright flames
       for (let i = 0; i < 2; i++) k.leaf({ at: [(0.06 + i * 0.12) * x, 0.03, 0.01], dir: [0.5 * x, 1, 0.1], face: [0, 0, 1], len: 0.17, w: 0.08, prof: 'flame', c: [AMBER, YELLOW], kind: 'fire', flutter: 0.015, erode: 0.4 })
     },
-    feathers: f.map(([on, u, open, shut, len, w, z], i) => ({
-      on, u, open, shut, z,
+    feathers: plumage({ len: 0.92, w: 0.21, long: 7, arm: 6, cover: 8 }).map(f => ({
+      ...f,
       draw: (x: 1 | -1) => {
-        const top = i >= 12
-        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len, w, thick: 0.12, prof: 'feather', bend: 0.09, sweep: -0.13, c: top ? [YELLOW, AMBER, AMBER] : [ORANGE, 0xf23a08, RED, RED], kind: 'fire', flutter: top ? 0.004 : 0.014, erode: 0.5, segs: 6 })
+        const top = f.row === 'cover'
+        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.1, prof: top ? 'scale' : 'feather', bend: 0.07, sweep: -0.12, c: top ? [YELLOW, AMBER, ORANGE] : [AMBER, ORANGE, 0xf23a08, RED], kind: 'fire', flutter: top ? 0.003 : 0.012, erode: top ? 0.15 : 0.42, segs: top ? 4 : 6 })
       },
     })),
   })

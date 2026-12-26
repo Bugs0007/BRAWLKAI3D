@@ -1,5 +1,6 @@
 // One round. Fixed 60 Hz step, seeded RNG, plain data. The render layer reads
 // this and never writes it.
+import { layerOf, maxForms } from './abilities/forms'
 import type { Later } from './combat/boom'
 import { pushClash, type Clash } from './combat/clash'
 import { carry, heldTick } from './combat/grab'
@@ -28,6 +29,7 @@ import { loadLevel } from './level/registry'
 import { stepFighter, tk } from './movement/flow'
 import { heroTuning, HERO_IDS, type HeroId, type Tuning } from './movement/tuning'
 import type { Geo } from './physics/geom'
+import type { V3 } from './vec'
 import { makeRng, type Rng } from './rng'
 
 export const STEP_HZ = 60
@@ -78,15 +80,26 @@ export type World = {
   level: Level
 }
 
-export type WorldSetup = { seed: number; map?: string; killLimit?: number; crit?: number; fighters: { hero: HeroId; bot?: number; team?: number; spawn?: number }[] }
+export type WorldSetup = { seed: number; map?: string; killLimit?: number; crit?: number; fighters: { hero: HeroId; bot?: number; team?: number; /** start place. More than the map has: beside that place again */ spawn?: number; /** power-up form he starts in, 0..4 */ form?: number }[] }
+
+/** The place of a fighter at the start. When all places are taken, the next one stands three metres nearer to the middle. */
+function startAt(places: readonly V3[], k: number): V3 {
+  const p = places[k % places.length]!, n = Math.floor(k / places.length)
+  if (n === 0) return p
+  const l = Math.sqrt(p.x * p.x + p.z * p.z) || 1
+  return { x: p.x - (p.x / l) * 3 * n, y: p.y + 0.5, z: p.z - (p.z / l) * 3 * n }
+}
 
 export function createWorld(setup: WorldSetup): World {
   const level = loadLevel(setup.map)
   const profiles = {} as Record<HeroId, Tuning>
   for (const h of HERO_IDS) profiles[h] = heroTuning(h)
-  const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, level.spawns[(s.spawn ?? i) % level.spawns.length]!, s.bot ?? 0, s.team ?? i))
+  const fighters = setup.fighters.map((s, i) => createFighter(i, s.hero, startAt(level.spawns, s.spawn ?? i), s.bot ?? 0, s.team ?? i))
   const w0 = { geo: level.geo, level }
   for (const f of fighters) initAbilities(f)
+  setup.fighters.forEach((s, i) => {
+    if (s.form) fighters[i]!.formHp = layerOf(s.hero) * Math.min(maxForms(s.hero), Math.max(0, s.form))
+  })
   const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, crit: setup.crit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], clashes: [], skyT: 0, booms: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
   w.living = makeLiving(w)
   for (const s of level.structures ?? []) {

@@ -53,8 +53,24 @@ export class HitMarks {
     this.mesh.name = 'hit marks'
   }
   /** n: unit normal of the face, t: a unit vector in the face */
-  add(kind: number, x: number, y: number, z: number, nx: number, ny: number, nz_: number, tx: number, ty: number, tz: number, r: number): void {
+  /** the box each mark sits on, and where that box was */
+  private on: { b: { c: { x: number; y: number; z: number }; max: { y: number } }; x: number; y: number; z: number }[] = []
+  private look = 0
+  /** Every frame a few: a mark goes with its wall, it does not stay in the air. */
+  check(): void {
+    for (let n = 0; n < 6; n++) {
+      const i = (this.look = (this.look + 1) % CAP), q = this.on[i]
+      if (!q || (Math.abs(q.b.c.x - q.x) < 0.02 && Math.abs(q.b.c.y - q.y) < 0.02 && Math.abs(q.b.c.z - q.z) < 0.02)) continue
+      delete this.on[i]
+      this.a.setXYZW(i, 0, -500, 0, 0)
+      this.a.addUpdateRange(i * 4, 4)
+      this.a.needsUpdate = true
+    }
+  }
+  add(kind: number, x: number, y: number, z: number, nx: number, ny: number, nz_: number, tx: number, ty: number, tz: number, r: number, b?: { c: { x: number; y: number; z: number }; max: { y: number } }): void {
     const i = this.next
+    if (b) this.on[i] = { b, x: b.c.x, y: b.c.y, z: b.c.z }
+    else delete this.on[i]
     this.next = (this.next + 1) % CAP
     this.a.setXYZW(i, x, y, z, r); this.n.setXYZW(i, nx, ny, nz_, kind); this.t.setXYZW(i, tx, ty, tz, clock.value)
     for (const b of [this.a, this.n, this.t]) { b.addUpdateRange(i * 4, 4); b.needsUpdate = true }

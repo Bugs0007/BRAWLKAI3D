@@ -31,7 +31,7 @@ export const volt: HeroDef = {
   anime: 'original',
   shift: { kind: 'blink', name: 'FLASH STEP', cooldown: 1.6 },
   status: 'ported',
-  stats: { hp: 168, attack_speed: 1.25, damage: 4.15, reach: 1.05, knockback: 1.1, poise: 0 },
+  stats: { hp: 178, attack_speed: 1.25, damage: 4.65, reach: 1.05, knockback: 1.1, poise: 0 },
   moves: MOVES,
   movement: { base: { run_speed: 9.0, sprint_speed: 12.4, air_control: 0.95, double_jump_vel: 9.6 } },
   kit: {

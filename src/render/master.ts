@@ -5,7 +5,7 @@
 // combos speak for themselves. One line at a time, and silence between them (REST). GameMaster is the pure part (tested); MasterBar draws a line on the page (the
 // film of a replay paints it into the picture, see cine/overlay.ts). The voice: recorded lines, see audio/voice.ts and tools/voice.
 import { HERO_DEFS } from '../data/heroes'
-import { TEAMS } from '../data/teams'
+import { sideName, teamLook } from '../data/teams'
 import { sound } from '../audio/sound'
 import { ANNOUNCER, nth, take } from '../audio/voice'
 import { formDef } from '../sim/abilities/forms'
@@ -105,7 +105,9 @@ export class GameMaster {
           // teams with more than one fighter: the team has the score
           const sum = (t: number): number => duel.reduce((a, q) => a + (q.team === t ? q.kills : 0), 0)
           const inTeams = duel.length > 2 && this.me < 0
-          const score = inTeams ? [...new Set(duel.map(q => q.team))].map(t => `${TEAMS[t % 4]!.id.toUpperCase()} ${sum(t)}`).join('   ') : duel.length === 2 ? `${HERO_DEFS[duel[0]!.hero]!.name.toUpperCase()}  ${duel[0]!.kills} : ${duel[1]!.kills}  ${HERO_DEFS[duel[1]!.hero]!.name.toUpperCase()}` : k ? `${this.name(k)}: ${k.kills}` : undefined
+          const sides = [...new Set(duel.map(q => q.team))]
+          // many sides: only the one that has the point
+          const score = inTeams ? (sides.length > 4 ? (k ? [k.team] : []) : sides).map(t => `${sideName(duel, t).replace(' TEAM', '').toUpperCase()} ${sum(t)}`).join('   ') : duel.length === 2 ? `${HERO_DEFS[duel[0]!.hero]!.name.toUpperCase()}  ${duel[0]!.kills} : ${duel[1]!.kills}  ${HERO_DEFS[duel[1]!.hero]!.name.toUpperCase()}` : k ? `${this.name(k)}: ${k.kills}` : undefined
           const K = this.name(k)
           const said: [string, string] = !ANNOUNCER && !me ? [`${n} IS DOWN`, `down-${who}`] : me ? ['YOU ARE DOWN', 'down-you']
             : !k ? [`${n} FALLS`, `falls-${who}`]
@@ -115,8 +117,8 @@ export class GameMaster {
           this.tell(said[0], said[1], RED, 8, 2.6, score, 'down')
           if (k && w.killLimit > 1 && w.winner < 0 && sum(k.team) === w.killLimit - 1 && this.point !== k.team) {
             this.point = k.team
-            const T = TEAMS[k.team % 4]!
-            if (inTeams) this.tell(`MATCH POINT: ${T.name}`, `point-${T.id}`, T.color, 7, 2.2)
+            const T = teamLook(k.team)
+            if (inTeams) this.tell(`MATCH POINT: ${sideName(duel, k.team).toUpperCase()}`, `point-${T.id}`, T.color, 7, 2.2)
             else this.tell(`MATCH POINT: ${K}`, `point-${this.key(k)}`, GOLD, 7, 2.2)
           }
           break
@@ -144,8 +146,8 @@ export class GameMaster {
         case 'victory': {
           const v = real(e.f)
           this.queue.length = 0
-          const T = v && this.me < 0 && w.fighters.filter(q => q.clone === 0).length > 2 ? TEAMS[v.team % 4]! : null
-          if (v && T && !quiet) this.show(this.make({ text: `${T.name} WINS`, clip: `win-${T.id}`, color: T.color, prio: 9, hold: 3.4 }))
+          const T = v && this.me < 0 && w.fighters.filter(q => q.clone === 0).length > 2 ? teamLook(v.team) : null
+          if (v && T && !quiet) this.show(this.make({ text: `${sideName(w.fighters, v.team).toUpperCase()} WINS`, clip: `win-${T.id}`, color: T.color, prio: 9, hold: 3.4 }))
           else if (v && !quiet) this.show(this.make({ text: v.id === this.me ? 'YOU WIN' : `${this.name(v)} WINS THE FIGHT`, clip: `win-${this.key(v)}`, color: accentOf(v.hero).light, prio: 9, hold: 3.4 }))
           break
         }

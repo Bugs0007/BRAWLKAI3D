@@ -1,7 +1,7 @@
 // UMBRA in her four forms. 1 DUSK: tails of shadow rise from her back and hands. 2 NIGHTSHADE: claws, thorns, a rose of the night.
 // 3 MOONWING: raven wings with a rose rim, a golden crescent over the head. 4 ECLIPSE QUEEN: a black sun with a burning rim behind her,
 // a crown of horns, a train of night.
-import { both, turnZ, type FormBuilder, type Kit, type V } from './form-look'
+import { both, turnZ, type FormBuilder, type Kit, type V, plumage } from './form-look'
 
 const BLACK = 0x0e0a18, NIGHT = 0x1d1236, PLUM = 0x3e2070, VIOLET = 0x7a3ae0, ROSE = 0xff5fa8, BLUSH = 0xffc0da, GOLD = 0xe9c26a, SUN = 0xffc85a, EMBER = 0xff7a3a
 
@@ -43,19 +43,18 @@ function nightshade(k: Kit): void {
 }
 
 function moonwing(k: Kit): void {
-  const list = [[2, 0.2, 78, -34, 0.78], [2, 0.1, 58, -44, 1.0], [2, 0, 38, -53, 1.1], [2, 0, 19, -62, 1.04], [1, 0.7, 1, -69, 0.9], [1, 0.35, -16, -76, 0.76], [1, 0, -33, -83, 0.6]] as const
   k.wing({
-    at: [0.075, 1.2, 0.13], from: 3, to: 4, arm: [0.22, 0.18], open: [44, 22], shut: [58, 0], small: 0.8, back: [14, 34], beat: 34,
+    at: [0.075, 1.2, 0.13], from: 3, to: 4, arm: [0.25, 0.27], open: [48, 4], shut: [58, 0], small: 0.8, back: [14, 34], beat: 34,
     bones: (part, x) => {
-      k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.23 : 0.26, w: 0.09, thick: 0.6, prof: 'shard', c: [BLACK, NIGHT, PLUM], flat: true })
-      // small feathers that cover the arm
-      for (let i = 0; i < 3; i++) k.leaf({ at: [(0.03 + i * 0.07) * x, -0.01, -0.012], dir: [0.55 * x, -1, 0], face: [0, 0, -1], len: 0.25, w: 0.1, thick: 0.16, prof: 'feather', c: [NIGHT, PLUM, VIOLET], segs: 4 })
+      k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.31 : 0.29, w: 0.09, thick: 0.6, prof: 'shard', c: [BLACK, NIGHT, PLUM], flat: true })
     },
-    feathers: list.map(([on, u, open, shut, len], i) => ({
-      on, u, open, shut, z: 0.012 * i,
+    feathers: plumage({ len: 1, w: 0.21, long: 7, arm: 6, cover: 8, fan: [48, -34] }).map(f => ({
+      ...f,
       draw: (x: 1 | -1) => {
-        k.leaf({ at: [0.02 * x, 0, 0.006], dir: [x, 0, 0], face: [0, 0, 1], len: len * 1.04, w: 0.18, thick: 0.05, prof: 'feather', bend: 0.08, sweep: -0.12, c: [VIOLET, ROSE, ROSE, BLUSH], kind: 'glow', ink: false })
-        k.leaf({ at: [0.02 * x, 0, 0], dir: [x, 0, 0], face: [0, 0, 1], len, w: 0.155, thick: 0.16, prof: 'feather', bend: 0.08, sweep: -0.12, c: [BLACK, NIGHT, NIGHT, PLUM] })
+        if (f.row === 'cover') return void k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.14, prof: 'scale', bend: 0.05, sweep: -0.1, c: [PLUM, NIGHT, VIOLET], segs: 4 })
+        // black, with a thin burning edge
+        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len * 1.025, w: f.w * 1.09, thick: 0.02, prof: 'feather', bend: 0.08, sweep: -0.12, c: [VIOLET, ROSE, BLUSH], kind: 'glow', ink: false, segs: 6 })
+        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.16, prof: 'feather', bend: 0.08, sweep: -0.12, c: [NIGHT, BLACK, NIGHT, PLUM], segs: 6 })
       },
     })),
   })

@@ -25,7 +25,9 @@ export class Auras {
     const el = elemOf(f)
     if (lv < 1 || el === 'none') return false
     const h = this.h, v = this.v, t = h.time
-    const g = h.groundAt(x, z, y), air = y - g > 0.5
+    const air = !f.grounded
+    // off the floor the fire has no floor to stand on: only the feet burn
+    const up = air ? 0.45 : 1
     // side to the camera: what stands in front of the body stays knee high
     const vx = h.view.x, vz = h.view.z
     switch (el) {
@@ -33,8 +35,8 @@ export class Auras {
         const n = 11 + lv * 2
         for (let i = 0; i < n; i++) {
           const a = (i / n) * 6.283 + seed + Math.sin(t * 0.9 + i) * 0.12, c = Math.cos(a), d = Math.sin(a), back = c * vx + d * vz
-          const r = (0.42 + lv * 0.035 + (i % 3) * 0.05) * s, e = 0.8 + 0.3 * Math.sin(i * 5.3 + t * 2.1)
-          const tall = (0.42 + lv * 0.17) * (back > 0.15 ? 1.25 + back * 0.5 : back > -0.35 ? 0.85 : 0.42) * e * s * k
+          const r = (0.42 + lv * 0.035 + (i % 3) * 0.05) * s * up, e = 0.8 + 0.3 * Math.sin(i * 5.3 + t * 2.1)
+          const tall = (0.42 + lv * 0.17) * (back > 0.15 ? 1.25 + back * 0.5 : back > -0.35 ? 0.85 : 0.42) * up * e * s * k
           h.cards.flame.now(x + c * r, y - 0.06, z + d * r, tall * 0.5, tall, MODE.UP, 0, 1, 0, 0, 0.12, seed + i * 1.7, lv >= 4 ? SUN : FIRE.core, lv >= 4 ? GOLD : FIRE.edge, 0, 1.5)
         }
         // tongues that lick up along the back and leave the shoulders
@@ -44,7 +46,7 @@ export class Auras {
           h.cards.flame.now(x + Math.cos(a) * r, y + (0.35 + run * 1.35) * s, z + Math.sin(a) * r, w, w * 2.1, MODE.UP, 0, 1, 0, 0, 0.1 + run * 0.35, seed + i * 3.1, lv >= 4 ? SUN : FIRE.core, lv >= 4 ? GOLD : FIRE.edge, 0, 1.8)
         }
         for (let i = emitN(dt * (5 + lv * 5) * k * h.amount); i > 0; i--) h.cards.dot.add(x + S() * 0.55 * s, y + R() * s, z + S() * 0.55 * s, { life: 0.8 + R() * 0.7, w0: 0.05 + R() * 0.03, w1: 0.015, a: FIRE.core, b: FIRE.edge, vy: 1.4 + R() * 1.4, flutter: 1.8 })
-        if (lv >= 4) h.plates.now(PLATE.SUN, x, y + 0.07, z, 1.55 * s, SUN, GOLD, 0, seed, 0.5 * k)
+        if (lv >= 4 && !air) h.plates.now(PLATE.SUN, x, y + 0.07, z, 1.55 * s, SUN, GOLD, 0, seed, 0.5 * k)
         else if (lv >= 2 && !air) h.cards.glow.now(x, y + 0.08, z, 2.6 * s, 2.6 * s, MODE.FLAT, 0, 1, 0, 0, 0.1, seed, FIRE.mid, FIRE.edge, 1, 0.3 * k)
         h.light(x, y + 0.7, z, FIRE.light, (9 + lv * 7) * k, 6 + lv)
         break
@@ -73,7 +75,7 @@ export class Auras {
           if (lv >= 2 && i % 2 === 0) h.solid.crystal1.along(x + Math.cos(a) * r, yy, z + Math.sin(a) * r, Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3, a, 0.32 * k, 0.26 * k, 0.32 * k, 1, 1, 1)
           else h.blobs.now(x + Math.cos(a) * r, yy, z + Math.sin(a) * r, 0.045 * s * k, WATER, i, 0.25, 0.8, 0.2)
         }
-        if (lv >= 3) h.plates.now(lv >= 4 ? PLATE.SPIRAL : PLATE.FROST, x, y + 0.06, z, (0.9 + lv * 0.12) * s, ICE.core, lv >= 4 ? WATER.edge : WATER.mid, 0.1, seed, 0.55 * k, 0, 1, 0.3)
+        if (lv >= 3 && !air) h.plates.now(lv >= 4 ? PLATE.SPIRAL : PLATE.FROST, x, y + 0.06, z, (0.9 + lv * 0.12) * s, ICE.core, lv >= 4 ? WATER.edge : WATER.mid, 0.1, seed, 0.55 * k, 0, 1, 0.3)
         if (emitN(dt * lv * 2 * k)) h.cards.dot.add(x + S() * 0.6, y + R() * 1.7, z + S() * 0.6, { life: 0.9, w0: 0.05, w1: 0.015, a: ICE.core, b: ICE.mid, vy: -0.25, flutter: 0.7 })
         h.light(x, y + 0.8, z, WATER.light, (5 + lv * 4) * k, 6)
         break
@@ -101,7 +103,7 @@ export class Auras {
           v.bolt(x + Math.cos(a) * r, y0, z + Math.sin(a) * r, x + Math.cos(b) * r * 1.7, y0 + S() * 0.5, z + Math.sin(b) * r * 1.7, VOLT, 0.02 + lv * 0.004, 0.1)
           h.flash(x, y + 1, z, VOLT.light, 14, 5, 0.1)
         }
-        if (lv >= 3) h.plates.now(PLATE.SPIRAL, x, y + 0.07, z, (0.85 + lv * 0.17) * s, AIR.core, lv >= 4 ? VOLT.edge : AIR.edge, 0, seed, 0.42 * k, -t * 2.4, 1, 0.35)
+        if (lv >= 3 && !air) h.plates.now(PLATE.SPIRAL, x, y + 0.07, z, (0.85 + lv * 0.17) * s, AIR.core, lv >= 4 ? VOLT.edge : AIR.edge, 0, seed, 0.42 * k, -t * 2.4, 1, 0.35)
         h.light(x, y + 0.9, z, lv >= 4 ? VOLT.light : AIR.light, (3 + lv * 3) * k, 6)
         break
       }
@@ -136,12 +138,12 @@ export class Auras {
         const n = 8 + lv * 2
         for (let i = 0; i < n; i++) {
           const a = (i / n) * 6.283 + seed + Math.sin(t * 0.7 + i) * 0.16, c = Math.cos(a), d = Math.sin(a), back = c * vx + d * vz
-          const r = (0.42 + lv * 0.03 + (i % 3) * 0.05) * s, e = 0.8 + 0.3 * Math.sin(i * 4.7 + t * 1.6)
-          const tall = (0.34 + lv * 0.09) * (back > 0.15 ? 1.2 + back * 0.5 : back > -0.35 ? 0.7 : 0.32) * e * s * k
+          const r = (0.42 + lv * 0.03 + (i % 3) * 0.05) * s * up, e = 0.8 + 0.3 * Math.sin(i * 4.7 + t * 1.6)
+          const tall = (0.34 + lv * 0.09) * (back > 0.15 ? 1.2 + back * 0.5 : back > -0.35 ? 0.7 : 0.32) * up * e * s * k
           h.cards.flame.now(x + c * r, y - 0.06, z + d * r, tall * 0.5, tall, MODE.UP, 0, 1, 0, 0, 0.12, seed + i * 1.7, GLOOM, pal.edge, 0, 0.9)
         }
         if (emitN(dt * (4 + lv * 3) * k)) v.wisps(x + S() * 0.5 * s, y + R() * 1.4 * s, z + S() * 0.5 * s, 1, 1.3)
-        if (lv >= 3) h.plates.now(PLATE.SPIRAL, x, y + 0.07, z, (0.9 + lv * 0.17) * s, pal.core, pal.edge, 0, seed, 0.5 * k, t * 1.6, 1, 0.3)
+        if (lv >= 3 && !air) h.plates.now(PLATE.SPIRAL, x, y + 0.07, z, (0.9 + lv * 0.17) * s, pal.core, pal.edge, 0, seed, 0.5 * k, t * 1.6, 1, 0.3)
         h.light(x, y + 0.9, z, pal.light, (4 + lv * 3) * k, 6)
         break
       }
@@ -159,7 +161,7 @@ export class Auras {
         if (hot) {
           // the floor glows under him, heat and sparks go up
           if (!air) h.plates.now(PLATE.LAVA, x, y + 0.055, z, (0.95 + (lv - 3) * 0.35) * s, [1.5, 1.02, 0.34], FIRE.edge, 0.3, seed, 0.9 * k)
-          for (let i = 0; i < 2 + (lv - 3) * 3; i++) {
+          if (!air) for (let i = 0; i < 2 + (lv - 3) * 3; i++) {
             const a = Math.atan2(vz, vx) + (i - (1 + (lv - 3) * 1.5)) * 0.62, w = (0.26 + 0.1 * Math.sin(i * 3 + t * 2)) * s * k
             h.cards.flame.now(x + Math.cos(a) * 0.55 * s, y - 0.05, z + Math.sin(a) * 0.55 * s, w, w * 1.7, MODE.UP, 0, 1, 0, 0, 0.2, seed + i * 2, FIRE.core, FIRE.edge, 0, 1.3)
           }

@@ -2,6 +2,7 @@
 // time slows down (before the impact, because the script knows that it comes) and which idle seconds are cut out.
 // Pure data in, pure data out: no three.js, no clock, no chance. The same fight always gives the same film.
 import { ACT } from '../../sim/fighter'
+import { fadePace, formPace, FADE, FORM } from '../lifepace'
 import type { Tape, TapeEvent } from './tape'
 
 export type CutKind =
@@ -23,6 +24,8 @@ export type Cut = {
   at?: [number, number, number]
   /** tick of the impact */
   hit?: number
+  /** eyes: thrown to another island, nothing may take this picture away */
+  flight?: boolean
 }
 export type Moment = { t0: number; t1: number; t: number; ti: number; kind: 'flight' | 'power' | 'super' | 'cast' | 'ruin' | 'dive' | 'back' | 'ride' | 'dodge' | 'clash' | 'grab'; who: number; foe: number; score: number; at: [number, number, number]; through: boolean; ko: boolean; last: boolean; /** he flies to another island */ sky?: boolean; /** the tick at which the other one leaps after him */ leap?: number }
 export type Script = {
@@ -83,7 +86,7 @@ export function findMoments(tp: Tape): Moment[] {
     const far = Math.hypot(p(v, rest, 0) - p(v, e.t, 0), p(v, rest, 2) - p(v, e.t, 2))
     if (far < 5 && !ko && ti < 0) continue
     const score = 4 + (e.kind === 'smash' ? 2 : e.kind === 'crit' ? 2.5 : 0) + (sky ? 6 : 0) + (ti >= 0 ? 2 : 0) + (wall ? 3 : 0) + (house ? 3 : 0) + (ko ? 5 : 0) + Math.min(2, far / 20) + (ko && ko === lastKo ? 10 : 0)
-    add({ t0: e.t - 26, t1: Math.max(rest, ti + 40, ko && ko !== lastKo ? ko.t + 108 : 0) + (ko ? 40 : 16), t: e.t, ti, kind: 'flight', who: v, foe: base(e.src) ? e.src : other(v), score, at: at0, through: wall, ko: !!ko, last: !!ko && ko === lastKo, sky, leap: sky ? tp.ev.find(q => q.kind === 'sky' && (q.src ?? -1) < 0 && q.f !== v && q.t > e.t && q.t < e.t + 90)?.t ?? -1 : -1 })
+    add({ t0: e.t - 26, t1: Math.max(rest, ti + 40, ko ? ko.t + (ko === lastKo ? 140 : 72) : 0) + (ko ? 40 : 16), t: e.t, ti, kind: 'flight', who: v, foe: base(e.src) ? e.src : other(v), score, at: at0, through: wall, ko: !!ko, last: !!ko && ko === lastKo, sky, leap: sky ? tp.ev.find(q => q.kind === 'sky' && (q.src ?? -1) < 0 && q.f !== v && q.t > e.t && q.t < e.t + 90)?.t ?? -1 : -1 })
     done = e.t + 40
   }
   for (const e of tp.ev) {
@@ -146,7 +149,7 @@ const WEIGHT: Record<CutKind, number> = { winner: 20, calm: 5, ko: 16, chase: 9,
  * the one next to it. dark: there the film jumps to another place behind a black screen, and pictures on both sides stay apart.
  */
 function settle(full: Cut[], sec: (a: number, b: number) => number, dark: (t: number) => boolean): Cut[] {
-  const list = full.map(c => ({ c, s: sec(c.t0, c.t1), w: WEIGHT[c.kind] * Math.min(1.6, Math.max(0.3, sec(c.t0, c.t1))) }))
+  const list = full.map(c => ({ c, s: sec(c.t0, c.t1), w: (c.flight ? 3 : 1) * WEIGHT[c.kind] * Math.min(1.6, Math.max(0.3, sec(c.t0, c.t1))) }))
   for (;;) {
     let k = -1
     for (let i = 0; i < list.length; i++) if (list[i]!.c.kind !== 'winner' && list[i]!.s < REST && (k < 0 || list[i]!.s < list[k]!.s)) {
@@ -167,8 +170,8 @@ function settle(full: Cut[], sec: (a: number, b: number) => number, dark: (t: nu
 
 /** ticks of calm between two loud pictures, and around a big moment */
 const BREATH = 900, AWAY = 280
-/** Always shown: a knock-out, the way back, a transformation, super against super. */
-const great = (q: Moment): boolean => q.ko || q.last || q.kind === 'power' || q.kind === 'back' || (q.kind === 'clash' && q.score > 12)
+/** Always shown: a knock-out, the way back, a flight to another island, a transformation, super against super. */
+const great = (q: Moment): boolean => q.ko || q.last || q.sky || q.kind === 'power' || q.kind === 'back' || (q.kind === 'clash' && q.score > 12)
 
 /**
  * The eye wants to rest and take in what it saw (Bhagath, 25 Dec 2026, late): the great moments always get their picture, the other
@@ -196,7 +199,7 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
     return Math.hypot(tp.pos[0]![k]! - tp.pos[1]![k]!, tp.pos[0]![k + 1]! - tp.pos[1]![k + 1]!, tp.pos[0]![k + 2]! - tp.pos[1]![k + 2]!)
   }
   const lastKo = [...tp.ev].reverse().find(e => e.kind === 'ko')
-  const end = tp.win >= 0 && lastKo ? Math.min(n - 1, lastKo.t + 255) : n - 1
+  const end = tp.win >= 0 && lastKo ? Math.min(n - 1, lastKo.t + 258) : n - 1
   const got = pick(all.filter(q => q.t0 < end - 20), 2)
 
   // --- what is worth a picture: the moments, and the seconds in which they hit, cast or stand close
@@ -253,6 +256,19 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
       speed[t] = Math.min(speed[t]!, 1 + (v - 1) * s)
     }
   }
+  // a strong blow in the calm part holds the time for a blink: a stress, not a slow motion
+  let beat = -999
+  for (const e of tp.ev) if (e.kind === 'hitfx' && e.a > 34 && e.t - beat > 120) {
+    slow(e.t, e.t + 2, 0.3, 2, 3)
+    beat = e.t
+  }
+  // two moments belong to one fighter: his body goes, and he comes back (lifepace.ts, the same as in a match)
+  for (const e of tp.ev) {
+    if (e.f >= tp.heroes.length) continue
+    const last = e === lastKo && tp.win >= 0
+    if (e.kind === 'ko' && e.a !== 1) for (let k = 0; k < (last ? FADE.lastTo : FADE.to); k++) speed[Math.min(n - 1, e.t + k)] = Math.min(speed[Math.min(n - 1, e.t + k)]!, fadePace(k, last))
+    if (e.kind === 'gather') for (let k = 0; k < FORM.to + 24; k++) speed[Math.min(n - 1, e.t + k)] = Math.min(speed[Math.min(n - 1, e.t + k)]!, formPace(k))
+  }
   for (const q of breathe(got)) {
     if (gone(q.t0, q.t1)) continue
     const { t0, t1, t, ti, who, foe } = q
@@ -265,10 +281,12 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
     }
     switch (q.kind) {
       case 'flight': {
-        // the whole way in one still picture: the blow, the wall, the place where he stops
+        // the whole way in one still picture: the blow, the wall, the place where he stops.
+        // To another island: his own eyes, from the blow to the crash. He sees the other one come after him
         slow(t - 2, t + 5, 0.35, 5, 10)
         if (ti >= 0) slow(ti - 3, ti + (q.through ? 9 : 6), 0.24, 8, 22)
-        if (!q.sky) put(t0, t1, 'wide', who, foe, { at: q.at, hit: ti >= 0 ? ti : t + 20 })
+        if (q.sky) put(t + 5, Math.min(t1, Math.max(t + 60, ti + 40)), 'eyes', who, foe, { flight: true })
+        else put(t0, t1, 'wide', who, foe, { at: q.at, hit: ti >= 0 ? ti : t + 20 })
         break
       }
       case 'power':
@@ -352,7 +370,7 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
   if (tp.win >= 0 && lastKo) {
     // the winner stands on the ground again
     const Y = tp.pos[lastKo.f === 0 ? 1 : 0]!
-    let calm = lastKo.t + 80
+    let calm = lastKo.t + 142 // his body is nearly gone
     while (calm < end - 100 && Math.abs(Y[(calm + 14) * 3 + 1]! - Y[calm * 3 + 1]!) > 0.04) calm++
     const w0 = Math.min(end - 90, Math.max(t, calm))
     if (w0 > t) fill(t, w0)

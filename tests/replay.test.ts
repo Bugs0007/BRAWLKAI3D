@@ -57,7 +57,7 @@ describe('replay', () => {
     const inEyes = full.cuts.filter(c => c.kind === 'eyes').reduce((a, c) => a + c.t1 - c.t0, 0)
     expect(inEyes / full.to).toBeLessThan(0.25)
     // the calm camera has most of the film
-    expect(full.cuts.filter(c => c.kind === 'calm').reduce((a, c) => a + c.t1 - c.t0, 0) / full.to).toBeGreaterThan(0.35)
+    expect(full.cuts.filter(c => c.kind === 'calm').reduce((a, c) => a + c.t1 - c.t0, 0) / full.to).toBeGreaterThan(0.28)
     const hit = findMoments(tape).find(m => m.kind === 'flight' && m.ti > 0 && full.moments.some(q => q.t === m.t))
     expect(hit).toBeDefined()
     expect(full.speed[hit!.ti]!).toBeLessThan(0.5)

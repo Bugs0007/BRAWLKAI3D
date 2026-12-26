@@ -7,6 +7,7 @@ import { BTN, type Intent } from '../input'
 import { next } from '../rng'
 import type { World } from '../world'
 import type { Shot } from '../abilities/engine'
+import { outcome } from '../abilities/outcome'
 import { chain, flare, type BlastFn } from './boom'
 import { throwFar, THROW } from '../physics/throw'
 import { hurtWorld } from '../level/living'
@@ -186,6 +187,8 @@ function over(w: World, c: Clash, A: Fighter, B: Fighter, blast: BlastFn): void 
   flare(w, won < 0 ? c.b : c.a, x, y, z, r, won < 0 ? c.eb : c.ea)
   chain(w, won < 0 ? B : A, x, y, z, r, won < 0 ? c.ea : c.eb, c.big ? 7 : 3)
   w.events.push({ kind: 'clash', f: c.a, x, y, z, a: c.big ? 4 : 3, src: c.b })
+  // fire and water leave steam, wind and lightning a storm ...
+  outcome(w, won < 0 ? B : A, c.ea, c.eb, x, y, z, r, c.big)
   if (!c.big) return
   for (const [q, s] of [[A, -1], [B, 1]] as const) {
     if (q.duel > 0) {

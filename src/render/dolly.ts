@@ -14,7 +14,7 @@ const FREE_TURN = 0.6
 const APART = 17
 const FOV = 40
 /** it looks a little down on them: over steps, walls and bushes */
-const HIGH = 0.27
+const HIGH = 0.26
 
 /** A value on a critically damped spring. */
 class Soft {
@@ -37,6 +37,8 @@ export class Dolly {
   readonly pos = V()
   readonly look = V()
   fov = FOV
+  /** how much it looks down on one fighter alone, radians */
+  over = 0.14
   /** seconds in which the one who counts could not be seen, now */
   hidden = 0
   private on = false
@@ -74,15 +76,15 @@ export class Dolly {
   private readonly start = V()
 
   /** a, b: chests of the two. lead: 0 = both, 1 = a is thrown, 2 = b is thrown. dt: real seconds. */
-  update(a: THREE.Vector3, b: THREE.Vector3, lead: 0 | 1 | 2, dt: number, clear: Clear, hard: Clear, floor: (x: number, z: number) => number, near = 0): void {
+  update(a: THREE.Vector3, b: THREE.Vector3, lead: 0 | 1 | 2, dt: number, clear: Clear, hard: Clear, floor: (x: number, z: number) => number, near = 0, snug = 0): void {
     const flat = Math.hypot(b.x - a.x, b.z - a.z), sep = a.distanceTo(b)
     // whose picture is it? near together: both. Far apart: the one who flies, else the first
     const apart = clamp((sep - APART + 5) / 9, 0, 1)
     const s = lead === 2 ? 0.62 + 0.3 * apart : lead === 1 ? 0.38 - 0.3 * apart : 0.5 - 0.42 * apart
     // both in the picture: distance for the two. One of them: a middle distance
-    const both = 6.4 + 0.72 * Math.min(sep, 22) + 0.2 * Math.abs(a.y - b.y)
+    const both = (5.7 + 0.7 * Math.min(sep, 22) + 0.2 * Math.abs(a.y - b.y)) * (1 - 0.17 * snug)
     // near: a picture of one of them, from this distance
-    const far = near > 0 ? near : clamp(both * (1 - apart) + 11.5 * apart, lead !== 0 ? 12.5 : 7.8, 18)
+    const far = near > 0 ? near : clamp(both * (1 - apart) + 11.5 * apart, lead !== 0 ? 12 : 5.8, 18)
     const line = Math.atan2(b.x - a.x, b.z - a.z)
     if (!this.on) {
       this.on = true
@@ -143,7 +145,7 @@ export class Dolly {
     }
     const busy = this.dodge !== 0
     this.az.to(busy ? this.dodgeAt : this.want ?? this.az.x, busy ? 2 : 0.8, busy ? 1.1 : 0.25, dt)
-    this.el.to(clamp((near > 0 ? 0.14 : HIGH) + this.rise, 0.06, 1.15), 1.6, 0.6, dt)
+    this.el.to(clamp((near > 0 ? this.over : HIGH) + this.rise, 0.06, 1.15), 1.6, 0.6, dt)
     this.far.to(far * this.short, near > 0 || this.short < 0.95 ? 1.8 : 1, 7, dt)
     const ce = Math.cos(this.el.x), d = this.d.set(Math.sin(this.az.x) * ce, Math.sin(this.el.x), Math.cos(this.az.x) * ce)
     // from here on: the real way from the point that it looks at to the lens

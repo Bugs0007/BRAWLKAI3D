@@ -19,6 +19,7 @@ import { heroDef } from '../../data/heroes'
 import { houseNear } from '../level/landmarks'
 import { footing, navGoal, navGuard, navIsle } from '../level/nav'
 import { riding } from '../level/flowlines'
+import { answer, expert, tactics } from './tactics'
 
 const sq = (x: number): number => x * x
 
@@ -152,10 +153,17 @@ export function botIntent(w: World, f: Fighter): Intent {
   let pitch = 0
   let mz = 127
   if (lost && f.aiB % 26 < 3) buttons |= BTN.JUMP
-  const r = next(w.rng)
+  const r = next(w.rng), x = expert(skill)
+  // a low level takes a breath between two actions: he walks around the enemy and only blocks sometimes
+  const rest = skill < 0.6 && foe !== null && dist < 7 && f.act === ACT.NONE && foe.act !== ACT.STAGGER && (w.tick + f.id * 67) % 150 < (0.6 - skill) * 190
+  if (rest) return { ...NO_INPUT, yaw, mx: (f.id + Math.floor(w.tick / 150)) % 2 ? 70 : -70, mz: dist < 3 ? -40 : 15, buttons: foe!.act === ACT.ATTACK && dist < 3 && r < 0.05 ? BTN.GUARD : 0 }
   // caught in a combo: break free, not always and not at once
-  if (canSlip(f) && f.cmbT > 30 && r < 0.01 + 0.022 * skill && !(f.prevButtons & BTN.SHIFT)) return { ...NO_INPUT, yaw, mx: plan % 2 ? 127 : -127, buttons: BTN.SHIFT }
-  if (canBreak(f) && f.cmbT > 75 && r < 0.012 && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
+  if (canSlip(f) && f.cmbT > 30 && r < 0.01 + 0.022 * skill + 0.05 * x && !(f.prevButtons & BTN.SHIFT)) return { ...NO_INPUT, yaw, mx: plan % 2 ? 127 : -127, buttons: BTN.SHIFT }
+  if (canBreak(f) && f.cmbT > 75 - 40 * x && r < 0.012 + 0.05 * x && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
+  if (foe && fighting) {
+    const a = answer(w, f, foe, dist, skill)
+    if (a) return a
+  }
   // a slow heavy swing comes: step out to the side, or block. Fast fists give no time for that
   if (foe && f.act === ACT.NONE && dist < 3.6 && foe.act === ACT.ATTACK) {
     const mv = currentMove(foe)
@@ -212,6 +220,12 @@ export function botIntent(w: World, f: Fighter): Intent {
     if (f.touchWallX !== 0 || f.touchWallZ !== 0) buttons |= BTN.JUMP
     return { ...NO_INPUT, yaw, mz: 127, buttons }
   }
+  // the skills: the best one for this moment. A low level often takes just any (below)
+  if (foe && fighting && foe.crit === 0) {
+    const rise = foe.pos.y + 1 - (f.pos.y + 1.2)
+    const a = tactics(w, f, foe, dist, skill, Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS))
+    if (a) return a
+  }
   if (fighting) {
     const rise = foe!.pos.y + 1 - (f.pos.y + 1.2)
     pitch = Math.round((atan2(rise, Math.max(0.5, dist)) / TWO_PI) * AIM_UNITS)
@@ -224,9 +238,9 @@ export function botIntent(w: World, f: Fighter): Intent {
         // M4 moves: string, then a heavy or a launcher; air light on a juggled foe; slam from above; counter after a block
         if (f.act === ACT.GUARD && f.counterT > 0) buttons |= BTN.LIGHT
         // the air launch combo: two hits, launcher, three or four hits in the air, slam
-        else if (f.grounded && launchReady(f) && f.act === ACT.ATTACK && plan < 3 && r < 0.35 * skill) buttons |= BTN.HEAVY
+        else if (f.grounded && launchReady(f) && f.act === ACT.ATTACK && (plan < 3 || x > 0.5) && r < 0.35 * skill + 0.4 * x) buttons |= BTN.HEAVY
         // or straight after the first hit the heavy blow: it throws him across the island and through what stands there
-        else if (f.grounded && f.act === ACT.ATTACK && f.strN === 1 && f.strV === foe!.id && plan >= 1 && !launchReady(f) && r < 0.6 * skill) buttons |= f.prevButtons & BTN.HEAVY ? 0 : BTN.HEAVY
+        else if (f.grounded && f.act === ACT.ATTACK && f.strN === 1 && f.strV === foe!.id && plan >= 1 && !launchReady(f) && r < 0.6 * skill * (1 - 0.88 * x)) buttons |= f.prevButtons & BTN.HEAVY ? 0 : BTN.HEAVY
         else if (!f.grounded && foeAir && foe!.juggle >= 4 && plan === 1) buttons |= (f.prevButtons & BTN.HEAVY) !== 0 ? 0 : BTN.HEAVY
         else if (!f.grounded && f.pos.y - foe!.pos.y > 1.2 && ph % 24 < 4) buttons |= BTN.HEAVY // slam
         else if (!f.grounded && foe!.act !== ACT.STAGGER && foe!.state !== 'launched') {
@@ -234,9 +248,9 @@ export function botIntent(w: World, f: Fighter): Intent {
           if (ph % 32 < 3) buttons |= BTN.LIGHT
           else if (ph % 32 > 20 && ph % 32 < 24) buttons |= BTN.HEAVY
         } else if (foeAir || !f.grounded) {
-          if ((w.tick + f.id) % 8 < 3) buttons |= BTN.LIGHT
+          if ((w.tick + f.id) % (x > 0.5 ? 4 : 8) < (x > 0.5 ? 2 : 3)) buttons |= BTN.LIGHT
           if (foeAir && f.grounded && ph % 12 < 2) buttons |= BTN.JUMP
-        } else if (f.act === ACT.CHARGE || (f.act === ACT.NONE && r < 0.11)) buttons |= f.act === ACT.CHARGE ? 0 : BTN.HEAVY // heavy tap: a slow blow that throws him far
+        } else if (f.act === ACT.CHARGE || (f.act === ACT.NONE && r < 0.11 - 0.08 * x)) buttons |= f.act === ACT.CHARGE ? 0 : BTN.HEAVY // heavy tap: a slow blow that throws him far
         else if (ph >= 70 && ph < 74) {
           buttons |= BTN.HEAVY // launcher: aim up
           pitch = Math.round((0.5 / TWO_PI) * AIM_UNITS)
@@ -247,9 +261,11 @@ export function botIntent(w: World, f: Fighter): Intent {
       buttons |= BTN.HEAVY
       mz = 0
     }
+    // below a master he drops a blow now and then, and the string ends there
+    if (((Math.floor((w.tick + f.id * 13) / 14) * 7919 + f.id * 104729) % 1000) / 1000 > 0.55 + 0.45 * skill) buttons &= ~(BTN.LIGHT | BTN.HEAVY)
     if (f.act === ACT.GUARD && foe!.act === ACT.LIGHT) buttons |= BTN.GUARD
     // abilities: try one slot now and then when it is ready
-    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && f.mana > 34 + plan * 12 && r < (dist > 7 ? 0.05 : 0.03) + 0.06 * skill) {
+    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && f.mana > 34 + plan * 12 && r < 0.05 * (1 - skill) + (skill < 0.6 ? 0.02 : 0)) {
       const s0 = Math.floor(next(w.rng) * SLOTS) % SLOTS
       for (let k = 0; k < SLOTS; k++) {
         const s = (s0 + k) % SLOTS

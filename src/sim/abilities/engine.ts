@@ -6,7 +6,7 @@ import { callDragon, DRAGON_STAY, stepDragons } from './dragon'
 import type { Ability, AreaBlast, Beam, Blink, Buff, Counter, DashStrike, Elem, Flurry, Guardian, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
 import { chain, flare, stepBooms, type BlastFn } from '../combat/boom'
 import { attract, lock, stepClashes, superClash } from '../combat/clash'
-import { douse, feedWinds, meet, MIX, press } from './elements'
+import { douse, feedWinds, meet, press, soak } from './elements'
 import { addFire, crater, growObject, hurtWorld, OBJ, spawnObject } from '../level/living'
 import { atan2, cos, sin } from '../dmath'
 import { ACT, createFighter, type Fighter } from '../fighter'
@@ -53,7 +53,7 @@ export type Shot = {
   hold: number // ticks that a wave still presses against a wall
   wall: number // the box of that wall, -1 = none
 }
-export type Zone = { /** damage of the burst at the end of a super that is a storm, 0 = none */ fin: number; owner: number; x: number; y: number; z: number; r: number; dmg: number; kb: number; up: number; stun: number; t: number; left: number; every: number; pull: number; burn: number; fall: boolean; shape: number; tint: number; hit: number[]; solo: boolean; elem: number; crater: number; /** what the wind took up: 1 fire, 2 water */ took: number }
+export type Zone = { /** damage of the burst at the end of a super that is a storm, 0 = none */ fin: number; owner: number; x: number; y: number; z: number; r: number; dmg: number; kb: number; up: number; stun: number; t: number; left: number; every: number; pull: number; burn: number; fall: boolean; shape: number; tint: number; hit: number[]; solo: boolean; elem: number; crater: number; /** what the wind took up: element number */ took: number; /** loose stones and wood that fly in it, 0..1: they make it hit harder */ deb?: number }
 
 const ELEM: Record<Elem, number> = { fire: 1, water: 2, earth: 3, air: 4, lightning: 5, shadow: 6 }
 export const SHAPES = ['orb', 'crescent', 'spear', 'arrow', 'shuriken', 'leaf', 'bolt', 'giantfist', 'firebird', 'icelance', 'wave', 'rock', 'spikes', 'windblade'] as const
@@ -391,7 +391,9 @@ export function blastAt(w: World, a: Fighter, x: number, y: number, z: number, r
       t.kbT = Math.max(t.kbT, 14)
     }
     else if (stun > 0 && dmg <= 0) hurt(w, a, t, 0.01, dx, dz, kb, up, stun)
-    if (burn > 0) t.burnT = Math.max(t.burnT, ticks(burn))
+    const wet = t.wetT > 0
+    if (alive(t)) soak(w, a, t, elem)
+    if (burn > 0 && !wet) t.burnT = Math.max(t.burnT, ticks(burn))
     n++
   }
   w.events.push({ kind: 'blast', f: a.id, x, y, z, a: r })
@@ -1213,6 +1215,7 @@ export function stepAbilitiesWorld(w: World): void {
     if (f.state === 'rush' && alive(f)) rushStrike(w, f)
     if (f.bT > 0) f.bT -= 1
     if (f.slowT > 0) f.slowT -= 1
+    if (f.wetT > 0) f.wetT -= 1
     if (f.pyT > 0) f.pyT -= 1
     if (f.dfT > 0) {
       f.dfT -= 1
@@ -1398,11 +1401,9 @@ function stepShots(w: World): void {
         s.hit.push(t.id)
         if (s.explode <= 0) hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun)
         else hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun)
-        if (s.elem === 2 && t.burnT > 0) {
-          t.burnT = 0 // water puts him out
-          w.events.push({ kind: 'mix', f: t.id, x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, a: MIX.HISS, src: o.id })
-        }
-        if (s.burn > 0) t.burnT = Math.max(t.burnT, ticks(s.burn))
+        const wet = t.wetT > 0
+        soak(w, o, t, s.elem)
+        if (s.burn > 0 && !wet) t.burnT = Math.max(t.burnT, ticks(s.burn))
         if (s.slow > 0) t.slowT = Math.max(t.slowT, ticks(s.slow))
         if (s.pierce > 0) s.pierce -= 1
         else {
@@ -1445,7 +1446,8 @@ function windPulse(w: World, o: Fighter, z: Zone): void {
   }
   const ids = free.map(t => t.id)
   const before = ids.length
-  blastAt(w, o, z.x, z.y, z.z, z.r, z.dmg, z.kb, z.up, z.stun, z.fall, z.burn, z.pull, ids, z.elem, z.crater)
+  const dmg = z.dmg * (1 + 0.6 * (z.deb ?? 0))
+  blastAt(w, o, z.x, z.y, z.z, z.r, dmg, z.kb, z.up, z.stun, z.fall, z.burn, z.pull, ids, z.took === 2 || z.took === 5 ? z.took : z.elem, z.crater)
   for (let k = before; k < ids.length; k++) z.hit.push(ids[k]!)
   for (const t of free) {
     const dx = z.x - t.pos.x, dz = z.z - t.pos.z
@@ -1453,7 +1455,7 @@ function windPulse(w: World, o: Fighter, z: Zone): void {
     if (d > z.r + 0.4 || Math.abs(t.pos.y + 0.9 - z.y) > z.r + 1) continue
     t.lastHitBy = o.id
     t.lastHitT = 180
-    impactHurt(w, t, z.dmg)
+    impactHurt(w, t, dmg)
     w.events.push({ kind: 'gust', f: t.id, x: t.pos.x, y: t.pos.y + 0.9, z: t.pos.z, a: z.elem })
     const v = Math.min(z.pull, 8) * 0.55
     t.vel.x += (dx / (d || 1)) * v

@@ -8,7 +8,7 @@ import { chain, flare } from '../combat/boom'
 import { cos, sin } from '../dmath'
 import type { Fighter } from '../fighter'
 import { ACT } from '../fighter'
-import { steam } from './elements'
+import { outcome } from './outcome'
 import { addFire, hurtWorld } from '../level/living'
 import { terrainAt } from '../physics/geom'
 import { THROW, throwFar } from '../physics/throw'
@@ -126,7 +126,7 @@ function crash(w: World, blast: Blast): void {
     if (a.duel < DUEL_WIND || b.duel < DUEL_WIND || w.fighters[a.owner]!.team === w.fighters[b.owner]!.team) continue
     if (gap(a, b) > a.r + b.r && Math.max(a.duel, b.duel) < DUEL_MAX) continue
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, z = (a.z + b.z) / 2
-    if (a.elem !== b.elem && a.elem + b.elem === 3) steam(w, a.owner, x, y, z, 5)
+    outcome(w, w.fighters[a.owner]!, a.elem, b.elem, x, y, z, 9, true)
     w.dragons.splice(j, 1)
     w.dragons.splice(i, 1)
     for (const d of [a, b]) {

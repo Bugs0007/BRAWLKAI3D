@@ -9,7 +9,20 @@ export const TEAMS: readonly TeamLook[] = [
   { id: 'blue', name: 'BLUE TEAM', color: '#5cb4ff', rgb: [0.06, 0.36, 1] },
   { id: 'green', name: 'GREEN TEAM', color: '#7be07a', rgb: [0.12, 0.75, 0.2] },
   { id: 'gold', name: 'GOLD TEAM', color: '#ffd34d', rgb: [1, 0.6, 0.05] },
+  // colours for fighters who fight alone (MATCH SETUP has four teams and ten spots)
+  { id: 'violet', name: 'VIOLET', color: '#c08cff', rgb: [0.5, 0.15, 1] },
+  { id: 'cyan', name: 'CYAN', color: '#5ff0e6', rgb: [0.05, 0.85, 0.8] },
+  { id: 'pink', name: 'PINK', color: '#ff8fd0', rgb: [1, 0.2, 0.55] },
+  { id: 'lime', name: 'LIME', color: '#c8f04a', rgb: [0.55, 0.9, 0.05] },
+  { id: 'orange', name: 'ORANGE', color: '#ffa04d', rgb: [1, 0.35, 0.02] },
+  { id: 'white', name: 'WHITE', color: '#eef2ff', rgb: [0.85, 0.9, 1] },
 ]
+export const teamLook = (t: number): TeamLook => TEAMS[((t % TEAMS.length) + TEAMS.length) % TEAMS.length]!
+/** How a side is called: a team by its colour, one who fights alone by his own name. */
+export function sideName(all: readonly { team: number; hero: string; clone?: number }[], team: number): string {
+  const in_ = all.filter(f => f.team === team && !f.clone)
+  return in_.length === 1 ? HERO_DEFS[in_[0]!.hero]?.name ?? teamLook(team).name : teamLook(team).name
+}
 export type Roster = string[][]
 
 /** Only fighters that are allowed, at least two teams, not too many. null: not a roster. */

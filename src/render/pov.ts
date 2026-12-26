@@ -1,6 +1,7 @@
 // Watch mode through the hands of a player: the camera behind one of the two bots, as if you play him (the same rig as in a
 // match), or his own eyes. A bot turns his aim at once; here a calm hand on a mouse follows it. Render only.
 import * as THREE from 'three/webgpu'
+import { SKY } from '../sim/combat/crit'
 import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
 import type { CameraRig } from './camera'
@@ -70,6 +71,13 @@ export class Pov {
     const p = o ? seen(o.id, this.from) : null
     const dx = p ? p.x - at.x : 0, dy = p ? p.y - at.y : 0, dz = p ? p.z - at.z : 0, flat = Math.hypot(dx, dz)
     if (f.act === ACT.DEAD) rate = 0
+    else if (f.crit === SKY) {
+      // thrown to another island: he flies backwards and sees who comes after him. As long as nobody comes, the place he was thrown from
+      const c = o && flat < 95
+      yaw = c ? Math.atan2(-dx, -dz) : Math.atan2(f.vel.x, f.vel.z)
+      pitch = c ? Math.max(-0.8, Math.min(0.5, Math.atan2(dy, Math.max(4, flat)))) : -0.25
+      rate = 4
+    }
     else if (o && flat < 30) {
       // very close he would turn wildly when they change sides: slow hand there, and no turn at all in the same place
       rate = this.mode === 'eyes' ? 4.5 + 7 * Math.min(1, flat / 4) : 2.5 + 6 * Math.min(1, flat / 5)

@@ -16,11 +16,13 @@ import { breakObject, OBJ, spawnObject, type Obj } from '../level/living'
 import { terrainAt } from '../physics/geom'
 import type { World } from '../world'
 import type { Shot, Zone } from './engine'
+import { sayOutcome } from './outcome'
+import { impactHurt } from '../combat/combat'
 
 export const FIRE = 1, WATER = 2, EARTH = 3, AIR = 4
 
 /** Event 'mix', a = one of these. */
-export const MIX = { PRESS: 1, BURST: 2, HELD: 3, STEAM: 10, FED: 11, MOLTEN: 12, MUD: 13, SPRAY: 14, GRAVEL: 15, HISS: 16, FIREWHIRL: 17, SPOUT: 18 } as const
+export const MIX = { PRESS: 1, BURST: 2, HELD: 3, STEAM: 10, FED: 11, MOLTEN: 12, MUD: 13, SPRAY: 14, GRAVEL: 15, HISS: 16, FIREWHIRL: 17, SPOUT: 18, SHOCK: 19, SAND: 20, THUNDER: 21, GLOOM: 22, SCALD: 23 } as const
 
 export const HOLD = {
   ticks: 40, // the wave presses this long
@@ -55,7 +57,15 @@ function wear(a: Shot, b: Shot): boolean {
 
 /** Two enemy shots of different elements touch. null: no rule, use the plain clash. Else which of them stay. */
 export function meet(w: World, a: Shot, b: Shot): { a: boolean; b: boolean } | null {
-  if (a.elem === b.elem || a.elem < 1 || b.elem < 1 || a.elem > 4 || b.elem > 4) return null
+  if (a.elem === b.elem || a.elem < 1 || b.elem < 1) return null
+  if (a.elem > 4 || b.elem > 4) {
+    // lightning and shadow: the stronger one goes on, weaker. Equal ones are both gone
+    const fa = force(a), fb = force(b), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, z = (a.z + b.z) / 2
+    const ka = fa > fb && wear(a, b), kb = fb > fa && wear(b, a)
+    sayOutcome(w, a.owner, a.elem, b.elem, x, y, z, 0)
+    if ((a.elem === WATER || b.elem === WATER) && Math.max(a.elem, b.elem) === 5) spawnObject(w, a.owner, OBJ.STEAM, x, floorAt(w, x, y, z) ?? y - 0.8, z, 0, 2, 1, 1, 1, 1.4)
+    return { a: ka, b: kb }
+  }
   // sort by element, so every pair has one place
   const swap = a.elem > b.elem
   const p = swap ? b : a, q = swap ? a : b
@@ -164,10 +174,92 @@ export function press(w: World, s: Shot): boolean {
   return false
 }
 
+/** A storm drags loose things in from this far, in radii */
+const REACH = 2
+/** How much loose stone and wood lies in reach of a storm: 0..1. */
+function looseAt(w: World, z: Zone): number {
+  let n = 0
+  const r2 = z.r * z.r * REACH * REACH
+  for (const d of w.phys.debris) if (d.alive && (d.x - z.x) * (d.x - z.x) + (d.z - z.z) * (d.z - z.z) < r2 && Math.abs(d.y - z.y) < z.r + 2) n++
+  const q = w.living.rubble
+  for (let i = 0; i < q.length; i += 3) if ((q[i]! - z.x) * (q[i]! - z.x) + (q[i + 1]! - z.z) * (q[i + 1]! - z.z) < r2) n += q[i + 2]!
+  for (const p of w.living.props) if (p.hp > 0 && (p.x - z.x) * (p.x - z.x) + (p.z - z.z) * (p.z - z.z) < r2) n += 1.5
+  return Math.min(1, n / 9)
+}
+
+/** A storm takes loose pieces with it: they climb and turn around its middle. At the end they fly out. */
+function lift(w: World, z: Zone): void {
+  if (w.tick % 8 === 0) z.deb = Math.max((z.deb ?? 0) * 0.97, looseAt(w, z))
+  if (!z.deb) return
+  const last = z.left <= 1 && z.t <= 2
+  for (const d of w.phys.debris) {
+    if (!d.alive) continue
+    const dx = d.x - z.x, dz = d.z - z.z, l2 = dx * dx + dz * dz
+    if (l2 > z.r * z.r * REACH * REACH || d.y > z.y + z.r * 1.9 || d.y < z.y - z.r - 1) continue
+    const l = Math.sqrt(l2) || 1, ux = dx / l, uz = dz / l
+    d.sleep = 0
+    d.cd = 3 // the storm does the damage, not each stone
+    if (l > z.r * 1.1 && !last) {
+      // on the way in
+      d.vx += (-ux * 9 - uz * 4 - d.vx) * 0.14
+      d.vz += (-uz * 9 + ux * 4 - d.vz) * 0.14
+      if (d.y < z.y - z.r * 0.1) d.vy = Math.max(d.vy, 2.5)
+      continue
+    }
+    if (last) {
+      d.vx = ux * 15 - uz * 6
+      d.vz = uz * 15 + ux * 6
+      d.vy = 5
+      continue
+    }
+    const hgt = Math.max(0, d.y - z.y + 1), want = z.r * (0.35 + 0.09 * hgt), sp = 9 + z.r * 0.6
+    d.vx += (-uz * sp + ux * (want - l) * 3 - d.vx) * 0.16
+    d.vz += (ux * sp + uz * (want - l) * 3 - d.vz) * 0.16
+    d.vy += ((hgt < z.r * 1.3 ? 5.5 : -1) - d.vy) * 0.12
+  }
+  // crates and barrels too
+  for (const p of w.living.props) {
+    if (p.hp <= 0 || p.fuse > 0) continue
+    const dx = p.x - z.x, dz = p.z - z.z, l2 = dx * dx + dz * dz
+    if (l2 > z.r * z.r || p.y > z.y + z.r) continue
+    const l = Math.sqrt(l2) || 1
+    p.rest = 0
+    p.vx += ((-dz / l) * 7 - (dx / l) * 2 - p.vx) * 0.12
+    p.vz += ((dx / l) * 7 - (dz / l) * 2 - p.vz) * 0.12
+    p.vy += (4.5 - p.vy) * 0.12
+  }
+}
+
+/**
+ * The element of a hit stays on him for a moment. Water makes him wet. Lightning on somebody wet bites harder and stops him
+ * longer. Fire on somebody wet makes steam, and he does not burn. Water puts a burning one out with a hiss.
+ */
+export function soak(w: World, a: Fighter, t: Fighter, elem: number): void {
+  if (elem === WATER) {
+    if (t.burnT > 0) {
+      t.burnT = 0
+      mix(w, MIX.SCALD, t.id, t.pos.x, t.pos.y + 1, t.pos.z, a.id)
+    }
+    t.wetT = 240
+  } else if (elem === FIRE && t.wetT > 0) {
+    t.wetT = 0
+    t.burnT = 0
+    mix(w, MIX.SCALD, t.id, t.pos.x, t.pos.y + 1, t.pos.z, a.id)
+  } else if (elem === 5 && t.wetT > 0) {
+    t.wetT = 0
+    mix(w, MIX.SHOCK, t.id, t.pos.x, t.pos.y + 1, t.pos.z, a.id)
+    t.stagger = Math.max(t.stagger, 22)
+    impactHurt(w, t, 9)
+  }
+}
+
 /** Once per tick: winds take up fire and water. */
 export function feedWinds(w: World): void {
   for (const z of w.zones) {
+    if ((z.elem === AIR || z.elem === 6) && z.every > 0 && z.pull > 0) lift(w, z)
     if (z.elem !== AIR || z.every <= 0 || z.pull <= 0) continue
+    // another storm that stands in it
+    if (w.tick % 6 === 0) for (const q of w.zones) if (q !== z && q.elem !== AIR && q.elem !== z.took && (q.x - z.x) * (q.x - z.x) + (q.z - z.z) * (q.z - z.z) < (q.r + z.r) * (q.r + z.r) * 0.3 && z.took === 0) take(w, z, q.elem)
     const r2 = z.r * z.r
     const team = w.fighters[z.owner]?.team
     if (z.took !== FIRE) {
@@ -177,7 +269,7 @@ export function feedWinds(w: World): void {
     }
     for (let i = w.shots.length - 1; i >= 0; i--) {
       const s = w.shots[i]!
-      if ((s.elem !== FIRE && s.elem !== WATER) || w.fighters[s.owner]?.team === team || s.hold > 0) continue
+      if (s.elem < 1 || s.elem === AIR || w.fighters[s.owner]?.team === team || s.hold > 0) continue
       if ((s.x - z.x) * (s.x - z.x) + (s.z - z.z) * (s.z - z.z) > r2 || s.y - z.y > z.r * 2) continue
       if (force(s) > 90) continue // a super goes through
       take(w, z, s.elem)
@@ -193,12 +285,17 @@ function take(w: World, z: Zone, elem: number): void {
     steam(w, z.owner, z.x, z.y + 1, z.z, z.r)
     return
   }
+  if (elem < 1) return
   z.took = elem
   if (elem === FIRE) {
     z.burn = Math.max(z.burn, 1.5)
     z.dmg *= 1.2
-  }
-  mix(w, elem === FIRE ? MIX.FIREWHIRL : MIX.SPOUT, z.owner, z.x, z.y, z.z)
+  } else if (elem === EARTH) z.deb = 1
+  else if (elem === 5) {
+    z.dmg *= 1.2
+    z.stun += 0.12
+  } else if (elem === 6) z.pull *= 1.35
+  mix(w, elem === FIRE ? MIX.FIREWHIRL : elem === WATER ? MIX.SPOUT : elem === EARTH ? MIX.SAND : elem === 5 ? MIX.THUNDER : MIX.GLOOM, z.owner, z.x, z.y, z.z)
 }
 
 /** A blast of fire or water takes enemy shots of the other one with it. */

@@ -47,10 +47,16 @@ export type InputSettings = {
   autoLock: boolean
   /** camera shake and shoves from hits, 0..1 */
   shake: number
+  /** a health bar over the other fighters */
+  headHealth: boolean
+  /** a light at the heart of every fighter, stronger in smoke */
+  glow: boolean
+  /** slow motion and the camera go to a fighter who is knocked out or comes back */
+  keyCam: boolean
 }
 
 const KEY = 'bk3d.input'
-const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false, autoLock: false, shake: 0.5 }
+const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false, autoLock: false, shake: 0.5, headHealth: false, glow: true, keyCam: true }
 
 function load(): InputSettings {
   try {

@@ -693,7 +693,15 @@ class Sound {
           sfx.formBreak(s, o)
           break
         case 'mix':
-          if (e.a <= 3) {
+          if (e.a >= 100) {
+            // an outcome: the voice of both elements, and steam for fire or lightning on water
+            const pa = Math.floor((e.a - 100) / 7), pb = (e.a - 100) % 7, k = 0.35 + 0.3 * (e.src ?? 0)
+            sfx.cast(s, o, ELEMENTS[pa] ?? 'spark', k)
+            if (pb !== pa) sfx.cast(s, o, ELEMENTS[pb] ?? 'spark', k * 0.8)
+            if (pb === 2 || (pa === 2 && pb === 5)) sfx.steam(s, o)
+          } else if (e.a === 19 || e.a === 21) sfx.crack(s, o, e.a === 21 ? 1 : 0.55)
+          else if (e.a === 20) sfx.crumble(s, o, 0.8)
+          else if (e.a <= 3) {
             sfx.burstOf(s, o, 'water')
             if (e.a !== 1) sfx.crumble(s, o, 1)
           } else if (e.a === 11 || e.a === 12 || e.a === 17) sfx.burstOf(s, o, 'fire')

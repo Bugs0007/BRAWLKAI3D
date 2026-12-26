@@ -120,33 +120,57 @@ export class Decals {
     this.buf.needsUpdate = true
   }
 
+  private turn = 0
+  /** Once per frame: look at a few marks. What they lie on may be gone: a roof that fell, a wall that broke. A mark never stays in the air. */
+  check(n = 4): void {
+    const d = this.arr, now = uTime.value
+    for (let q = 0; q < this.cap && n > 0; q++) {
+      const s = (this.turn = (this.turn + 1) % this.cap), k0 = s * V * STRIDE
+      if (now - d[k0 + 6]! > Math.abs(d[k0 + 7]!) || d[k0 + 1]! < -400) continue
+      n--
+      this.fit(s)
+    }
+  }
+  /** Lay one mark on what is there now. */
+  private fit(s: number, x = 0, z = 0, r = 1e9): void {
+    const d = this.arr
+    let moved = false, held = 0, all = 0
+    for (let v = 0; v < V; v++) {
+      const k = (s * V + v) * STRIDE
+      if (d[k + 11]! === 0 && d[k + 12]! === 0 && d[k + 13]! === 0 && d[k + 14]! === 0) continue
+      const px = d[k]!, pz = d[k + 2]!
+      all++
+      if (Math.abs(px - x) > r || Math.abs(pz - z) > r) {
+        held++
+        continue
+      }
+      const g = this.ground(px, pz, d[k + 1]!)
+      if (g === null || g < d[k + 1]! - 0.75) {
+        // the floor under it is gone
+        d[k + 11] = d[k + 12] = d[k + 13] = d[k + 14] = 0
+        moved = true
+        continue
+      }
+      held++
+      const y = g + 0.025 + (s % 8) * 0.0015
+      if (y >= d[k + 1]! - 0.03) continue
+      d[k + 1] = y
+      moved = true
+    }
+    // only a rest of it is left: away with it
+    if (all > 0 && held < V * 0.22 && moved) for (let v = 0; v < V; v++) {
+      const k = (s * V + v) * STRIDE
+      d[k + 11] = d[k + 12] = d[k + 13] = d[k + 14] = 0
+    }
+    if (moved) {
+      this.buf.addUpdateRange(s * V * STRIDE, V * STRIDE)
+      this.buf.needsUpdate = true
+    }
+  }
+
   /** The ground was dug: marks near it go down with it. */
   drop(x: number, z: number, r: number): void {
     const d = this.arr
-    for (let s = 0; s < this.cap; s++) {
-      let moved = false
-      for (let v = 0; v < V; v++) {
-        const k = (s * V + v) * STRIDE
-        if (uTime.value - d[k + 6]! > Math.abs(d[k + 7]!)) break // faded
-        const px = d[k]!, pz = d[k + 2]!
-        if (Math.abs(px - x) > r || Math.abs(pz - z) > r) continue
-        const g = this.ground(px, pz, d[k + 1]!)
-        if (g === null) {
-          // the floor under it is gone
-          if (d[k + 11] === 0 && d[k + 12] === 0 && d[k + 13] === 0 && d[k + 14] === 0) continue
-          d[k + 11] = d[k + 12] = d[k + 13] = d[k + 14] = 0
-          moved = true
-          continue
-        }
-        const y = g + 0.025 + (s % 8) * 0.0015
-        if (y >= d[k + 1]! - 0.03) continue
-        d[k + 1] = y
-        moved = true
-      }
-      if (moved) {
-        this.buf.addUpdateRange(s * V * STRIDE, V * STRIDE)
-        this.buf.needsUpdate = true
-      }
-    }
+    for (let s = 0; s < this.cap; s++) if (uTime.value - d[s * V * STRIDE + 6]! <= Math.abs(d[s * V * STRIDE + 7]!)) this.fit(s, x, z, r)
   }
 }

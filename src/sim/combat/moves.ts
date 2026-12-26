@@ -520,16 +520,15 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
   void m
 }
 
-export const SMASH = THROW.smash
 
 /** The end of an air combo. When a wall or a house stands a little to the side, the throw goes there: it is the better show. */
 export function smash(w: World, f: Fighter, t: Fighter, fx: number, fz: number): void {
-  if (w.crit > 0) blowAway(w, f, t, fx, fz, SMASH) // the same journey: he flies, crashes, gets up
-  else throwFar(w, t, fx, fz, SMASH)
-  t.smash = SMASH.time
+  if (w.crit > 0) blowAway(w, f, t, fx, fz, THROW.smash) // the same journey: he flies, crashes, gets up
+  else throwFar(w, t, fx, fz, THROW.smash)
+  t.smash = THROW.smash.time
   t.hitstop = Math.max(t.hitstop, 15)
   f.hitstop = Math.max(f.hitstop, 13)
-  w.events.push({ kind: 'smash', f: t.id, x: t.pos.x, y: t.pos.y, z: t.pos.z, a: SMASH.speed, src: f.id })
+  w.events.push({ kind: 'smash', f: t.id, x: t.pos.x, y: t.pos.y, z: t.pos.z, a: THROW.smash.speed, src: f.id })
 }
 
 /** Per tick upkeep of juggle, knockdown and wake-up state. Call for every fighter before its move. */

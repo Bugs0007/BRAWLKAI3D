@@ -5,6 +5,7 @@ import { ACT } from '../fighter'
 import type { Obb } from '../physics/geom'
 import { launchVel } from '../physics/launch'
 import type { World } from '../world'
+import { leaveRubble } from './living'
 
 export type Landmark = {
   name: string
@@ -53,7 +54,9 @@ export function boxGap(b: Obb, x: number, y: number, z: number): number {
 
 function breakSolid(w: World, i: number, x: number, y: number, z: number): void {
   w.living.solid.hp[i] = 0
-  shift(w.geo.obbs[i]!, true)
+  const ob = w.geo.obbs[i]!
+  leaveRubble(w, ob.c.x, ob.c.z, Math.min(5, 1 + ob.half.x * ob.half.y * ob.half.z * 0.6))
+  shift(ob, true)
   w.events.push({ kind: 'solid', f: -1, x, y, z, a: i })
   const lm = w.level.landmarks!
   if (lm.solids[i]!.mark >= 0 || !lm.on) return

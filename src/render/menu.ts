@@ -1,8 +1,9 @@
 // Title screen: logo, hero select, mode, map, settings and controls. Shown when
 // the page is opened with no address options. It sits over the running game and
 // starts a match by loading the page with the chosen options.
-import { parseTeams, writeTeams } from '../data/teams'
-import { teamEditor } from './ui/team-editor'
+import { BOT_LEVELS, botLevel, saveBotLevel } from '../data/bots'
+import { active, defaultMatch, KO_CHOICES, SPOTS, writeMatch, type MatchCfg } from '../data/match'
+import { matchSetup } from './ui/match-setup'
 import { HERO_DEFS, PLAYABLE } from '../data/heroes'
 import type { Ability } from '../data/heroes/types'
 import { heroHp } from '../sim/combat/tuning'
@@ -30,14 +31,10 @@ const DIFF = ['', 'EASY', 'MEDIUM', 'HARD']
 const MODES: [string, string, string, string][] = [
   ['tutorial', 'TUTORIAL', 'Learn it all, 5 minutes', 'mode=tutorial'],
   ['train', 'TRAINING', 'Dummy and all toggles', 'mode=train'],
-  ['1v1', '1 VS 1', 'Duel a bot', 'mode=1v1'],
-  ['2v2', '2 VS 2', 'One ally', 'mode=2v2'],
-  ['3v3', '3 VS 3', 'Full squads', 'mode=3v3'],
-  ['ffa4', 'FREE FOR ALL', '4 fighters', 'mode=ffa&n=4'],
-  ['ffa8', 'BIG BRAWL', '8 fighters, all vs all', 'mode=ffa&n=8'],
-  ['watch', 'WATCH', 'Bots fight, film camera', 'mode=watch'],
+  ['1v1', 'QUICK FIGHT', 'You against one bot', 'mode=1v1'],
+  ['match', 'MATCH SETUP', 'Fight or watch: 2 to 10 fighters, any teams', ''],
 ]
-const MAPS: [string, string][] = [
+export const MAPS: [string, string][] = [
   ['sky-temple', 'SKY TEMPLE'],
   ['test-arena', 'TEST ARENA'],
 ]
@@ -75,11 +72,11 @@ const CSS = `
 #startmenu .mini.on{background-image:var(--tile-on);color:#2a1a12}
 #startmenu .mini.on small{color:#5a4030}
 #startmenu .modes{position:absolute;left:20px;top:536px;width:848px}
-#startmenu .tiles{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:10px}
-#startmenu .vs{display:flex;align-items:center;gap:8px;margin-left:auto}#startmenu .vs[hidden]{display:none}
-#startmenu .vs .bk-btn{display:flex;align-items:center;gap:7px;padding:3px 14px 3px 6px;font-size:13px}#startmenu .vs svg{display:block}
-#startmenu .tiles .bk-btn{height:66px;padding:8px 3px;font-size:14px;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-#startmenu .tiles small{font-size:10px;font-weight:600;opacity:.75;letter-spacing:0}
+#startmenu .lv{position:absolute;right:0;top:-8px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--gold-l)}#startmenu .lv.off{opacity:.35;pointer-events:none}
+#startmenu .lv .bk-btn{font-size:11px;letter-spacing:.1em;padding:5px 12px}
+#startmenu .tiles{display:grid;grid-template-columns:1fr 1fr 1fr 1.5fr;gap:8px;margin-top:10px}
+#startmenu .tiles .bk-btn{height:66px;padding:8px 6px;font-size:18px;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#startmenu .tiles small{font-size:12px;font-weight:600;opacity:.75;letter-spacing:0}
 #startmenu .maps{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--gold-l)}
 #startmenu .maps .bk-btn{font-size:12px;letter-spacing:.1em;margin-left:2px}
 #startmenu .detail{position:absolute;right:16px;top:122px;width:340px;height:484px;padding:20px 22px;background:var(--panel-tall) 0 0/100% 100% no-repeat}
@@ -116,6 +113,21 @@ const save = (k: string, v: string): void => {
   }
 }
 
+function lastMatch(hero: string): MatchCfg {
+  const d = defaultMatch(PLAYABLE, hero)
+  try {
+    const c = JSON.parse(load('match', '')) as MatchCfg
+    if (Array.isArray(c.spots)) d.spots = d.spots.map((q, i) => {
+      const s = { ...q, ...c.spots[i] }
+      return { ...s, hero: s.hero === 'any' || PLAYABLE.includes(s.hero) ? s.hero : q.hero }
+    }).slice(0, SPOTS)
+    if ((KO_CHOICES as readonly number[]).includes(c.ko)) d.ko = c.ko
+  } catch {
+    /* the first time */
+  }
+  return d
+}
+
 export function showMenu(host: HTMLElement): void {
   injectTheme()
   startPrompts()
@@ -131,14 +143,14 @@ export function showMenu(host: HTMLElement): void {
 
   let hero = load('hero', 'ember')
   if (!PLAYABLE.includes(hero)) hero = 'ember'
-  let foe = load('foe', 'tide')
-  if (!PLAYABLE.includes(foe)) foe = 'tide'
-  /** watch mode: which corner the next hero card fills */
-  let corner: 0 | 1 = 0
   let mode = load('mode', tutorialDone() ? '1v1' : 'tutorial') // new players start with the lessons
   if (!MODES.some(m => m[0] === mode)) mode = '1v1'
   let map = load('map', 'sky-temple')
   if (!MAPS.some(m => m[0] === map)) map = 'sky-temple'
+
+  /** the last match that was set up in this browser */
+  const match = lastMatch(hero)
+  let setup: HTMLElement | null = null
 
   const button = (cls: string, html: string, parent: HTMLElement, on: () => void): HTMLButtonElement => {
     const b = el('button', cls, html, parent)
@@ -166,7 +178,14 @@ export function showMenu(host: HTMLElement): void {
     b.focus()
   }
   pop.onclick = e => e.target === pop && (pop.hidden = true)
-  window.addEventListener('keydown', e => e.code === 'Escape' && (pop.hidden = true))
+  window.addEventListener('keydown', e => {
+    if (e.code !== 'Escape') return
+    if (!pop.hidden) pop.hidden = true
+    else if (setup) {
+      setup.remove()
+      setup = null
+    }
+  })
   button('bk-btn', 'REPLAYS', top, () => openPop('REPLAYS', shelfList()))
   button('bk-btn', 'CONTROLS', top, () => openPop('CONTROLS', el('div', '', controlsHtml())))
   button('bk-btn', 'SETTINGS', top, () => openPop('SETTINGS', settingsBlock()))
@@ -180,10 +199,10 @@ export function showMenu(host: HTMLElement): void {
   let hint: HTMLDivElement | null = null
   function paintGo(): void {
     if (!fight || !hint) return
-    const label = mode === 'tutorial' ? 'LEARN' : mode === 'train' ? 'TRAIN' : mode === 'watch' ? 'WATCH' : 'FIGHT'
+    const label = mode === 'tutorial' ? 'LEARN' : mode === 'train' ? 'TRAIN' : mode === 'match' ? 'SET UP' : 'FIGHT'
     fight.innerHTML = title(label, 40, { fill: 'url(#bk-pale)' })
     fight.setAttribute('aria-label', label)
-    hint.textContent = mode === 'tutorial' ? 'EMBER · 17 short lessons' : mode === 'watch' ? `${HERO_DEFS[hero]!.name} vs ${HERO_DEFS[foe]!.name}` : `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
+    hint.textContent = mode === 'tutorial' ? 'EMBER · 17 short lessons' : mode === 'match' ? `${active(match).length} FIGHTERS` : `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
   }
 
   // --- heroes ---
@@ -245,22 +264,14 @@ export function showMenu(host: HTMLElement): void {
   }
   const paintHeroes = (): void => {
     for (const [k, b] of heroBtns) {
-      const on = k === hero || (mode === 'watch' && k === foe)
+      const on = k === hero
       b.classList.toggle('on', on)
       b.setAttribute('aria-pressed', String(on))
     }
-    paintVs()
   }
   const pick = (id: string): void => {
-    if (mode === 'watch' && corner === 1) {
-      foe = id
-      save('foe', id)
-    } else {
-      hero = id
-      save('hero', id)
-    }
-    // watch mode: the next card goes to the other corner
-    if (mode === 'watch') corner = corner === 0 ? 1 : 0
+    hero = id
+    save('hero', id)
     paintHeroes()
     showMoves(id)
     paintGo()
@@ -292,43 +303,56 @@ export function showMenu(host: HTMLElement): void {
   })
   // --- modes and map ---
   const modes = el('div', 'modes', '<div class="bk-h">Mode</div>', stage)
+  // how good the bot of the quick fight is. MATCH SETUP has a level for every bot
+  const lv = el('div', 'lv', 'BOTS', modes)
+  const lvBtns = BOT_LEVELS.map(l => {
+    const b = button('bk-btn', l.name, lv, () => {
+      saveBotLevel(false, l.id)
+      paintLevels()
+    })
+    b.title = l.note
+    return b
+  })
+  const paintLevels = (): void => {
+    const now = botLevel(false).id
+    lv.classList.toggle('off', mode !== '1v1')
+    lvBtns.forEach((b, i) => {
+      b.classList.toggle('on', BOT_LEVELS[i]!.id === now)
+      b.setAttribute('aria-pressed', String(BOT_LEVELS[i]!.id === now))
+    })
+  }
   const tiles = el('div', 'tiles', '', modes)
   const modeBtns = MODES.map(([id, name, sub]) =>
     button('bk-btn', `<span>${name}</span><small>${sub}</small>`, tiles, () => {
       mode = id
       save('mode', id)
       paintModes()
+      if (id === 'match') openSetup()
     }),
   )
-  let vs: HTMLElement | null = null
-  /** WATCH: any fighters in any teams */
-  function openTeams(): void {
-    const last = parseTeams(load('teams', ''), PLAYABLE) ?? [[hero, foe], [PLAYABLE.find(h => h !== hero && h !== foe) ?? foe, PLAYABLE.filter(h => h !== hero && h !== foe)[1] ?? hero]]
-    openPop('YOUR TEAMS', teamEditor(last, Number(load('teamko', '5')), (r, ko) => {
-      const list = writeTeams(r)
-      save('teams', list)
-      save('teamko', String(ko))
-      location.search = `?mode=watch&teams=${list}&ko=${ko}${map === 'sky-temple' ? '' : `&map=${map}`}`
-    }), 'BACK')
-  }
-  function paintVs(): void {
-    if (!vs) return
-    vs.hidden = mode !== 'watch'
-    if (vs.hidden) return
-    vs.innerHTML = ''
-    for (const c of [0, 1] as const) {
-      const id = c === 0 ? hero : foe
-      const b = button('bk-btn', `${portrait(id, 30)}<span>${HERO_DEFS[id]!.name}</span>`, vs, () => {
-        corner = c
-        paintVs()
-      })
-      b.title = 'Click here, then click a fighter card'
-      b.classList.toggle('on', corner === c)
-      if (c === 0) el('span', '', 'VS', vs)
+  function openSetup(): void {
+    setup?.remove()
+    // the fighter of the menu is yours there too
+    const mine = match.spots.find(q => q.who === 'you')
+    if (mine) mine.hero = hero
+    match.map = map
+    const keep = (c: MatchCfg): void => {
+      save('match', JSON.stringify(c))
+      const you = c.spots.find(q => q.who === 'you')
+      if (you && PLAYABLE.includes(you.hero)) save('hero', (hero = you.hero))
+      save('map', (map = c.map))
     }
-    const t = button('bk-btn', '<span>TEAMS</span>', vs, openTeams)
-    t.style.padding = '8px 16px'
-    t.title = 'Your own teams: any fighters, up to four teams'
+    setup = matchSetup(root, match, {
+      save: keep,
+      start: c => (location.search = `?mode=match&s=${writeMatch(c)}&ko=${c.ko}${c.map === 'sky-temple' ? '' : `&map=${c.map}`}`),
+      back: () => {
+        setup?.remove()
+        setup = null
+        paintModes()
+        paintMaps()
+        showMoves(hero)
+      },
+    }, MAPS)
   }
   const paintModes = (): void => {
     modeBtns.forEach((b, i) => {
@@ -336,6 +360,7 @@ export function showMenu(host: HTMLElement): void {
       b.setAttribute('aria-pressed', String(MODES[i]![0] === mode))
     })
     paintHeroes()
+    paintLevels()
     paintGo()
   }
   const maps = el('div', 'maps', 'MAP', modes)
@@ -346,13 +371,13 @@ export function showMenu(host: HTMLElement): void {
       paintMaps()
     }),
   )
-  vs = el('div', 'vs', '', maps)
   const paintMaps = (): void => mapBtns.forEach((b, i) => b.classList.toggle('on', MAPS[i]![0] === map))
 
   const go = el('div', 'go', '', stage)
   fight = button('bk-btn bk-cta', '', go, () => {
+    if (mode === 'match') return openSetup()
     const q = MODES.find(m => m[0] === mode)![3]
-    location.search = `?hero=${mode === 'tutorial' ? 'ember' : hero}&${q}${mode === 'watch' ? `&foe=${foe}` : ''}${map === 'sky-temple' ? '' : `&map=${map}`}`
+    location.search = `?hero=${mode === 'tutorial' ? 'ember' : hero}&${q}${map === 'sky-temple' ? '' : `&map=${map}`}`
   })
   hint = el('div', 'hint', '', stage)
   paintModes()

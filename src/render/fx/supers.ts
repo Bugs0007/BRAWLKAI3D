@@ -1172,6 +1172,7 @@ export class Supers {
       if (s.t >= s.life) this.scenes.splice(i, 1)
       else this.draw(s, dt)
     }
+    let i = 0
     for (const q of this.rises) {
       if (!q.on) continue
       q.t += dt
@@ -1180,6 +1181,12 @@ export class Supers {
       if (t >= q.life) {
         q.on = false
         if (q.burst) this.breakUp(q)
+        continue
+      }
+      // what it stood on is gone
+      if (t > 0.3 && (i++ + Math.floor(h.time * 60)) % 8 === 0 && !h.holds(q.x, q.y, q.z)) {
+        q.on = false
+        h.bit(q.kind, q.x, q.y + q.h * 0.3, q.z, S(), 0, S(), Math.min(1.6, q.h * 0.5), 3, q.c, q.y - 0.3)
         continue
       }
       const up = t < q.up ? backOut(t / q.up) : 1
@@ -1221,7 +1228,7 @@ export class Supers {
       if (!q.on) continue
       q.t += dt
       const u = q.t / q.life
-      if (u >= 1) q.on = false
+      if (u >= 1 || (q.t > 0.2 && !h.holds(q.x, q.y, q.z))) q.on = false
       else h.plates.now(PLATE.CUT, q.x, q.y, q.z, q.r * (0.5 + 0.5 * Math.min(1, q.t * 14)), q.a, q.b, u, q.seed, 1, q.rot, q.asp)
     }
     void world

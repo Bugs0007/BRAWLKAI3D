@@ -21,7 +21,7 @@ Cancels: a press during a cancel window (8 tick buffer) starts the next move. A 
 
 ## EMBER (ember)
 
-attack speed 1.2, damage x3.2, reach x1, knockback x1
+attack speed 1.2, damage x3.95, reach x1.08, knockback x1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -40,7 +40,7 @@ attack speed 1.2, damage x3.2, reach x1, knockback x1
 
 ## TIDE (tide)
 
-attack speed 1.15, damage x4.7, reach x1.3, knockback x1.1
+attack speed 1.15, damage x4.95, reach x1.3, knockback x1.1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -76,7 +76,7 @@ attack speed 0.9, damage x4.5, reach x1.1, knockback x1.1
 
 ## GALE (gale)
 
-attack speed 1.2, damage x5.3, reach x1.1, knockback x1.4
+attack speed 1.2, damage x5.9, reach x1.1, knockback x1.4
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -96,7 +96,7 @@ attack speed 1.2, damage x5.3, reach x1.1, knockback x1.4
 
 ## VOLT (volt)
 
-attack speed 1.25, damage x4.15, reach x1.05, knockback x1.1
+attack speed 1.25, damage x4.65, reach x1.05, knockback x1.1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|
@@ -116,7 +116,7 @@ attack speed 1.25, damage x4.15, reach x1.05, knockback x1.1
 
 ## UMBRA (umbra)
 
-attack speed 1.05, damage x4.25, reach x1.2, knockback x1.1
+attack speed 1.05, damage x4.95, reach x1.2, knockback x1.1
 
 | slot | name | style | start | active | recover | total | damage | launch | cancels |
 |---|---|---|---|---|---|---|---|---|---|

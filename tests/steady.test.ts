@@ -1,8 +1,8 @@
 // The stabilizer of the film camera and the beat of the pictures.
 import * as THREE from 'three/webgpu'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { Beat } from '../src/render/clock'
-import { Steady } from '../src/render/steady'
+import { Steady, Recoil } from '../src/render/steady'
 import { watch } from './helpers/watch'
 
 const floor = (): number => -50
@@ -65,3 +65,30 @@ it('a whole fight, watched and replayed: no jerk above 5 degrees between two fra
     expect(s.good / s.frames).toBeGreaterThan(0.85)
   }
 }, 120000)
+
+describe('the weight of a blow', () => {
+  const run = (blows: number[]): { peak: number; end: number; turns: number } => {
+    const r = new Recoil(), d = new THREE.Vector3(1, 0, 0)
+    let peak = 0, turns = 0, sign = 1
+    for (let k = 0; k < 90; k++) {
+      if (blows.includes(k)) r.add(d, 0.36)
+      r.update(1 / 60)
+      peak = Math.max(peak, r.x.length())
+      if (Math.abs(r.x.x) > 0.01 && Math.sign(r.x.x) !== sign) {
+        sign = -sign
+        turns++
+      }
+    }
+    return { peak, end: r.x.length(), turns }
+  }
+  it('is one push the way of the blow, and it comes back', () => {
+    const q = run([0])
+    expect(q.peak).toBeGreaterThan(0.2)
+    expect(q.peak).toBeLessThan(0.4)
+    expect(q.end).toBeLessThan(0.005)
+    expect(q.turns).toBeLessThan(3) // no shiver
+  })
+  it('fast blows do not add up to an earthquake', () => {
+    expect(run([0, 4, 8, 12, 16, 20]).peak).toBeLessThan(0.6)
+  })
+})

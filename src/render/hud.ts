@@ -39,7 +39,7 @@ export function shiftName(hero: string): string {
 
 const ALLY = '#4fc3ff'
 const ENEMY = '#ff5d4d'
-const FFA = ['#ffd35a', '#ff5d4d', '#b07cff', '#57e08a', '#ff9a3d', '#ff6fb5', '#4fe0d8', '#c9d64f']
+const FFA = ['#ffd35a', '#ff5d4d', '#b07cff', '#57e08a', '#ff9a3d', '#ff6fb5', '#4fe0d8', '#c9d64f', '#5fa8ff', '#e8ecf5', '#c98a5a']
 
 const CSS = `
 .bk-hud{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}
@@ -384,7 +384,8 @@ export class PlayHud {
     const mode = this.params.get('mode')
     if (!this.isMatch || !mode) return
     const label = mode === 'ffa' ? `FREE FOR ALL · ${this.params.get('n') ?? 4} FIGHTERS` : `${mode.replace('v', ' VS ')} · FIRST TO ${mode === '1v1' ? 5 : 10}`
-    this.intro.gate(label, () => this.lock())
+    const n = this.params.get('s')?.split('-').length ?? 0
+    this.intro.gate(mode === 'match' ? `${n} FIGHTERS · FIRST TO ${this.params.get('ko') ?? 5}` : label, () => this.lock())
   }
 
   private lock(): void {
