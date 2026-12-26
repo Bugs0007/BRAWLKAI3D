@@ -476,3 +476,18 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - `Pov.tumble`: the view is the head of the ragdoll, made slower. The horizon leans. His will is only a pull on it: he glances at the enemy, loses him, and near the end he looks over his shoulder to the place of the crash. After the crash the view rolls with the body.
 - The direct cut (dive.ts) stays.
 - Limit: about 75 degrees per second on average (tests/pov.test.ts). The first try had 256 and was too wild.
+
+## 2026-12-26 (night): he is afraid in the island flight
+- Bhagath: show a version where the thrown fighter moves freely, without a set animation, is scared, fights for balance with arms and legs, and shouts. The calm flight was "acceptable, but not the best".
+- `src/render/char/panic.ts`: a mind for the flight. Each limb decides again and again what it does: row against the fall, snatch at the air, beat, pedal, kick, look for the ground, go limp. Near the crash he covers his face and pulls the knees up. The choice depends on how he tumbles and how near the crash is. The ragdoll only tries to do it with weak muscles against the wind.
+- The same mind has the eyes (enemy, drop, own hands, crash place), the mouth and the voice, so they tell one story. Fingers open and close.
+- Shouts: one long scream, a gasp, short yells, a grunt at the crash. Recorded human cries of the Freedoom project (BSD-3-Clause), changed with tools/voice/make-fear.py into 9 takes for each fighter. The game master stays off.
+- Setting "Fear in an island flight" (settings and the bar of WATCH), default ON. OFF is the calm flight. For a quick look: ?fear=0 or ?fear=1.
+
+## 2026-12-26 (night, 2): power-up forms, real wings
+- Bhagath: the base characters are good enough, the power-up forms are rough. Ember's wings look like sticks on him. The same for the others.
+- `form-wing.ts`: a wing with shoulder, elbow and wrist, a tuft that closes it to the back, three layers of feathers, one colour flow over the whole wing. The beat goes from the shoulder to the hand. `finWing`: skin on ribs, for the sea.
+- Types: EMBER phoenix, then two pairs of white gold (the six blades are gone). GALE falcon, then storm falcon. VOLT metal thunderbird. UMBRA small wings at level 2, then a raven; the black sun is smaller and stands over her head. TIDE fins of ice.
+- `form-hair.ts`: hair in rows from the brow to the nape, for EMBER (fire), GALE and VOLT. EMBER and GALE have shoulder plates that lie over the shoulder, no thorns and no floating blades.
+- Only the look changed. No number of the fight changed.
+- Cost: at most about 34,000 triangles in the last form. Ten fighters in the last form: 81 to 88 frames per second on Bhagath's computer, 82 to 106 without forms.

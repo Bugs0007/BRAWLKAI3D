@@ -107,3 +107,4 @@
 - 2026-12-26 (day, 2): natural faces (26 shapes in every model, one per muscle, src/render/char/face.ts), feelings that face and body share (life.ts, feel-poses.ts), arms and legs in the picture on the flight to another island. Golden hash not changed.
 - 2026-12-26 (evening): direct cut into the eyes of a thrown fighter (src/render/dive.ts), checked live on Bhagath's computer.
 - 2026-12-26 (evening, 2): first person flight with the real ragdoll and a free head, no fixed pose. Checked live on Bhagath's computer.
+- 2026-12-26 (night): scared island flight (panic.ts, shouts, setting), new wings, hair and shoulder plates for the power-up forms (form-wing.ts, form-hair.ts). Seen live on Bhagath's computer.

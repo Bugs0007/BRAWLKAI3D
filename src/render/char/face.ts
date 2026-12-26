@@ -199,7 +199,7 @@ export class Face {
       // he flies and cannot stop it: he cries out, looks around, bites, cries out again
       blinks = false
       this.hush(0.05)
-      const cry = 0.5 + 0.5 * Math.sin(c * 2.9 + this.kind * 2), far = q.around.thrown
+      const cry = life.cry >= 0 ? life.cry : 0.5 + 0.5 * Math.sin(c * 2.9 + this.kind * 2), far = q.around.thrown
       this.mix({ wide: 0.85, small: 0.45, browSad: 0.55, browUpL: 0.45, browUpR: 0.30 }, 1)
       this.mix({ open: 0.85 * cry, teeth: 0.65 * (1 - cry), round: 0.2 * cry }, far ? 1 : 0.8)
       // the wind is in his eyes

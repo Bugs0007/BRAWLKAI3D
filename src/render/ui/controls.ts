@@ -93,7 +93,7 @@ export function controlsTabs(keys: string): string {
 type Slider = (parent: HTMLElement, label: string, value: number, on: (v: number) => void) => void
 
 /** Settings rows for pad and touch. Only there when the player uses one. */
-type ToggleKey = 'aimHelp' | 'rumble' | 'invertY' | 'autoLock' | 'headHealth' | 'glow' | 'keyCam'
+type ToggleKey = 'aimHelp' | 'rumble' | 'invertY' | 'autoLock' | 'headHealth' | 'glow' | 'keyCam' | 'fear'
 function toggleRow(box: HTMLElement, label: string, key: ToggleKey): void {
     el('span', '', label, box)
     const b = el('button', 'bk-btn', '', el('div', 'bk-seg', '', box))
@@ -117,6 +117,7 @@ export function cameraRows(box: HTMLElement, slider: Slider): void {
   toggleRow(box, 'Auto lock on attack', 'autoLock')
   toggleRow(box, 'Slow motion on knock-outs', 'keyCam')
   toggleRow(box, 'Light at the heart', 'glow')
+  toggleRow(box, 'Fear in an island flight', 'fear')
   toggleRow(box, 'Health over fighters', 'headHealth')
 }
 

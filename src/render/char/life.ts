@@ -42,6 +42,8 @@ export class Life {
   pride = 0
   /** an enemy is near: he is awake */
   alert = 0
+  /** thrown to another island and afraid: how loud he shouts, 0..1. -1: no shout of his own (face.ts plays one) */
+  cry = -1
   /** the seconds since the last blow that he took */
   since = 99
   private phase = Math.random() * 6

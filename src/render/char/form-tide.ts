@@ -2,7 +2,8 @@
 // How pieces work: form-look.ts. The shapes: form-geo.ts. Rest space of public/models/tide.glb.
 import * as THREE from 'three/webgpu'
 import { Shape, V, type P3 } from './form-geo'
-import { turnX, turnY, turnZ, type ChainDef, type FormBuilder, type FormState, type Kit, type Live, type Move, plumage } from './form-look'
+import { turnX, turnY, turnZ, type ChainDef, type FormBuilder, type FormState, type Kit, type Live, type Move } from './form-look'
+import { finWing } from './form-wing'
 
 // the ice goes from deep sea blue at the root to near white at the edge
 const DEEP = 0x0f5cc0, ICE = 0x2f9cec, PALE = 0x74ccff, SNOW = 0xbcecff, WATER = 0x2f9ff0, GLOW = 0x6fd6ff, GOLD = 0xffd98a
@@ -104,18 +105,11 @@ function armour(s: Shape): void {
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3()
 const m4 = new THREE.Matrix4()
 
-/** Wings of ice: long clear blades that lie close, with snow over the arm. */
+/** The wings of a sea dragon: a skin of thin ice on long ribs. */
 function wings(k: Kit): void {
-  k.wing({
-    at: [0.07, 1.19, 0.12], from: 3, arm: [0.2, 0.22], open: [46, 6], shut: [60, -8], small: 0.74, back: [16, 40], beat: 28,
-    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.26 : 0.24, w: 0.08, thick: 0.7, prof: 'shard', c: [ICE, SNOW], flat: true }),
-    feathers: plumage({ len: 0.86, w: 0.18, long: 6, arm: 4, cover: 6, fan: [52, -30] }).map(f => ({
-      ...f,
-      draw: (x: 1 | -1) => {
-        const top = f.row === 'cover'
-        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: top ? 0.3 : 0.16, prof: top ? 'shard' : [0.4, 0.8, 1, 1, 0.94, 0.8, 0.5, 0], bend: 0.05, sweep: -0.08, c: top ? [PALE, SNOW] : [DEEP, ICE, PALE, SNOW], kind: top ? 'toon' : 'glass', flat: true, segs: top ? 3 : 5 })
-      },
-    })),
+  finWing(k, {
+    from: 3, at: [0.07, 1.13, 0.105], len: 1.32, arm: [0.22, 0.36, 0.10], open: [62, 38, 20], fan: [40, -66], count: [6, 3], inner: 0.66, cut: 0.2, beat: 26,
+    skin: [0x1560c8, 0x2f8ce8, 0x62bcfa, 0xaee4ff, 0xf0fbff], rib: [0x8fd2ff, 0xe8f8ff, 0xffffff], flesh: [0x3f9cf0, 0x9ad8ff],
   })
 }
 
@@ -200,8 +194,8 @@ function serpent(s: Shape): void {
   s.tube(n, at, n.map((_, i) => {
     const t = i / (SERPENT - 1)
     const r = t < 0.12 ? 0.066 + t * 0.24 : 0.095 * (1 - (t - 0.12) / 0.88) ** 0.75 + 0.004
-    return { w: r, h: r * 1.05, k: t < 0.1 ? 0 : 0.2 + t * 0.8 }
-  }), 6)
+    return { w: r * 0.92, h: r * 1.02, k: t < 0.1 ? 0 : 0.2 + t * 0.8 }
+  }), 10)
   for (let i = 1; i < SERPENT - 2; i++) {
     const k = 1 - (i / (SERPENT - 1)) * 0.7
     s.on(n[i]!).paint('ice', ICE, SNOW, 0.1).blade([0, HIP + 0.05 * k, i * SEG], [0, 0.72, 0.7], [0, 0.7, -0.72], 0.17 * k, q => 0.05 * k * (1 - q) ** 0.8 + 0.001, { thick: 0.22, n: 2 })

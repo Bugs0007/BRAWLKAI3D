@@ -1,5 +1,6 @@
 // ?lab=forms: the power-up forms on a bare floor, for stills. Nothing moves by itself: a script (or the console) steps it.
 // URL: &set=ember:1,ember:2,tide:4  one fighter per entry with its form level, side by side
+//      &bare  no fire, dust and light around them: only the body and its parts
 // Hook: window.__lab = { world, run(ticks, intents), cam(x,y,z, tx,ty,tz), draw() }
 import * as THREE from 'three/webgpu'
 import { FighterViews, type Prev } from '../render/fighters'
@@ -36,6 +37,7 @@ export async function startFormLab(probe: { ready: boolean; backend: string; fra
   scene.add(floor)
   const views = new FighterViews(world)
   scene.add(views.group)
+  if (q.has('bare')) hub().group.visible = false
   world.fighters.forEach((f, i) => {
     f.pos.x = (i - (set.length - 1) / 2) * gap
     f.pos.z = 0

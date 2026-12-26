@@ -27,7 +27,8 @@
 // - k.wing: a pair of folding wings from feathers that you draw. It opens in flight and in attacks and flaps by itself.
 // - both(fn): calls fn(1, 'r') and fn(-1, 'l'). Multiply x by the first value.
 // Kinds of solid: 'toon' (cel light), 'glow' (flat light), 'fire' (living fire, eaten at the tip), 'glass' (ice, crystal, hard wind).
-// Limits: 120 pieces per kit (a chain of n links uses n, a wing uses 2 + feathers). Aim at 6000 triangles per level.
+// Limits: 240 pieces per kit (a chain of n links uses n, a wing uses 2 + feathers per side). Aim at 20000 triangles per level.
+// - A wing of a bird: form-wing.ts.
 import * as THREE from 'three/webgpu'
 import { ACT, type Fighter } from '../../sim/fighter'
 import { formDef, formLevel } from '../../sim/abilities/forms'
@@ -150,7 +151,8 @@ export const turnX = (o: Live, a: number): void => void o.q.multiply(tq.setFromA
 export const turnY = (o: Live, a: number): void => void o.q.multiply(tq.setFromAxisAngle(Y, a))
 export const turnZ = (o: Live, a: number): void => void o.q.multiply(tq.setFromAxisAngle(Z, a))
 
-const SLOTS = 120
+/** pieces of one kit. A matrix each: 256 of them fit into the smallest uniform block of WebGL2 */
+const SLOTS = 240
 
 /** Vertex data of one mesh. */
 class Bag {
@@ -384,6 +386,45 @@ export class Kit {
     this.put(raw, { kind, flat: o.flat ?? kind === 'glass', phase: this.rnd(), flutter: o.flutter ?? 0, erode: o.erode ?? 0.6, ink: o.ink ?? true, on: o.on, dist })
   }
 
+  /**
+   * A feather along +X * side: a hollow vane with a shaft, soft at the root. angle: degrees in the plane of the wing. face: which side
+   * is the top. segs 4: a small feather with few triangles. dark: tone at the root, where the feather above throws its shadow. Colours run root to tip.
+   */
+  quill(o: { side: 1 | -1; at?: V; angle?: number; face?: 1 | -1; len: number; w: number; w1?: number; thick?: number; bend?: number; sweep?: number; vane: readonly number[]; c: readonly number[]; kind: Kind; erode?: number; flutter?: number; ink?: boolean; shaft?: number; dark?: number; segs?: number }): void {
+    const T = o.segs === 4 ? [0, 0.4, 0.84, 1] : o.segs === 3 ? [0, 0.4, 0.8, 1] : [0, 0.1, 0.32, 0.6, 0.82, 0.94, 1]
+    const raw: Raw = { p: [], u: [], c: [], i: [] }
+    const an = (o.angle ?? 0) * (Math.PI / 180), ca = Math.cos(an), sa = Math.sin(an), f = o.face ?? 1, at = o.at ?? [0, 0, 0]
+    const width = (t: number): number => {
+      const x = t < 0.1 ? t / 0.1 : t < 0.32 ? 1 + (t - 0.1) / 0.22 : t < 0.6 ? 2 + (t - 0.32) / 0.28 : t < 0.82 ? 3 + (t - 0.6) / 0.22 : t < 0.94 ? 4 + (t - 0.82) / 0.12 : 5 + (t - 0.94) / 0.06
+      const i = Math.min(5, Math.floor(x))
+      return mix(o.vane[i]!, o.vane[i + 1]!, x - i) * mix(o.w, o.w1 ?? o.w, t)
+    }
+    // across: front edge, front half, shaft, back half, back edge, under the shaft. The front half is narrow, as in a bird
+    const cross = o.segs === 4 ? ([[-0.42, -0.1, 0], [0, 0.5, 0.5], [0.58, -0.14, 1], [0, -0.3, 0.5]] as const) : ([[-0.40, -0.10, 0], [-0.20, 0.42, 0.25], [0, 0.5, 0.5], [0.30, 0.40, 0.75], [0.60, -0.16, 1], [0, -0.42, 0.5]] as const)
+    const M = cross.length
+    const shaft = o.shaft === undefined ? null : new THREE.Color(o.shaft)
+    T.forEach((t, r) => {
+      const w = width(t), h = w * (o.thick ?? 0.1) + 0.0012, x = o.len * t, dy = (o.sweep ?? 0) * o.len * t * t, dz = (o.bend ?? 0) * o.len * t * t
+      const tone = mix(o.dark ?? 1, 1, Math.min(1, t / 0.55))
+      cross.forEach(([a, z, u], j) => {
+        const y = -a * w + dy
+        raw.p.push(new THREE.Vector3((at[0] + x * ca - y * sa) * o.side, at[1] + x * sa + y * ca, at[2] + f * (z * h + dz)))
+        raw.u.push([u, t])
+        const c = this.ramp(o.c, t)
+        if (shaft && j === 2 && t < 0.95) c.lerp(shaft, 0.85)
+        raw.c.push(c.multiplyScalar(tone * (u === 0 || u === 1 ? 1.06 : 1)))
+      })
+      if (r) for (let j = 0; j < M; j++) {
+        const a = r * M + j, b = r * M + ((j + 1) % M)
+        raw.i.push(a - M, b - M, b, a - M, b, a)
+      }
+    })
+    const e = (T.length - 1) * M
+    for (let j = 1; j < M - 1; j++) raw.i.push(0, j + 1, j, e, e + j, e + j + 1)
+    this.fix(raw)
+    this.put(raw, { kind: o.kind, flat: false, phase: this.rnd(), flutter: o.flutter ?? 0, erode: o.erode ?? 0.6, ink: o.ink ?? true })
+  }
+
   private shape(raw: Raw, o: Shape, flat: boolean): void {
     const c = typeof o.c === 'number' ? [o.c] : o.c
     raw.c = raw.u.map(u => this.ramp(c, u[1]))
@@ -393,7 +434,7 @@ export class Kit {
 
   /** A shell around a limb. dir: along the limb. out: the middle of the plate. r: radius at the start and at the end. arc in degrees. */
   plate(o: Shape & { dir: V; out: V; r: readonly [number, number]; len: number; arc: number; thick?: number; /** arc along the length, 0..1 */ prof?: readonly number[] }): void {
-    const nu = 7, nv = 5
+    const nu = 7, nv = o.prof?.length === 2 ? 1 : 5 // a plain band needs no rows
     const d = vec(o.dir).normalize()
     const f = vec(o.out)
     f.addScaledVector(d, -f.dot(d)).normalize()
@@ -905,7 +946,7 @@ export class FormLook {
     s.dt = dt
     s.t += dt
     // wings: a spring that opens past the end, and a beat
-    const want = wings ? clamp(Math.max(s.fly, s.hit * 0.92, s.air * 0.6, s.wind * 1.05, s.guard * 0.35) - s.run * (1 - Math.max(s.fly, s.hit)) * 0.04 + 0.03 * Math.sin(s.t * 1.7), 0, 1.1) : 0
+    const want = wings ? clamp(Math.max(s.fly, s.hit * 0.92, s.air * 0.6, s.wind * 1.05, s.guard * 0.35) - s.run * (1 - Math.max(s.fly, s.hit)) * 0.04 + 0.03 * Math.sin(s.t * 1.7), 0, 1.1) : clamp(Math.max(s.hit * 0.8, s.air * 0.55, s.wind), 0, 1)
     for (let left = Math.min(dt, 0.1); left > 0; left -= 1 / 90) {
       const h = Math.min(left, 1 / 90)
       this.openV += ((want - s.open) * 210 - this.openV * 19) * h

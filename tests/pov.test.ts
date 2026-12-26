@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { CameraRig } from '../src/render/camera'
 import type { FighterViews } from '../src/render/fighters'
 import { BUILDS, buildRig } from '../src/render/char/rig'
+import { Panic } from '../src/render/char/panic'
 import { Ragdoll } from '../src/render/char/ragdoll'
 import { Pov, type PovMode } from '../src/render/pov'
 import { SKY } from '../src/sim/combat/crit'
@@ -56,7 +57,7 @@ describe('watch: through the hands of a player', () => {
 
 describe('hit to another island, seen through his own eyes', () => {
   // the real fight, the real ragdoll of the thrown body, the real camera
-  it.each([4, 9, 21, 33])('seed %i: the head goes with the body, no jump, the hands come and go, nothing covers the lens', seed => {
+  it.each([[4, false], [9, false], [21, false], [33, false], [4, true], [9, true], [21, true], [33, true]])('seed %i, afraid %s: the head goes with the body, no jump, the hands come and go, nothing covers the lens', (seed, afraid) => {
     const w = createWorld({ seed, map: 'sky-temple', crit: 1, killLimit: 5, fighters: [{ hero: 'ember', bot: 100, team: 0, spawn: 0 }, { hero: 'gale', bot: 100, team: 1, spawn: 4 }] } as never)
     let id = -1
     for (let t = 0; t < 60 * 120 && id < 0; t++) {
@@ -76,7 +77,14 @@ describe('hit to another island, seen through his own eyes', () => {
     while (f.hitstop > 0) step(w, [NO_INPUT, NO_INPUT])
     expect(rag.start(n => (ch.bones as Record<string, THREE.Object3D>)[n], body(), 1, 1)).toBe(true)
     const one = new THREE.Vector3(1, 1, 1)
+    let r0 = seed * 7919
+    const will = afraid ? new Panic('ember', () => ((r0 = (r0 * 16807) % 2147483647) - 1) / 2147483646) : null
+    rag.will = will
+    const acts = new Set<string>(), arm = new THREE.Vector3(), lastArm = new THREE.Vector3()
+    let swing = 0, cry = 0
+    const paths = [8, 9, 14, 15].map(() => ({ s: new THREE.Vector3(), q: 0, soft: new THREE.Vector3() }))
     const views = {
+      fearOf: () => rag.will, handsOf: (_: number, o: THREE.Vector3) => o.copy(rag.p[8]!).add(rag.p[9]!).multiplyScalar(0.5),
       headless: -1, sizeOf: () => 1, chestOf: (_: number, o: THREE.Vector3) => (o.copy(rag.p[1]!), true),
       lensAt: (_: number, e: THREE.Vector3) => void (rag.lens ??= new THREE.Vector3()).subVectors(e, rag.neck),
       headOf: (_: number, m: THREE.Matrix4) => (m.compose(rag.neck, rag.rot.get('head')!, one), true),
@@ -89,9 +97,25 @@ describe('hit to another island, seen through his own eyes', () => {
       step(w, [NO_INPUT, NO_INPUT])
       if (f.crit !== SKY) break
       rag.fight = 1
+      const sp = Math.hypot(f.vel.x, f.vel.y, f.vel.z) || 1
+      will?.update({ k: f.arc.n / f.arc.t, left: (f.arc.t - f.arc.n) / 60, pitch: rag.fall.pitch, roll: rag.fall.roll, way: { x: f.vel.x / sp, y: f.vel.y / sp, z: f.vel.z / sp } }, 1 / 60)
+      will?.limbs.forEach((l, i) => acts.add(i + l.act))
+      cry += will?.cry ?? 0
       rag.update(body(), 1 / 60, ray)
       pov.update('eyes', w, id, at(id, feet), 1 / 60, ray, at, (x, z) => terrainAt(w.geo.hf, x, z)?.h ?? -60, 0)
       c.updateMatrixWorld()
+      arm.copy(rag.p[9]!).sub(rag.p[5]!)
+      if (n > 0) swing += arm.distanceTo(lastArm)
+      lastArm.copy(arm)
+      ;[[8, 4], [9, 5], [14, 10], [15, 11]].forEach(([e, a], i) => {
+        // a slow eye: the shiver of the wind does not count
+        const g = paths[i]!
+        arm.subVectors(rag.p[e!]!, rag.p[a!]!)
+        if (n === 0) g.soft.copy(arm)
+        g.soft.lerp(arm, 0.3)
+        g.s.add(g.soft)
+        g.q += g.soft.lengthSq()
+      })
       rel.copy(c.position).sub(feet)
       if (n > 0) {
         const a = last.angleTo(c.quaternion)
@@ -108,14 +132,20 @@ describe('hit to another island, seen through his own eyes', () => {
       if (n > 12 && [6, 7, 8, 9, 12, 13, 14, 15].some(k => rag.p[k]!.distanceTo(c.position) < 0.16)) shut++
       if (on(at(1 - id, rel.clone()).setY(w.fighters[1 - id]!.pos.y + 1))) foe++
     }
-    if (process.env.SHOW) process.stderr.write(`@ ${seed} n${n} hands ${(hands / n).toFixed(2)} foe ${(foe / n).toFixed(2)} turn ${((turn / n) * 60 * 57.3).toFixed(0)}deg/s most ${(most * 57.3 * 60).toFixed(0)} jump ${jump.toFixed(2)} far ${far.toFixed(2)} shut ${shut}\n`)
+    if (process.env.SHOW) process.stderr.write(`@ ${seed} ${afraid} acts ${acts.size} swing ${((swing / n) * 60).toFixed(1)}m/s reach ${paths.map(g => Math.sqrt(Math.max(0, g.q / n - g.s.lengthSq() / n / n)).toFixed(2))} cry ${(cry / n).toFixed(2)} n${n} hands ${(hands / n).toFixed(2)} foe ${(foe / n).toFixed(2)} turn ${((turn / n) * 60 * 57.3).toFixed(0)}deg/s most ${(most * 57.3 * 60).toFixed(0)} jump ${jump.toFixed(2)} far ${far.toFixed(2)} shut ${shut}\n`)
     expect(n).toBeGreaterThan(50)
     // the view lives with the body, but it is no washing machine
     expect(((turn / n) * 60 * 180) / Math.PI).toBeGreaterThan(20)
-    expect(((turn / n) * 60 * 180) / Math.PI).toBeLessThan(100)
+    expect(((turn / n) * 60 * 180) / Math.PI).toBeLessThan(afraid ? 110 : 100)
     expect(most * 60).toBeLessThan(5)
     expect(jump).toBeLessThan(0.25)
     expect(far).toBeLessThan(0.95)
     expect(shut / n).toBeLessThan(0.1)
+    if (afraid) {
+      // each limb changes its mind, and the arms really move
+      expect(acts.size).toBeGreaterThan(8)
+      expect((swing / n) * 60).toBeGreaterThan(2)
+      expect(cry / n).toBeGreaterThan(0.3)
+    }
   }, 60000)
 })

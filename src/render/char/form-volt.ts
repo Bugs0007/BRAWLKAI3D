@@ -1,6 +1,8 @@
 // VOLT in his four forms. 1 CHARGED: arcs on the arms and shins, hair that glows. 2 OVERLOAD: tesla coils on the shoulders and forearms.
 // 3 THUNDERBIRD: wings of hard light, a tail of bolts. 4 STORM GOD: golden thunder, a ring of seven drums behind him.
-import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V, plumage } from './form-look'
+import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V } from './form-look'
+import { hairdo } from './form-hair'
+import { realWing } from './form-wing'
 
 const NAVY = 0x14182c, STEEL = 0x39415e, GOLD = 0xf2b51e, PALE = 0xfff3b0, BLUE = 0x3a6cf0, SKY = 0x7fd0ff, ICE = 0xdff6ff, AMBER = 0xe07a10
 
@@ -14,14 +16,8 @@ function charged(k: Kit): void {
   spikes(k, 1, 3, [GOLD, 0xffd94a, PALE], 0.85)
 }
 
-const HAIR: [V, V, number, number][] = [
-  [[0, 0.22, -0.02], [0.12, 1, 0.25], 0.42, 0.15], [[0.07, 0.2, -0.01], [0.75, 1, 0.2], 0.36, 0.14], [[-0.07, 0.2, -0.01], [-0.72, 1, 0.25], 0.38, 0.14],
-  [[0.03, 0.18, 0.07], [0.3, 0.75, 0.9], 0.4, 0.15], [[-0.05, 0.16, 0.08], [-0.5, 0.6, 1], 0.38, 0.14], [[0.09, 0.14, 0.05], [1, 0.4, 0.7], 0.32, 0.13], [[-0.09, 0.14, 0.05], [-1, 0.35, 0.75], 0.32, 0.13],
-]
-function spikes(k: Kit, from: number, to: number, c: readonly number[], size: number): void {
-  k.piece({ bone: 'Head', at: [0, 1.4, 0], from, to, move: (o, s) => turnX(o, s.run * 0.3) })
-  for (const [at, dir, len, w] of HAIR) k.leaf({ at, dir, face: [0, -dir[2], dir[1]], len: len * size * 0.78, w: w * size * 1.7, thick: 0.4, prof: [0.8, 1, 0.92, 0.76, 0.56, 0.34, 0.14, 0], bend: -0.12, sweep: at[0] * -2, c, segs: 5 })
-}
+/** Hair that stands in hard spikes, as if a charge pulls at it. */
+const spikes = (k: Kit, from: number, to: number, c: readonly number[], size: number): void => hairdo(k, { from, to, c, size: size * 0.95, wide: 1.3, prof: [0.9, 1, 0.9, 0.74, 0.55, 0.34, 0.15, 0], up: 0.5, back: 0.3, bend: -0.06, thick: 0.6, flutter: 0 })
 
 function overload(k: Kit): void {
   both((x, s) => {
@@ -47,22 +43,23 @@ function overload(k: Kit): void {
 
 /** Wings of hard golden blades, white blue at the tips, with a line of light in each one. */
 function thunderbird(k: Kit): void {
-  k.wing({
-    at: [0.075, 1.2, 0.13], from: 3, to: 3, arm: [0.23, 0.25], open: [48, 6], shut: [58, 0], small: 0.8, back: [14, 34], beat: 38,
-    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.29 : 0.27, w: 0.085, thick: 0.7, prof: 'shard', c: [NAVY, GOLD], flat: true }),
-    feathers: plumage({ len: 1.02, w: 0.17, long: 6, arm: 5, cover: 7, fan: [52, -26] }).map(f => ({
-      ...f,
-      draw: (x: 1 | -1) => {
-        if (f.row === 'cover') return void k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len * 0.9, w: f.w, thick: 0.2, prof: 'shard', c: [NAVY, STEEL, GOLD], flat: true, segs: 4 })
-        // a hard blade with a step in its edge, like a bolt
-        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.14, prof: [0.4, 0.9, 1, 1, 0.68, 0.72, 0.42, 0], sweep: -0.06, c: [AMBER, GOLD, PALE, ICE], flat: true, segs: 7 })
-        k.leaf({ at: [0.1 * x, 0, 0], dir: [x, 0, 0], face: [0, 0, 1], len: f.len * 0.84, w: 0.028, thick: 1.1, prof: 'blade', sweep: -0.05, c: [PALE, ICE], kind: 'glow', ink: false, segs: 4 })
-        if (f.row === 'long' && f.i % 3 === 1) k.strip({ at: [0.05 * x, 0, 0.03], dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: 0.26, prof: [1, 1], c: [ICE], kind: 'bolt' })
-      },
-    })),
+  realWing(k, {
+    from: 3, to: 3, len: 1.3, w: 0.19, count: [8, 7, 3], open: [58, 34, 12], fan: [40, -62], beat: 40, flesh: NAVY,
+    hand: { c: [0x5a3608, 0x9a620c, 0xc98a14, 0xe8b030, 0xf6d478, 0xc8ecff], kind: 'glow', vane: 'steel', shaft: ICE, flutter: 0 },
+    mid: { c: [0x4a2c08, 0x8a560c, 0xc08212, 0xdca428], kind: 'glow', vane: 'steel', shaft: PALE, flutter: 0 },
+    cover: [{ c: [NAVY, AMBER, GOLD], vane: 'steel', ink: true }, { c: [NAVY, STEEL, 0x6a769c], vane: 'steel', ink: true }],
+    tuft: { c: [NAVY, STEEL, 0x6a769c], vane: 'steel', ink: true },
+    // an armoured front edge with a line of light
+    extra: (i, x, len) => {
+      k.plate({ at: [0.02 * x, 0.012, 0], dir: [x, 0, 0], out: [0, 1, 0], r: [[0.066, 0.056, 0.042][i]!, [0.056, 0.042, 0.022][i]!], len: len * 0.94, arc: 200, thick: 0.014, c: [NAVY, STEEL], flat: true, prof: [0.8, 1, 1, 1, 0.7] })
+      k.plate({ at: [len * 0.5 * x, 0.02, 0], dir: [x, 0, 0], out: [0, 1, 0], r: [[0.07, 0.056, 0.038][i]!, [0.064, 0.048, 0.03][i]!], len: len * 0.36, arc: 40, thick: 0.014, c: [SKY, ICE], kind: 'glow', prof: [0.6, 1, 1, 1, 0.3] })
+    },
+    tip: (x, i, len) => {
+      if (i < 8 && i % 3 === 1) k.strip({ at: [0.05 * x, 0, 0.03], dir: [x, 0, 0], face: [0, 0, 1], len, w: 0.26, prof: [1, 1], c: [ICE], kind: 'bolt' })
+    },
   })
   const c = k.chain({ bone: 'pelvis', at: [0, 0.92, 0.11], dir: [0, 0.05, 1], len: 1.2, n: 6, from: 3, to: 3, stiff: 0.26, grav: 1, wave: 0.4, level: 0.7 })
-  k.leaf({ dir: c.dir, face: [0, 1, 0], len: c.len, w: 0.17, thick: 0.14, prof: [0.5, 0.8, 1, 0.8, 1, 0.6, 0.8, 0], c: [GOLD, PALE, SKY, ICE], kind: 'glow', on: c })
+  k.leaf({ dir: c.dir, face: [0, 1, 0], len: c.len, w: 0.09, thick: 0.3, prof: [0.5, 0.8, 1, 0.8, 1, 0.6, 0.8, 0], c: [GOLD, PALE, SKY, ICE], kind: 'glow', on: c })
 }
 
 function stormGod(k: Kit): void {
@@ -76,6 +73,7 @@ function stormGod(k: Kit): void {
     k.plate({ at: [d[0], d[1], -0.06], dir: [0, 0, 1], out: [1, 0, 0], r: [0.112, 0.112], len: 0.12, arc: 360, thick: 0.03, c: [AMBER, NAVY, AMBER] })
     k.ring({ at: [d[0], d[1], -0.062], axis: [0, 0, 1], r: 0.108, tube: 0.018, c: GOLD })
     k.chunk({ at: [d[0], d[1], -0.05], size: [0.1, 0.1, 0.02], rough: 0, detail: 1, flat: false, c: [PALE, ICE], kind: 'glow' })
+    k.chunk({ at: [d[0], d[1], 0.05], size: [0.112, 0.112, 0.022], rough: 0, detail: 1, flat: false, c: [NAVY, STEEL] })
     // three commas on the skin of the drum
     for (let j = 0; j < 3; j++) k.leaf({ at: [d[0] + Math.cos(j * 2.09) * 0.03, d[1] + Math.sin(j * 2.09) * 0.03, -0.075], dir: [Math.cos(j * 2.09 + 1.5), Math.sin(j * 2.09 + 1.5), 0], face: [0, 0, -1], len: 0.075, w: 0.034, thick: 0.2, prof: 'flame', sweep: 0.4, c: [NAVY, NAVY], ink: false })
   }
@@ -87,8 +85,8 @@ function stormGod(k: Kit): void {
   both((x, s) => {
     // a mantle of golden bolts from the shoulders
     for (let i = 0; i < 2; i++) {
-      const c = k.chain({ bone: 'spine_03', at: [(0.09 + i * 0.09) * x, 1.27, 0.11], dir: [(0.3 + i * 0.35) * x, -0.3, 1], len: 1.05 - i * 0.2, n: 5, from: 4, stiff: 0.28, grav: 2, wave: 0.4, level: 0.4 })
-      k.leaf({ dir: c.dir, face: [0.2 * x, 1, 0.3], len: c.len, w: 0.2, thick: 0.12, prof: [0.6, 1, 0.75, 1, 0.65, 0.85, 0.4, 0], c: [AMBER, GOLD, PALE, ICE], kind: 'glow', on: c })
+      const c = k.chain({ bone: 'spine_03', at: [(0.09 + i * 0.09) * x, 1.27, 0.11], dir: [(0.15 + i * 0.2) * x, -1, 0.55], len: 1.15 - i * 0.15, n: 6, from: 4, stiff: 0.3, grav: 4, wave: 0.22, level: 0.7 })
+      k.leaf({ dir: c.dir, face: [0.2 * x, 1, 0.3], len: c.len, w: 0.17, thick: 0.1, prof: [0.8, 1, 0.98, 0.92, 0.84, 0.7, 0.45, 0], c: [AMBER, GOLD, PALE, ICE], kind: 'glow', on: c })
     }
     k.piece({ bone: `lowerarm_${s}`, at: [0.38 * x, 1.245, 0], from: 4, move: (o, st) => turnX(o, st.t * 11 * x) })
     for (let i = 0; i < 3; i++) k.strip({ at: [0, Math.cos(i * 2.1) * 0.08, Math.sin(i * 2.1) * 0.08], dir: [x, 0.08, 0], face: [0, Math.cos(i * 2.1), Math.sin(i * 2.1)], len: 0.36, w: 0.24, prof: [1, 1], c: [PALE, ICE], kind: 'bolt' })

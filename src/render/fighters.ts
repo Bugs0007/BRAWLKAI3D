@@ -18,6 +18,8 @@ import { padTicks } from '../sim/level/flowlines'
 import { Actor, ACTORS } from './char/actor'
 import { FLY, LIE, RISE, SKY } from '../sim/combat/crit'
 import { RISE_T } from './char/rise'
+import { oof, Panic } from './char/panic'
+import { inputSettings } from '../input/device'
 import { Ragdoll } from './char/ragdoll'
 import { FormLook } from './char/form-look'
 import { Vfx } from './vfx'
@@ -172,6 +174,7 @@ export class FighterViews {
           v.turn = Math.atan2(Math.sin(l.yaw - f.facing), Math.cos(l.yaw - f.facing))
           v.anim.turnRag?.(-v.turn)
         }
+        if (v.anim.rag?.will) this.onCry?.(f.id, null)
         v.anim.rag?.stop(up)
       }
       v.dead = v.ko = false
@@ -186,6 +189,16 @@ export class FighterViews {
     // to another island he always flies back first, with loose arms and legs that fight for a hold
     if (!v.dead) v.dead = rag.start(v.anim.bone, b, v.size * v.heroScale, f.crit === SKY ? 1 : Ragdoll.chance)
     if (f.id !== this.headless) rag.lens = null
+    // to another island he is afraid (setting): his own mind moves the arms and legs, and he shouts
+    if (f.crit === SKY && inputSettings.fear) {
+      const w = (rag.will ??= new Panic(f.hero)), v3 = Math.hypot(b.vx, b.vy, b.vz) || 1, step = f.hitstop > 0 ? 0 : dt
+      w.update({ k: f.arc.t > 0 ? f.arc.n / f.arc.t : 0, left: Math.max(0, f.arc.t - f.arc.n) / 60, pitch: rag.fall.pitch, roll: rag.fall.roll, way: { x: b.vx / v3, y: b.vy / v3, z: b.vz / v3 } }, step)
+      if (w.say) this.onCry?.(f.id, w.say)
+      w.say = null
+    } else if (rag.will) {
+      rag.will = null
+      this.onCry?.(f.id, f.crit === LIE ? oof(f.hero) : null)
+    }
     rag.fight += ((f.crit === SKY ? 1 : 0) - rag.fight) * Math.min(1, dt * 5)
     this.near.hf = world.geo.hf
     this.near.obbs.length = 0
@@ -437,6 +450,19 @@ export class FighterViews {
 
   private headBone(v: View): THREE.Object3D | undefined {
     return v.anim.bone(v.anim instanceof Actor ? 'Head' : 'head')
+  }
+
+  /** a fighter shouts (the name of the recording), or stops: null (sound) */
+  onCry: ((id: number, line: string | null) => void) | null = null
+  /** Fighter i is afraid now: what goes on in his head. */
+  fearOf(i: number): Panic | null {
+    const r = this.views[i]?.anim.rag
+    return r?.on ? r.will : null
+  }
+  /** World places of his two hands, the middle of them. */
+  handsOf(i: number, out: THREE.Vector3): THREE.Vector3 | null {
+    const r = this.views[i]?.anim.rag
+    return r?.on ? out.copy(r.p[8]!).add(r.p[9]!).multiplyScalar(0.5) : null
   }
 
   /** The lens is here, in the head of fighter i: his ragdoll keeps arms and legs away from it. */

@@ -3,6 +3,7 @@
 // floor and come to rest. Render only. The result is the world rotation of the main bones and the place of the pelvis,
 // so it works for every skeleton of the game (all have the same bone names).
 import * as THREE from 'three/webgpu'
+import type { Panic, Will } from './panic'
 
 const JOINTS = ['pelvis', 'spine_03', 'neck_01', 'tip', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r'] as const
 const [PEL, CHE, NEC, TIP, SHL, SHR, ELL, ELR, HAL, HAR, HIL, HIR, KNL, KNR, FOL, FOR] = JOINTS.map((_, i) => i) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number]
@@ -61,6 +62,12 @@ export class Ragdoll {
   lens: THREE.Vector3 | null = null
   /** 0..1: he is awake in the flight, and his arms and legs look for a hold in the air. Only a pull on the loose limbs, no pose */
   fight = 0
+  /** he is afraid: his mind moves the limbs (panic.ts). null: only the wind and `fight` */
+  will: Panic | null = null
+  /** how fast the trunk falls over to the front and to his right, radians per second: he feels it */
+  readonly fall = { pitch: 0, roll: 0 }
+  private readonly wasFz = new THREE.Vector3()
+  private readonly wasFx = new THREE.Vector3()
   private sway = 0
   /** 1 when it has just ended and he gets up from the pose where he lay, 0 = no blend (he came back at another place) */
   rise = 0
@@ -102,6 +109,7 @@ export class Ragdoll {
   stop(rise = false): void {
     this.on = false
     this.lens = null
+    this.will = null
     this.rise = rise ? 1 : 0
   }
 
@@ -140,6 +148,10 @@ export class Ragdoll {
     this.trailOn = speed > TRAIL.from && (fz.x * b.vx + fz.z * b.vz) / Math.max(0.1, v) > 0.1 && Math.random() < chance
     this.trail = 0
     this.sway = Math.random() * 9
+    this.will = null
+    this.fall.pitch = this.fall.roll = 0
+    this.wasFz.copy(fz)
+    this.wasFx.copy(fx)
     const w = this.trailOn ? 1.2 : Math.min(8, 2.5 + v * 0.2)
     const ax = v > 0.1 ? b.vz / v : 1, az = v > 0.1 ? -b.vx / v : 0
     for (let i = 0; i < N; i++) {
@@ -202,6 +214,14 @@ export class Ragdoll {
     const steps = Math.floor(this.left / STEP)
     this.left -= steps * STEP
     for (let n = 0; n < steps; n++) this.step(b)
+    if (this.will) {
+      this.axes(true)
+      const s = Math.min(1, dt * 12)
+      this.fall.pitch += (t0.subVectors(fz, this.wasFz).dot(fy) / dt - this.fall.pitch) * s
+      this.fall.roll += (-t0.subVectors(fx, this.wasFx).dot(fy) / dt - this.fall.roll) * s
+      this.wasFz.copy(fz)
+      this.wasFx.copy(fx)
+    }
     this.turnBones()
   }
 
@@ -329,7 +349,9 @@ export class Ragdoll {
       for (const [i, j, ax] of [[l, r, fx], [from, to, fy]] as const) {
         const A = p[i]!, B = p[j]!, along = ax.dot(wind), h = A.distanceTo(B) * 0.5
         // out of the wind: this line stands across it. The shoulders hang back a little, so the back is round
-        const f = (along - (arm && ax === fy ? 0.42 : ax === fy ? -0.1 : 0)) * h * 0.05 * k
+        // afraid: he winds himself in the air, the shoulders one way, the hips the other
+        const w = this.will, own = w ? (ax === fx ? (arm ? w.twist : -0.55 * w.twist) : arm ? w.bend : -0.5 * w.bend) : 0
+        const f = (along - (arm && ax === fy ? 0.42 : ax === fy ? -0.1 : 0) - own) * h * (w ? 0.035 : 0.05) * k
         A.addScaledVector(wind, f)
         B.addScaledVector(wind, -f)
         t0.subVectors(B, A).sub(t1.subVectors(o[j]!, o[i]!)).multiplyScalar(0.03 * k) // how fast it turns
@@ -337,9 +359,9 @@ export class Ragdoll {
         o[i]!.sub(t0)
       }
     }
-    const K = 0.05 * k, D = 0.1 * k
-    const go = (i: number, at: THREE.Vector3): void => {
-      const q = p[i]!, w = o[i]!
+    const D = 0.1 * k
+    const go = (i: number, at: THREE.Vector3, soft = 1): void => {
+      const q = p[i]!, w = o[i]!, K = 0.05 * k * soft
       const mx = this.mean(0), my = this.mean(1), mz = this.mean(2)
       w.x += (q.x - w.x - mx) * D
       w.y += (q.y - w.y - my) * D
@@ -357,7 +379,15 @@ export class Ragdoll {
       const w = this.fight * (0.55 + 0.45 * Math.sin(this.sway * (0.9 + n * 0.23) + n * 1.7)), t = this.sway * (arm ? 5.1 + n * 0.7 : 6.2 + n * 0.5) + n * 2.4
       const g1 = Math.sin(t + 0.8 * Math.sin(this.sway * 1.7 + n)) * w, g2 = Math.cos(t * 0.83 + n) * w
       const M = t1.copy(wind).multiplyScalar(1).addScaledVector(fx, s * (arm ? 0.34 + 0.45 * w + 0.35 * g2 : 0.16 + 0.12 * g2) + f1).addScaledVector(fy, arm ? 0.3 + f2 + 0.75 * g1 : -0.42 + f1 + 0.38 * g1).normalize().multiplyScalar(this.len[n * 2]!).add(p[a]!)
-      go(m, M)
+      const W = this.will?.limbs[n]
+      if (W) M.copy(this.aim(t1, wind, W.upper, W, s, f1 * 0.6, arm ? 0.55 : 0.3).multiplyScalar(this.len[n * 2]!).add(p[a]!))
+      go(m, M, W ? 0.6 + 2 * W.force : 1)
+      if (W) {
+        // what the arm throws one way, the trunk gets the other way
+        o[a]!.addScaledVector(t0.subVectors(M, p[m]!), 0.004 * W.force * k)
+        go(c, this.aim(t2, wind, W.lower, W, s, f2 * 0.5, 0.45).multiplyScalar(this.len[n * 2 + 1]!).add(p[m]!), 0.6 + 2 * W.force)
+        continue
+      }
       const C = t2.copy(wind).addScaledVector(fx, s * (0.12 - 0.3 * g2) - f1).addScaledVector(fy, arm ? 0.12 + f1 + 0.55 * g2 : -0.3 + f2 - 0.35 * g2).normalize().multiplyScalar(this.len[n * 2 + 1]!).add(p[m]!)
       go(c, C)
     }
@@ -365,6 +395,18 @@ export class Ragdoll {
     go(TIP, t1.copy(wind).addScaledVector(fy, 0.5 + 0.12 * Math.sin(this.sway * 27)).normalize().multiplyScalar(p[NEC]!.distanceTo(p[TIP]!)).add(p[NEC]!))
   }
   private lastV = 0
+
+  /** The direction that a limb wants (panic.ts) against the wind that takes it. Into out, unit vector. Needs fx, fy, fz of its trunk. */
+  private aim(out: THREE.Vector3, wind: THREE.Vector3, d: readonly [number, number, number], W: Will, s: number, flap: number, hold: number): THREE.Vector3 {
+    const own = W.force, world = W.world * own
+    out.set(0, 0, 0).addScaledVector(fx, d[0] * s).addScaledVector(fy, d[1]).addScaledVector(fz, -d[2]).normalize().multiplyScalar(1 - world)
+    out.x += W.to[0] * world
+    out.y += W.to[1] * world
+    out.z += W.to[2] * world
+    // the wind always has a part of it
+    out.multiplyScalar(own).addScaledVector(wind, 1 - own + hold * 0.6)
+    return out.addScaledVector(fx, flap).addScaledVector(fy, flap * 0.7).normalize()
+  }
 
   /** Nothing of him right before the lens: each arm and leg is pushed out of a ball around it. */
   private sight(lens: THREE.Vector3): void {
@@ -376,7 +418,7 @@ export class Ragdoll {
         let t = Math.max(0, Math.min(1, t1.subVectors(eye, A).dot(d) / l2))
         // the shoulder is always near the eyes
         if (upper) t = Math.max(arm ? 0.6 : 0.3, t)
-        const away = t2.copy(A).addScaledVector(d, t).sub(eye), r = (arm ? 0.34 : 0.44) * this.size, l = away.length()
+        const away = t2.copy(A).addScaledVector(d, t).sub(eye), r = (arm ? 0.34 : this.will ? 0.54 : 0.48) * this.size, l = away.length()
         if (l >= r) continue
         if (l < 1e-3) away.set(0, -1, 0)
         else away.divideScalar(l)

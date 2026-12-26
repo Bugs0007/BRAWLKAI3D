@@ -405,6 +405,7 @@ export class Actor {
   /** how he lay when the ragdoll ended: +1 on the back, -1 on the belly */
   lie = 1
   private readonly ragOut = new Bones()
+  private readonly grip = [0, 0]
   private readonly ragMix = new Bones()
   private readonly rolls = new Float64Array(4).fill(9)
   private readonly ragLast = new Bones()
@@ -745,6 +746,13 @@ export class Actor {
         if (p < 0) for (let k = 0; k < 4; k++) o.q[b * 4 + k] = r[b * 4 + k]!
         else qInvMul(o.q, b * 4, r, p * 4, r, b * 4)
       } else qMul(r, b * 4, r, p * 4, o.q, b * 4)
+    }
+    // afraid: open hands that snatch at the air
+    this.life.cry = rag.will ? rag.will.cry : -1
+    if (rag.will && this.body) for (const n of [2, 3]) {
+      const g = rag.will.limbs[n]!.grip
+      this.grip[n - 2]! += (g - this.grip[n - 2]!) * 0.3
+      this.body.fingers(o, n === 3, this.grip[n - 2]!)
     }
     v3.copy(rag.pelvis).applyMatrix4(m4.copy(this.tilt.matrixWorld).invert())
     o.hips[0] = v3.x

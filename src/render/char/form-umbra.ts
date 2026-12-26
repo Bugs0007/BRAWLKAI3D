@@ -1,7 +1,8 @@
 // UMBRA in her four forms. 1 DUSK: tails of shadow rise from her back and hands. 2 NIGHTSHADE: claws, thorns, a rose of the night.
 // 3 MOONWING: raven wings with a rose rim, a golden crescent over the head. 4 ECLIPSE QUEEN: a black sun with a burning rim behind her,
 // a crown of horns, a train of night.
-import { both, turnZ, type FormBuilder, type Kit, type V, plumage } from './form-look'
+import { both, turnZ, type FormBuilder, type Kit, type V } from './form-look'
+import { realWing } from './form-wing'
 
 const BLACK = 0x0e0a18, NIGHT = 0x1d1236, PLUM = 0x3e2070, VIOLET = 0x7a3ae0, ROSE = 0xff5fa8, BLUSH = 0xffc0da, GOLD = 0xe9c26a, SUN = 0xffc85a, EMBER = 0xff7a3a
 
@@ -9,14 +10,14 @@ const BLACK = 0x0e0a18, NIGHT = 0x1d1236, PLUM = 0x3e2070, VIOLET = 0x7a3ae0, RO
 function tail(k: Kit, bone: 'spine_03' | 'pelvis' | 'Head', at: V, dir: V, len: number, w: number, from: number, to: number, rim: number): void {
   const c = k.chain({ bone, at, dir, len, n: 5, from, to, stiff: 0.26, grav: -1.5, wave: 0.7, level: 0.55 })
   const face: V = [dir[2], 0.4, -dir[0]]
-  k.leaf({ dir: c.dir, face, len: len * 1.03, w: w * 1.3, thick: 0.05, prof: 'flame', c: [PLUM, VIOLET, rim, BLUSH], kind: 'glow', ink: false, flutter: 0.03, on: c })
-  k.leaf({ dir: c.dir, face, len: len * 0.94, w, thick: 0.3, prof: 'flame', c: [BLACK, NIGHT, PLUM, VIOLET], flutter: 0.03, on: c })
+  k.leaf({ dir: c.dir, face, len, w: w * 1.1, thick: 0.24, prof: 'lock', c: [BLACK, NIGHT, PLUM, VIOLET, rim, BLUSH], flutter: 0.03, on: c, segs: 12 })
 }
 
 function dusk(k: Kit): void {
   both((x, s) => {
-    tail(k, 'spine_03', [0.09 * x, 1.24, 0.1], [0.55 * x, 0.75, 1], 0.72, 0.15, 1, 2, ROSE)
-    tail(k, 'pelvis', [0.1 * x, 0.95, 0.1], [0.75 * x, 0.1, 1], 0.62, 0.14, 1, 2, VIOLET)
+    // long smoke from the shoulders, close to the back
+    tail(k, 'spine_03', [0.085 * x, 1.25, 0.09], [0.5 * x, -0.25, 1], 0.95, 0.12, 1, 1, ROSE)
+    tail(k, 'spine_03', [0.05 * x, 1.17, 0.10], [0.2 * x, -0.6, 1], 0.85, 0.12, 1, 1, VIOLET)
     k.piece({ bone: `hand_${s}`, at: [0.56 * x, 1.245, 0], from: 1, to: 4, delay: 0.05 })
     for (let i = 0; i < 3; i++) k.leaf({ at: [0.02 * x, 0.02, (i - 1) * 0.035], dir: [-x, 0.75, (i - 1) * 0.5], face: [0, 0.3, 1], len: 0.2, w: 0.06, thick: 0.3, prof: 'flame', c: [NIGHT, VIOLET, ROSE], kind: 'glow', flutter: 0.03, ink: false })
   })
@@ -42,21 +43,23 @@ function nightshade(k: Kit): void {
   }
 }
 
+/** The first small wings: they are folded, and open in a blow and in the air. */
+function buds(k: Kit): void {
+  realWing(k, {
+    from: 2, to: 2, len: 0.72, w: 0.15, count: [6, 4, 1], arm: [0.14, 0.22, 0.12], fan: [34, -60], beat: 26, flesh: BLACK,
+    hand: { c: [NIGHT, BLACK, 0x1a1030, PLUM, ROSE], shaft: PLUM },
+    mid: { c: [NIGHT, BLACK, 0x1c1234, PLUM] },
+    cover: [{ c: [BLACK, NIGHT, 0x46288a] }, { c: [BLACK, PLUM, VIOLET] }],
+  })
+}
+
 function moonwing(k: Kit): void {
-  k.wing({
-    at: [0.075, 1.2, 0.13], from: 3, to: 4, arm: [0.25, 0.27], open: [48, 4], shut: [58, 0], small: 0.8, back: [14, 34], beat: 34,
-    bones: (part, x) => {
-      k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.31 : 0.29, w: 0.09, thick: 0.6, prof: 'shard', c: [BLACK, NIGHT, PLUM], flat: true })
-    },
-    feathers: plumage({ len: 1, w: 0.21, long: 7, arm: 6, cover: 8, fan: [48, -34] }).map(f => ({
-      ...f,
-      draw: (x: 1 | -1) => {
-        if (f.row === 'cover') return void k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.14, prof: 'scale', bend: 0.05, sweep: -0.1, c: [PLUM, NIGHT, VIOLET], segs: 4 })
-        // black, with a thin burning edge
-        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len * 1.025, w: f.w * 1.09, thick: 0.02, prof: 'feather', bend: 0.08, sweep: -0.12, c: [VIOLET, ROSE, BLUSH], kind: 'glow', ink: false, segs: 6 })
-        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.16, prof: 'feather', bend: 0.08, sweep: -0.12, c: [NIGHT, BLACK, NIGHT, PLUM], segs: 6 })
-      },
-    })),
+  // a raven: broad, black with a violet shine, the ends of the long feathers glow like coal
+  realWing(k, {
+    from: 3, to: 4, len: 1.32, w: 0.235, count: [9, 8, 3], open: [58, 34, 14], fan: [38, -66], beat: 32, flesh: BLACK,
+    hand: { c: [NIGHT, BLACK, 0x1a1030, PLUM, VIOLET, ROSE], shaft: PLUM },
+    mid: { c: [NIGHT, BLACK, 0x1c1234, PLUM, VIOLET] },
+    cover: [{ c: [BLACK, NIGHT, 0x46288a] }, { c: [BLACK, 0x2a1850, 0x5a34a8] }, { c: [BLACK, PLUM, VIOLET] }],
   })
   // a golden moon behind her head
   k.piece({ bone: 'Head', at: [0, 1.52, 0.2], from: 3, to: 3, upright: 0.7, move: (o, s) => {
@@ -68,17 +71,17 @@ function moonwing(k: Kit): void {
 }
 
 function eclipse(k: Kit): void {
-  const at: V = [0, 1.45, 0.36]
+  const at: V = [0, 1.93, 0.14]
   // the black sun: a dark disc, a burning rim, a crown of rays that turns
-  k.piece({ bone: 'spine_03', at, from: 4, upright: 0.8, move: (o, s) => turnZ(o, -s.t * (0.25 + s.hit * 1.6 + s.wind * 2.4)) })
-  k.card({ face: [0, 0, 1], size: 2.1, c: 0xff8a3a, power: 0.45 })
+  k.piece({ bone: 'Head', at, from: 4, upright: 0.8, move: (o, s) => turnZ(o, -s.t * (0.25 + s.hit * 1.6 + s.wind * 2.4)) })
+  k.card({ face: [0, 0, 1], size: 1.05, c: 0xff8a3a, power: 0.45 })
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2, d: V = [Math.cos(a), Math.sin(a), 0], long = i % 2 === 0
-    k.leaf({ at: [d[0] * 0.42, d[1] * 0.42, 0.015], dir: d, face: [0, 0, 1], len: long ? 0.34 : 0.17, w: long ? 0.1 : 0.08, thick: 0.25, prof: 'flame', sweep: 0.2, c: [SUN, EMBER, ROSE, PLUM], kind: 'glow', ink: false, segs: 5 })
+    k.leaf({ at: [d[0] * 0.203, d[1] * 0.203, 0.012], dir: d, face: [0, 0, 1], len: long ? 0.19 : 0.09, w: long ? 0.052 : 0.042, thick: 0.25, prof: 'flame', sweep: 0.2, c: [SUN, EMBER, ROSE, PLUM], kind: 'glow', ink: false, segs: 5 })
   }
-  k.piece({ bone: 'spine_03', at, from: 4, upright: 0.8, delay: 0.06, move: (o, s) => o.s.setScalar(1 + Math.sin(s.t * 2.2) * 0.02 + s.wind * 0.12) })
-  k.chunk({ size: [0.42, 0.42, 0.03], rough: 0, detail: 2, flat: false, c: [BLACK, BLACK, NIGHT] })
-  k.ring({ axis: [0, 0, 1], r: 0.425, tube: 0.02, c: 0xfff0c0, kind: 'glow' })
+  k.piece({ bone: 'Head', at, from: 4, upright: 0.8, delay: 0.06, move: (o, s) => o.s.setScalar(1 + Math.sin(s.t * 2.2) * 0.02 + s.wind * 0.12) })
+  k.chunk({ size: [0.205, 0.205, 0.018], rough: 0, detail: 2, flat: false, c: [BLACK, BLACK, NIGHT] })
+  k.ring({ axis: [0, 0, 1], r: 0.207, tube: 0.011, c: 0xfff0c0, kind: 'glow' })
   // horns and a high crown
   k.piece({ bone: 'Head', at: [0, 1.56, 0], from: 4, delay: 0.1 })
   both(x => {
@@ -90,8 +93,7 @@ function eclipse(k: Kit): void {
   ;[-2, -1, 0, 1, 2].forEach(i => {
     const len = 1.35 - Math.abs(i) * 0.14
     const c = k.chain({ bone: 'pelvis', at: [i * 0.065, 0.95, 0.1], dir: [i * 0.28, -0.35, 1], len, n: 5, from: 4, stiff: 0.24, grav: 3, wave: 0.4, level: 0.3 })
-    k.leaf({ dir: c.dir, face: [i * 0.2, 1, 0.35], len: len * 1.04, w: 0.25, thick: 0.04, prof: 'band', c: [PLUM, VIOLET, EMBER, SUN], kind: 'glow', ink: false, on: c })
-    k.leaf({ dir: c.dir, face: [i * 0.2, 1, 0.35], len, w: 0.215, thick: 0.12, prof: 'band', c: [BLACK, NIGHT, NIGHT, PLUM], on: c })
+    k.leaf({ dir: c.dir, face: [i * 0.2, 1, 0.35], len, w: 0.215, thick: 0.12, prof: 'lock', c: [BLACK, NIGHT, NIGHT, PLUM, ROSE, EMBER, SUN], on: c, segs: 12 })
   })
 }
 
@@ -105,6 +107,7 @@ export const umbraForm: FormBuilder = {
   build: k => {
     dusk(k)
     nightshade(k)
+    buds(k)
     moonwing(k)
     eclipse(k)
   },

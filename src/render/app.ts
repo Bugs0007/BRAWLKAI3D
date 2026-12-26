@@ -498,6 +498,9 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     return out.set(p.x + (f.pos.x - p.x) * alpha, p.y + (f.pos.y - p.y) * alpha, p.z + (f.pos.z - p.z) * alpha)
   }
   const floorAt = (x: number, z: number): number => terrainAt(world.geo.hf, x, z)?.h ?? -60
+  // a fighter who is thrown to another island shouts, and his voice flies with him (char/panic.ts)
+  const cryPos = new THREE.Vector3()
+  views.onCry = (i, line) => sound.cry(i, line, drawnAt(i, cryPos), views.headless === i)
   let acc = 0
   let viewTick = 0
   let last = performance.now()
@@ -759,6 +762,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
       if (cview.shake > 0.05) rig.shake(cview.shake * dt * 4)
     }
+
+    for (let i = 0; i < world.fighters.length; i++) if (views.fearOf(i)) sound.cryAt(i, drawnAt(i, cryPos), views.headless === i)
 
     if (me) {
       playHud.update(me, world.profiles[me.hero]!, now)

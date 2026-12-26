@@ -27,6 +27,7 @@ export class Pov {
   /** he flies and cannot steer: tumble() has the view */
   private thrown = false
   private t = 0
+  private wide = 0
   private readonly skull = new THREE.Quaternion()
   private readonly view = new THREE.Quaternion()
   private readonly axis = new THREE.Vector3()
@@ -154,7 +155,16 @@ export class Pov {
     // --- his will
     const o = this.foe(w, f), k = f.crit === SKY && f.arc.t > 0 ? f.arc.n / f.arc.t : 0
     let will = 0
-    if (f.crit !== LIE) {
+    const fear = this.views.fearOf(f.id)
+    if (fear) {
+      // afraid: the eyes jump. The enemy, the drop below, his own hands that hold nothing, the place where he will crash
+      const d = this.dir.set(0, 0, 0), g = fear.look
+      if (g === 'foe' && o) seen(o.id, d).sub(at)
+      else if (g === 'hands' && this.views.handsOf(f.id, d)) d.sub(X.setFromMatrixPosition(this.head))
+      else if (g === 'down') d.set(this.fwd.x, -1.1, this.fwd.z)
+      else if (g === 'crash') d.set(f.vel.x, f.vel.y - 0.12 * Math.hypot(f.vel.x, f.vel.z), f.vel.z)
+      if (d.lengthSq() > 1e-4) this.turnTo(d.normalize(), fear.wish)
+    } else if (f.crit !== LIE) {
       const land = Math.max(0, Math.min(1, (k - 0.66) / 0.16))
       if (o) {
         seen(o.id, this.dir).sub(at)
@@ -170,12 +180,12 @@ export class Pov {
     const p = Math.asin(Math.max(-1, Math.min(1, this.fwd.y))), pitch = Math.max(-1.2, Math.min(1.2, p)), flat = Math.hypot(this.fwd.x, this.fwd.z)
     const yaw = flat > 0.12 ? Math.atan2(-this.fwd.x, -this.fwd.z) : this.yaw
     this.right.set(Math.cos(yaw), 0, -Math.sin(yaw))
-    const lean = -Math.asin(Math.max(-1, Math.min(1, this.up.dot(this.right)))), roll = Math.max(-0.6, Math.min(0.6, lean * 0.7))
+    const lean = -Math.asin(Math.max(-1, Math.min(1, this.up.dot(this.right)))), roll = Math.max(-0.6, Math.min(0.6, lean * (fear ? 0.55 : 0.7)))
     Q.setFromEuler(E.set(pitch, yaw, roll, 'YXZ'))
     if (first) this.view.copy(Q)
     else {
       // as quick as a head that is thrown about, not quicker. Quick in the blow and in the crash, slow in the long middle
-      const top = f.crit === SKY ? 1.05 + 2.9 * Math.max(0, 1 - this.t / 0.5) + 1.0 * Math.max(0, (k - 0.66) / 0.34) : 2.6
+      const top = f.crit === SKY ? (fear ? 1.45 : 1.05) + 2.9 * Math.max(0, 1 - this.t / 0.5) + 1.0 * Math.max(0, (k - 0.66) / 0.34) : 2.6
       const a = this.view.angleTo(Q), go = Math.min(a * near(0.13, dt), top * dt)
       if (a > 1e-4) this.view.slerp(Q, go / a)
     }
@@ -188,6 +198,8 @@ export class Pov {
     else this.off.lerp(this.eye, near(0.08, dt))
     this.fwd.set(0, 0, -1).applyQuaternion(this.view)
     this.eye.copy(at).add(this.off).addScaledVector(this.fwd, 0.10 * s).addScaledVector(this.up.set(0, 1, 0).applyQuaternion(this.view), 0.07 * s)
+    // he breathes fast
+    if (fear) this.eye.y += 0.012 * Math.sin(this.t * 17) * (1 - fear.cry)
     // the chin is on the chest: his own body would fill the picture. The lens rises over it, only as far as it must
     let shut = 0
     if (this.views.chestOf(f.id, this.dir)) {
@@ -204,7 +216,9 @@ export class Pov {
     const n = Math.min(1, Math.hypot(f.vel.x, f.vel.y, f.vel.z) / 60) * (f.crit === LIE ? 0 : 1)
     cam.quaternion.copy(this.view).multiply(Q.setFromEuler(E.set(0.003 * n * Math.sin(this.t * 31), 0.003 * n * Math.sin(this.t * 24 + 1), 0.005 * n * Math.sin(this.t * 19 + 2), 'YXZ')))
     cam.near = 0.10
-    cam.fov = FOV + 8 * n
+    // fear opens the eyes
+    this.wide += ((fear ? 5 + 3 * fear.cry : 0) - this.wide) * near(0.12, dt)
+    cam.fov = FOV + 8 * n + this.wide
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     this.roll = roll

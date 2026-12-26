@@ -29,7 +29,7 @@ export async function watch(setup: WorldSetup, sec: number, replay = false, each
   let r = (setup.seed ?? 1) * 7919
   const rnd = (): number => (r = (r * 16807) % 2147483647) / 2147483647
   const rig = new CameraRig(16 / 9), cam = rig.camera
-  const pov = new Pov(rig, { headless: -1, sizeOf: () => 1, headOf: () => false, chestOf: () => false, lensAt: () => {} } as never)
+  const pov = new Pov(rig, { headless: -1, sizeOf: () => 1, headOf: () => false, chestOf: () => false, fearOf: () => null, handsOf: () => null, lensAt: () => {} } as never)
   const d = replay ? await playTape({ setup, hash: '', ticks: 12 * 3600 - 300 }).then(tp => new Cine(tp, writeScript(tp, 'full'))) : new Director(rnd)
   const cine = replay ? (d as Cine) : null
   const dive = new Dive()

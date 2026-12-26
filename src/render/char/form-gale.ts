@@ -1,6 +1,8 @@
 // GALE in his four forms. 1 TAILWIND: rings and tails of wind. 2 STORMCALLER: thunder bands, floating shoulder blades.
 // 3 SKYWING: wings of long wind blades, the scarf is a stream. 4 TEMPEST KING: storm halo, clouds, violet lightning, long hair.
-import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V, plumage } from './form-look'
+import { both, turnX, turnY, turnZ, type FormBuilder, type Kit, type V } from './form-look'
+import { hairdo } from './form-hair'
+import { realWing } from './form-wing'
 
 const MIST = 0xe8fbff, AIR = 0x9fe6f6, SKY = 0x4fb4e8, DEEP = 0x1c4fa8, NIGHT = 0x1a2350, VOLT = 0xffe45a, SPARK = 0xbfd4ff
 const VIOLET = 0x7a4cff, LILAC = 0xc9b0ff, STORM = 0x4a4a78, WHITE = 0xf4f0ff
@@ -15,20 +17,14 @@ function wind(k: Kit): void {
       k.ring({ axis: [0.2, 1, i ? 0.25 : -0.25], r: 0.135 - i * 0.015, tube: 0.019, squash: 1.5, from: 0, to: 235, c: [SKY, AIR, MIST], kind: 'glow' })
     })
     // coat tails of wind, always lifted
-    const c = k.chain({ bone: 'pelvis', at: [0.1 * x, 0.9, 0.1], dir: [0.42 * x, 0.12, 1], len: 0.72, n: 4, from: 1, to: 2, stiff: 0.34, grav: 0, wave: 0.5, level: 0.6 })
-    k.leaf({ dir: c.dir, face: [0.3 * x, 1, 0], len: c.len, w: 0.2, thick: 0.1, prof: [0.3, 0.75, 1, 0.95, 0.8, 0.55, 0.3, 0], bend: 0.18, c: [DEEP, SKY, AIR, MIST], kind: 'glass', flat: false, flutter: 0.03, on: c })
+    const c = k.chain({ bone: 'pelvis', at: [0.1 * x, 0.9, 0.1], dir: [0.35 * x, -0.75, 0.8], len: 0.7, n: 4, from: 1, to: 2, stiff: 0.34, grav: 1, wave: 0.4, level: 0.6 })
+    k.leaf({ dir: c.dir, face: [0.3 * x, 0.4, 1], len: c.len, w: 0.26, thick: 0.1, prof: [0.6, 0.9, 1, 0.95, 0.85, 0.65, 0.36, 0], bend: 0.18, c: [DEEP, SKY, AIR, MIST], kind: 'glass', flat: false, flutter: 0.03, on: c })
   })
   hair(k, 1, 3, [0xdfe8ff, MIST, AIR], 0.9)
 }
 
-const LOCKS: [V, V, number, number][] = [
-  [[0, 0.2, 0], [0.1, 1, 0.45], 0.46, 0.2], [[0.065, 0.19, 0], [0.62, 1, 0.3], 0.36, 0.17], [[-0.065, 0.19, 0], [-0.62, 1, 0.3], 0.39, 0.17],
-  [[0.03, 0.17, 0.07], [0.22, 0.8, 0.9], 0.47, 0.2], [[-0.05, 0.14, 0.08], [-0.45, 0.6, 1], 0.42, 0.19], [[0.08, 0.13, 0.06], [0.8, 0.5, 0.9], 0.36, 0.17], [[0, 0.09, 0.09], [0.1, 0.2, 1], 0.36, 0.19],
-]
-function hair(k: Kit, from: number, to: number, c: readonly number[], size: number): void {
-  k.piece({ bone: 'Head', at: [0, 1.4, 0], from, to, move: (o, s) => turnX(o, s.run * 0.4) })
-  for (const [at, dir, len, w] of LOCKS) k.leaf({ at, dir, face: [0, -dir[2], dir[1]], len: len * size * 0.92, w: w * size * 1.3, thick: 0.34, prof: [0.8, 1, 0.98, 0.86, 0.66, 0.4, 0.18, 0], bend: -0.18, sweep: at[0] * -2, c, flutter: 0.03, segs: 5 })
-}
+/** Hair that the wind takes: swept back, fine at the ends. */
+const hair = (k: Kit, from: number, to: number, c: readonly number[], size: number): void => hairdo(k, { from, to, c, size: size * 0.86, wide: 1.12, up: 0.28, back: 0.62, bend: -0.2, thick: 0.4 })
 
 function stormcaller(k: Kit): void {
   const band = (axis: V, r: number): void => {
@@ -43,56 +39,50 @@ function stormcaller(k: Kit): void {
     k.leaf({ at: [0, 0.055, 0], dir: [-x, 0.5, 0], face: [0, 0, 1], len: 0.17, w: 0.06, thick: 0.4, prof: 'shard', c: [NIGHT, DEEP, VOLT], flat: true })
     k.piece({ bone: `calf_${s}`, at: [0.098 * x, 0.14, 0.004], from: 2, delay: 0.14 })
     band([0, 1, 0], 0.068)
-    // two blades float over each shoulder
-    ;[0, 1].forEach(i => {
-      k.piece({ bone: 'spine_03', at: [(0.27 + i * 0.05) * x, 1.4 - i * 0.13, 0.06 + i * 0.05], from: 2, to: 2, delay: 0.12 + i * 0.06, move: (o, st) => {
-        o.p.y = Math.sin(st.t * 2.3 + i * 1.4 + x) * 0.018 + st.wind * 0.05
-        o.p.x = x * st.hit * 0.05
-        turnZ(o, x * (0.06 * Math.sin(st.t * 1.7 + i) + st.hit * 0.25))
-      } })
-      k.leaf({ at: [-0.12 * x, -0.05, 0], dir: [x, 0.95 - i * 0.75, 0.25], face: [-0.7 * x, 1, 0], len: 0.44 - i * 0.07, w: 0.15, thick: 0.24, prof: 'shard', bend: 0.2, c: [NIGHT, DEEP, SKY, MIST], flat: true })
-      k.leaf({ at: [-0.09 * x, -0.022, 0], dir: [x, 0.95 - i * 0.75, 0.25], face: [-0.7 * x, 1, 0], len: 0.33 - i * 0.06, w: 0.035, thick: 0.6, prof: 'blade', bend: 0.2, c: [VOLT, 0xfff6c0], kind: 'glow', ink: false })
-      k.strip({ at: [-0.1 * x, -0.09, 0], dir: [x, 0.95 - i * 0.75, 0.25], face: [0, 0.3, 1], len: 0.5, w: 0.22, prof: [1, 1], c: [VOLT, SPARK], kind: 'bolt' })
-    })
+    // shoulder guards of the thunder: two dark plates with a line of light, and a short horn that sends arcs
+    k.piece({ bone: `clavicle_${s}`, at: [0.12 * x, 1.27, 0.01], from: 2, delay: 0.12 })
+    for (const [dx, dy, r, len] of [[0.09, -0.015, 0.092, 0.125], [0.02, 0.012, 0.102, 0.12]] as const) {
+      k.plate({ at: [dx * x, dy, 0], dir: [x, -0.3, 0], out: [0.3 * x, 1, 0], r: [r, r * 0.95], len, arc: 210, thick: 0.016, c: [NIGHT, DEEP], prof: [0.6, 0.86, 1, 1, 0.9] })
+      k.plate({ at: [(dx + len * 0.86) * x, dy - len * 0.26, 0], dir: [x, -0.3, 0], out: [0.3 * x, 1, 0], r: [r * 0.97, r * 0.98], len: 0.018, arc: 204, thick: 0.02, c: VOLT, kind: 'glow', prof: [0.95, 0.95] })
+    }
+    k.leaf({ at: [0.03 * x, 0.105, 0.01], dir: [0.5 * x, 0.8, 0.5], face: [-0.8 * x, 0.5, 0], len: 0.17, w: 0.085, thick: 0.5, prof: 'lock', bend: -0.2, c: [NIGHT, DEEP, SKY, MIST] })
+    k.strip({ at: [0.05 * x, 0.1, 0], dir: [x, 0.8, 0.25], face: [0, 0.3, 1], len: 0.42, w: 0.2, prof: [1, 1], c: [VOLT, SPARK], kind: 'bolt' })
     k.piece({ bone: `lowerarm_${s}`, at: [0.37 * x, 1.245, 0], from: 2 })
     k.strip({ at: [0, 0.03, 0], dir: [x, 0, 0], face: [0, 0, 1], len: 0.34, w: 0.26, prof: [1, 1], c: [SPARK], kind: 'bolt' })
   })
 }
 
 function skywing(k: Kit): void {
-  k.wing({
-    at: [0.075, 1.2, 0.13], from: 3, to: 3, arm: [0.23, 0.25], open: [48, 4], shut: [58, 0], small: 0.8, back: [14, 34], beat: 34,
-    bones: (part, x) => k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: part ? 0.29 : 0.27, w: 0.075, thick: 0.7, prof: 'shard', c: [DEEP, SKY], flat: true }),
-    feathers: plumage({ len: 0.98, w: 0.2, long: 7, arm: 5, cover: 7, fan: [50, -30] }).map(f => ({
-      ...f,
-      draw: (x: 1 | -1) => {
-        const top = f.row === 'cover'
-        k.leaf({ dir: [x, 0, 0], face: [0, 0, 1], len: f.len, w: f.w, thick: 0.1, prof: top ? 'scale' : 'feather', bend: 0.08, sweep: -0.16, c: top ? [MIST, AIR, SKY] : [DEEP, SKY, AIR, MIST], kind: 'glass', segs: top ? 4 : 6 })
-      },
-    })),
+  // a falcon: long narrow hands, white with the sky in the ends
+  realWing(k, {
+    from: 3, to: 3, len: 1.42, w: 0.165, count: [9, 8, 3], arm: [0.23, 0.38, 0.26], open: [58, 32, 8], back: [28, 2, 24], fan: [34, -60], inner: 0.42, beat: 36, flesh: 0x9fc0dc,
+    hand: { c: [0x7fb4dc, 0xd8f0ff, 0xffffff, 0x9fdcf8, SKY, DEEP], vane: 'swift', shaft: 0x6aa8d8 },
+    mid: { c: [0x86b8dc, 0xe4f6ff, 0xffffff, AIR, SKY] },
+    cover: [{ c: [0x9cc6e4, 0xe8f8ff, 0xffffff] }, { c: [0x8ab8dc, 0xd4eefc, 0xf4fcff] }, { c: [SKY, 0x9ad8f4, 0xdcf4ff] }],
   })
   // the scarf is a stream of wind
-  const c = k.chain({ bone: 'neck_01', at: [0.08, 1.3, 0.09], dir: [0.3, 0.05, 1], len: 1.7, n: 8, from: 3, to: 4, stiff: 0.22, grav: 0.3, wave: 0.55, level: 0.8 })
-  k.leaf({ dir: c.dir, face: [0.2, 1, 0.1], len: c.len, w: 0.16, thick: 0.1, prof: [0.45, 0.7, 0.9, 1, 0.9, 0.72, 0.42, 0], c: [DEEP, SKY, AIR, MIST], kind: 'glass', flat: false, flutter: 0.03, on: c })
+  const c = k.chain({ bone: 'neck_01', at: [0.08, 1.3, 0.09], dir: [0.3, 0.05, 1], len: 1.25, n: 7, from: 3, to: 3, stiff: 0.22, grav: 0.3, wave: 0.55, level: 0.8 })
+  k.leaf({ dir: c.dir, face: [0.2, 1, 0.1], len: c.len, w: 0.10, thick: 0.1, prof: [0.45, 0.7, 0.9, 1, 0.9, 0.72, 0.42, 0], c: [DEEP, SKY, AIR, MIST], kind: 'glass', flat: false, flutter: 0.03, on: c })
 }
 
 function tempest(k: Kit): void {
-  const at: V = [0, 1.36, 0.28]
-  // halo: a ring, six curved blades that turn, small ticks that turn back
-  k.piece({ bone: 'spine_03', at, from: 4, upright: 0.6, move: (o, s) => turnZ(o, -s.t * (0.9 + s.hit * 3 + s.wind * 4)) })
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2, d: V = [Math.cos(a), Math.sin(a), 0]
-    k.leaf({ at: [d[0] * 0.33, d[1] * 0.33, 0], dir: [d[0] + d[1] * 0.55, d[1] - d[0] * 0.55, 0], face: [0, 0, 1], len: 0.46, w: 0.14, thick: 0.2, prof: 'shard', sweep: 0.3, c: [NIGHT, VIOLET, LILAC, WHITE], kind: 'glass', segs: 5 })
-  }
-  k.piece({ bone: 'spine_03', at, from: 4, upright: 0.6, delay: 0.08, move: (o, s) => turnZ(o, s.t * 0.6) })
-  k.ring({ axis: [0, 0, 1], r: 0.34, tube: 0.025, c: NIGHT, squash: 0.8 })
-  k.ring({ axis: [0, 0, 1], r: 0.3, tube: 0.011, c: LILAC, kind: 'glow' })
-  for (let i = 0; i < 4; i++) k.ring({ axis: [0, 0, 1], r: 0.235, tube: 0.012, from: i * 90, to: i * 90 + 55, c: VOLT, kind: 'glow' })
-  k.card({ face: [0, 0, 1], size: 1.2, c: 0x6a48ff, power: 0.5 })
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2
-    k.strip({ at: [Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.03], dir: [Math.cos(a + 1.9), Math.sin(a + 1.9), 0], face: [0, 0, 1], len: 0.52, w: 0.32, prof: [1, 1], c: [LILAC], kind: 'bolt' })
-  }
+  // the storm falcon: night at the shoulder, violet light at the ends, lightning along the longest feathers
+  realWing(k, {
+    from: 4, len: 1.55, w: 0.19, count: [9, 8, 3], arm: [0.25, 0.42, 0.28], open: [60, 34, 10], back: [28, 2, 26], fan: [38, -60], inner: 0.45, beat: 34, delay: 0.1, flesh: NIGHT,
+    hand: { c: [NIGHT, 0x2c2a78, 0x5a40d8, VIOLET, LILAC, WHITE], vane: 'swift', shaft: LILAC },
+    mid: { c: [NIGHT, 0x2a2a70, 0x4c3cc0, 0x8a68ff] },
+    cover: [{ c: [NIGHT, 0x30306e, STORM] }, { c: [0x141a40, 0x2c2e66, 0x6a68a8] }, { c: [0x141a40, 0x3a3a7a, 0x9a98d0] }],
+    tip: (x, i, len) => {
+      if (i < 9 && i % 3 === 1) k.strip({ at: [0.05 * x, 0, 0.03], dir: [x, 0, 0], face: [0, 0, 1], len: len * 1.05, w: 0.26, prof: [1, 1], c: [LILAC], kind: 'bolt' })
+    },
+  })
+  // the crown of the storm: a thin broken ring behind his head that turns with sparks
+  const at: V = [0, 1.55, 0.2]
+  k.piece({ bone: 'Head', at, from: 4, upright: 0.7, move: (o, s) => turnZ(o, -s.t * (0.7 + s.hit * 3 + s.wind * 4)) })
+  for (let i = 0; i < 3; i++) k.ring({ axis: [0, 0, 1], r: 0.29, tube: 0.02, squash: 0.6, from: i * 120, to: i * 120 + 92, c: [NIGHT, VIOLET, LILAC], kind: 'glow' })
+  k.piece({ bone: 'Head', at, from: 4, upright: 0.7, delay: 0.08, move: (o, s) => turnZ(o, s.t * 0.9) })
+  for (let i = 0; i < 4; i++) k.ring({ axis: [0, 0, 1], r: 0.235, tube: 0.008, from: i * 90, to: i * 90 + 50, c: VOLT, kind: 'glow' })
+  k.card({ face: [0, 0, 1], size: 1.0, c: 0x6a48ff, power: 0.4 })
   // small thunder clouds at the hips
   both(x => {
     k.piece({ bone: 'pelvis', at: [0.42 * x, 0.92, 0.2], from: 4, delay: 0.16, move: (o, s) => {

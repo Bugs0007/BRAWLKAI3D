@@ -533,6 +533,47 @@ class Sound {
     src.onended = () => g.disconnect()
     return true
   }
+  /** the fighter who shouts now, and his voice: it flies with him */
+  private readonly cries = new Map<number, { src: AudioBufferSourceNode; g: GainNode; pan: StereoPannerNode; air: BiquadFilterNode }>()
+  /**
+   * A fighter who is thrown to another island shouts (render/char/panic.ts). null: it is over, the crash takes his breath away.
+   * own: we look through his eyes, so it is our own voice.
+   */
+  cry(id: number, line: string | null, p: { x: number; y: number; z: number }, own: boolean): void {
+    const s = this.ready(), was = this.cries.get(id)
+    if (was && s) {
+      was.g.gain.setTargetAtTime(0, s.ctx.currentTime, 0.025)
+      was.src.stop(s.ctx.currentTime + 0.15)
+      this.cries.delete(id)
+    }
+    const b = line ? bufferOf(line) : undefined, t0 = line ? take(line) : undefined
+    if (!s || !this.game || !b || !t0) return
+    const c = s.ctx, src = c.createBufferSource(), g = c.createGain(), pan = c.createStereoPanner(), air = c.createBiquadFilter()
+    src.buffer = b
+    src.playbackRate.value = 0.97 + Math.random() * 0.06
+    g.gain.value = 0
+    air.type = 'lowpass'
+    src.connect(air).connect(g).connect(pan).connect(this.fx)
+    const v = { src, g, pan, air }
+    this.cries.set(id, v)
+    this.cryAt(id, p, own, 0.012)
+    src.start(c.currentTime + 0.005, t0[1], t0[3])
+    src.onended = () => {
+      pan.disconnect()
+      if (this.cries.get(id) === v) this.cries.delete(id)
+    }
+  }
+  /** Every frame: the voice is where he is now. */
+  cryAt(id: number, p: { x: number; y: number; z: number }, own: boolean, soft = 0.05): void {
+    const v = this.cries.get(id), c = this.synth?.ctx
+    if (!v || !c) return
+    const dx = p.x - this.lx, dz = p.z - this.lz, d = own ? 0 : Math.hypot(dx, p.y - this.ly, dz), t = c.currentTime
+    v.g.gain.setTargetAtTime(own ? 0.62 : 0.7 / (1 + (d / 16) ** 1.4), t, soft)
+    v.pan.pan.setTargetAtTime(d > 0.5 ? Math.max(-0.8, Math.min(0.8, (dx * this.rx + dz * this.rz) / d)) : 0, t, soft)
+    // the far air takes the sharp part away
+    v.air.frequency.setTargetAtTime(own ? 9000 : Math.max(900, 9000 / (1 + d / 28)), t, soft)
+  }
+
   /** The arena shouts. */
   crowd(v: number, at = 0): void {
     const s = this.ready(), b = bufferOf('crowd'), c0 = take('crowd')

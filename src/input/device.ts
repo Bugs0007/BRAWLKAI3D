@@ -53,10 +53,12 @@ export type InputSettings = {
   glow: boolean
   /** slow motion and the camera go to a fighter who is knocked out or comes back */
   keyCam: boolean
+  /** a fighter who is thrown to another island is afraid: he fights for balance and shouts */
+  fear: boolean
 }
 
 const KEY = 'bk3d.input'
-const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false, autoLock: false, shake: 0.5, headHealth: false, glow: true, keyCam: true }
+const DEFAULTS: InputSettings = { stick: 0.5, touch: 0.5, aimHelp: true, rumble: true, invertY: false, autoLock: false, shake: 0.5, headHealth: false, glow: true, keyCam: true, fear: true }
 
 function load(): InputSettings {
   try {
@@ -67,6 +69,11 @@ function load(): InputSettings {
 }
 
 export const inputSettings: InputSettings = load()
+// to compare the two flights: ?fear=0 (calm), ?fear=1. Not stored
+if (typeof location !== 'undefined') {
+  const v = new URLSearchParams(location.search).get('fear')
+  if (v !== null) inputSettings.fear = v !== '0'
+}
 
 export function saveInput(change: Partial<InputSettings>): void {
   Object.assign(inputSettings, change)

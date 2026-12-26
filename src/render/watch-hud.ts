@@ -209,7 +209,7 @@ export class WatchHud implements MatchHud {
       film.classList.toggle('on', !off)
     })
     film.classList.toggle('on', localStorageGet('watch.film') !== '0')
-    for (const [name, tip, key] of [['HEART', 'A light at the heart of every fighter: you find him in smoke', 'glow']] as const) {
+    for (const [name, tip, key] of [['HEART', 'A light at the heart of every fighter: you find him in smoke', 'glow'], ['FEAR', 'Thrown to another island: he fights for balance and shouts', 'fear']] as const) {
       const b = this.button(s, name, tip, () => {
         saveInput({ [key]: !inputSettings[key] })
         b.classList.toggle('on', inputSettings[key])
