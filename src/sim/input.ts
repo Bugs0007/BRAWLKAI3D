@@ -16,8 +16,8 @@ export const BTN = {
   SPECIAL: 1024, // V (chord special; the element dragon)
   ART1: 2048, // 1 attack skill
   ART2: 4096, // 2 attack skill
-  WARD1: 8192, // 3 defence skill
-  WARD2: 16384, // 4 defence skill
+  WARD1: 8192, // 3 attack skill
+  WARD2: 16384, // 4 attack skill
   POWER: 32768, // T: transform when the power bar is full
 } as const
 

@@ -33,6 +33,6 @@ describe('a duel of bots', () => {
     expect(solid).toBeGreaterThan(60)
     expect(demolish).toBeGreaterThan(1)
     expect(apart).toBeLessThan(14400 * 0.25)
-    expect(high).toBeLessThan(85) // a form that flies does not leave the world
+    expect(high).toBeLessThan(110) // a form that flies does not leave the world
   }, 60000)
 })

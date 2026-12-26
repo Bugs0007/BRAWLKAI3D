@@ -14,17 +14,21 @@ import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
 import { blowAway, CRIT, rollCrit } from './crit'
 import { duelSpot } from '../level/nav'
-import { gather, plunge, REBIRTH } from './rebirth'
+import { gather, plunge, REBIRTH, rescue } from './rebirth'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { coiled } from '../abilities/dragon'
 import { SHIFT_STATES } from '../movement/flow'
 import { comboDmg, comboStun, comboTick } from './breakout'
 import { THROW, WEIGHT, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/throw'
+import { knockedOut, ROYALE } from '../rules'
 import { flare } from './boom'
+import { FROM, tally } from './tally'
 import { grabTick, startGrab } from './grab'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
-import { dmgMul, dodgeChance, formLevel, kbMul, layerOf, maxFormHp, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
+import { dmgMul, dodgeChance, formLevel, kbMul, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
 
+/** So many light blows does a fighter stand while he builds up a skill. */
+const STEADY = 3
 export type Proj = { id: number; owner: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; speed: number; born: number; dmg: number; kb: number; charge: number }
 export type Orb = { x: number; y: number; z: number; on: boolean }
 
@@ -321,7 +325,7 @@ function shoot(w: World, f: Fighter, i: Intent): void {
 }
 
 /** Apply a hit. Handles guard, armour, form health, stagger, knockback, hit stop, KO. */
-export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number, kz: number, kb: number, up: number, stagger: number, hitstop: number, heavy: boolean): void {
+export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number, kz: number, kb: number, up: number, stagger: number, hitstop: number, heavy: boolean, /** a skill, not a fist */ art = false): void {
   let dmg = dmgIn * dmgMul(a) * (a.clone > 0 ? a.cloneDmg : 1)
   kb *= kbMul(a)
   const dodge = dodgeChance(t)
@@ -381,7 +385,14 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     heavy = true // no armour holds this
   }
   const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE || t.act === ACT.ATTACK) && !heavy
-  if (armoured) {
+  // light blows and skills do not stop an attack that he builds up: they hurt, but his skill comes. What stops it: heavy blows,
+  // what throws him up, a grab, a critical hit
+  const steady = !crit && (art ? up < LAUNCH.upMin : !heavy) && t.act === ACT.CAST && (t.castI === -1 || t.leapT > 0) && t.steadyN < (t.leapT > 0 ? STEADY * 3 : STEADY)
+  if (steady) {
+    t.steadyN += 1
+    kb *= 0.2
+    up = 0
+  } else if (armoured) {
     t.poise -= dmg // armour wears off; a hit bigger than what is left staggers
     kb *= 0.3
     up = 0
@@ -398,7 +409,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     t.lightBuf = false
     breakAttack(t)
   }
-  if (!armoured && a !== t && (kx !== 0 || kz !== 0)) {
+  if (!armoured && !steady && a !== t && (kx !== 0 || kz !== 0)) {
     // a fighter who is hit looks at the one who hits him, never away (stepFighter holds this while he is helpless)
     const ex = a.pos.x - t.pos.x, ez = a.pos.z - t.pos.z
     if (ex * ex + ez * ez > 0.04) t.facing = atan2(-ex, -ez)
@@ -431,9 +442,8 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
 /** Damage from an impact (splat, body hit, debris). Credits the last attacker for kills. */
 export function impactHurt(w: World, t: Fighter, dmg: number): void {
   if (dmg <= 0 || t.act === ACT.DEAD || (t.invuln > 0 && t.crit === 0)) return
-  const take = Math.min(t.formHp, dmg)
-  t.formHp -= take
-  t.hp -= dmg - take
+  tally.on?.(t.lastHitBy, t.id, FROM.world, dmg)
+  t.hp -= dmg
   if (t.hp <= 0) ko(w, t, false)
 }
 
@@ -475,13 +485,9 @@ function applyDamage(w: World, a: Fighter, t: Fighter, dmg: number): void {
   }
   if (a !== t) addPower(a, dmg * POWER.deal)
   addPower(t, dmg * POWER.take)
-  const before = formOf(t)
-  const take = Math.min(t.formHp, dmg)
-  t.formHp -= take
-  t.hp -= dmg - take
+  t.hp -= dmg
   t.lastHitBy = a.id
   t.lastHitT = ticks(C.ringout_credit_time)
-  if (before > formOf(t)) emit(w, 'formbreak', t, formOf(t))
   if (t.hp <= 0) ko(w, t, false)
 }
 
@@ -490,6 +496,7 @@ export function hurtBy(w: World, a: Fighter, t: Fighter, dmg: number): void {
   dmg *= comboDmg(t) * (1 - (t.dfT > 0 ? t.dfReduce : 0)) * (1 - (formDef(t)?.reduce ?? 0)) * (t.bT > 0 && t.bReduce > 0 ? 1 - t.bReduce : 1)
   t.lastHitBy = a.id
   applyDamage(w, a, t, dmg)
+  tally.on?.(a.id, t.id, FROM.grab, dmg)
   emit(w, 'hit', t, dmg)
   w.events.push({ kind: 'hitfx', f: t.id, x: (t.pos.x + a.pos.x) / 2, y: t.pos.y + 1.15, z: (t.pos.z + a.pos.z) / 2, a: dmg, src: a.id })
 }
@@ -511,10 +518,9 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
   t.respawnT = ticks(C.respawn_time)
   t.deaths += 1
   t.power *= POWER.keep
-  t.formHp = 0
   t.kbT = 0
   if (t.lastHitBy >= 0 && t.lastHitT > 0) {
-    const k = w.fighters[t.lastHitBy]
+    const by = w.fighters[t.lastHitBy], k = by && by.clone > 0 ? w.fighters[by.owner] : by // a shadow fights for its owner
     if (k && k !== t) {
       k.kills += 1
       if (w.killLimit > 0 && w.winner < 0) {
@@ -526,6 +532,10 @@ function ko(w: World, t: Fighter, ringout: boolean): void {
         }
       }
     }
+  }
+  {
+    const by = t.lastHitBy >= 0 && t.lastHitT > 0 ? w.fighters[t.lastHitBy] : undefined
+    knockedOut(w, t, by && by.clone > 0 ? w.fighters[by.owner] : by)
   }
   // the body flies on (physics, no input) until he comes back. The hit that follows gives the direction
   t.corpse = ringout ? 0 : 1
@@ -575,7 +585,10 @@ export function startBody(t: Fighter): void {
 
 /** After movement: ring-out check, respawn timer. Returns true while the fighter is out of play. */
 export function combatPost(w: World, f: Fighter, fallsBefore: number): void {
-  if (f.born === 2 && f.state !== 'pound' && f.dive === 0) f.born = 0
+  if (f.born === 2) {
+    if (f.state !== 'pound' && f.dive === 0) f.born = 0
+    else rescue(f)
+  }
   if (f.falls !== fallsBefore && f.act !== ACT.DEAD) {
     f.invuln = 0
     ko(w, f, true)
@@ -585,6 +598,12 @@ export function combatPost(w: World, f: Fighter, fallsBefore: number): void {
 /** Dead fighters wait here instead of moving. */
 export function deadTick(w: World, f: Fighter): void {
   if (w.winner >= 0 && f.corpse > 0) return // the match is over: he stays down
+  if (f.respawnT > 1e8) {
+    // out for good (battle royale, survival): the body goes after some seconds
+    f.actT += 1
+    if (f.actT > 260) f.corpse = 0
+    return
+  }
   f.respawnT -= 1
   if (f.respawnT > 0) {
     if (f.born !== 1 && f.respawnT <= REBIRTH.form) gather(w, f, duelSpot(w, f) ?? f.spawn)
@@ -666,6 +685,7 @@ export function stepWorldCombat(w: World): void {
           }
           const d = Math.sqrt(dx * dx + dz * dz) || 1
           deal(w, o, t, p.dmg, nx / (Math.sqrt(nx * nx + nz * nz) || 1), nz / (Math.sqrt(nx * nx + nz * nz) || 1), p.kb, h.up, ticks(h.stagger), ticks(h.hitstop), true)
+          tally.on?.(o.id, t.id, FROM.bolt, p.dmg)
           void d
           dead = true
           break
@@ -681,7 +701,7 @@ export function stepWorldCombat(w: World): void {
 
   // orbs
   const active = w.orbs.reduce((n, o) => n + (o.on ? 1 : 0), 0)
-  if (active < C.orbs.target) {
+  if (active < (w.rule.kind === 'royale' ? ROYALE.orbs : C.orbs.target)) {
     w.orbT -= 1
     if (w.orbT <= 0) {
       const off = w.orbs.filter(o => !o.on)
@@ -692,12 +712,13 @@ export function stepWorldCombat(w: World): void {
   for (const o of w.orbs) {
     if (!o.on) continue
     for (const f of w.fighters) {
-      if (!alive(f) || f.formHp >= maxFormHp(f.hero)) continue
+      if (!alive(f) || f.clone > 0) continue
       const dx = f.pos.x - o.x
       const dz = f.pos.z - o.z
       if (dx * dx + dz * dz <= C.orbs.radius * C.orbs.radius && Math.abs(f.pos.y + 0.9 - o.y) < 2) {
-        f.formHp = Math.min(maxFormHp(f.hero), f.formHp + layerOf(f.hero))
+        // half of the way to the next form, and some health
         addPower(f, POWER.orb)
+        f.hp = Math.min(f.maxHp, f.hp + f.maxHp * 0.08)
         if (!w.infOrbs) o.on = false
         emit(w, 'orb', f, formOf(f))
         break

@@ -10,7 +10,7 @@ import { el } from './theme'
 const LIST: readonly [Act, string][] = [
   ['fwd', 'Move forward'], ['back', 'Move back'], ['left', 'Move left'], ['right', 'Move right'], ['jump', 'Jump, double jump'], ['shift', 'Hold: hero movement'],
   ['crouch', 'Slide. In the air: smash'], ['guard', 'Hold: block, break free'], ['light', 'Light string'], ['heavy', 'Heavy (hold: charge)'], ['grab', 'Grab'], ['lock', 'Lock on an enemy'],
-  ['skill1', 'Skill 1 (hold: it grows)'], ['skill2', 'Skill 2 (hold: it grows)'], ['art1', 'Attack skill 1'], ['art2', 'Attack skill 2'], ['ward1', 'Defence skill 1'], ['ward2', 'Defence skill 2'],
+  ['skill1', 'Skill 1 (hold: it grows)'], ['skill2', 'Skill 2 (hold: it grows)'], ['art1', 'Attack skill 1'], ['art2', 'Attack skill 2'], ['ward1', 'Attack skill 3'], ['ward2', 'Attack skill 4'],
   ['ult', 'Super'], ['special', 'Dragon'], ['power', 'Transform'], ['view', 'First person / behind'], ['mute', 'Mute sound'], ['zoom', 'Camera distance'],
 ]
 export const textOf = (a: Act | undefined): string => LIST.find(l => l[0] === a)?.[1] ?? 'Nothing'

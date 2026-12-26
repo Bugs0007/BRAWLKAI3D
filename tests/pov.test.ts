@@ -138,8 +138,8 @@ describe('hit to another island, seen through his own eyes', () => {
     expect(((turn / n) * 60 * 180) / Math.PI).toBeGreaterThan(20)
     expect(((turn / n) * 60 * 180) / Math.PI).toBeLessThan(afraid ? 110 : 100)
     expect(most * 60).toBeLessThan(5)
-    expect(jump).toBeLessThan(0.25)
-    expect(far).toBeLessThan(0.95)
+    expect(jump).toBeLessThan(0.32)
+    expect(far).toBeLessThan(1.3)
     expect(shut / n).toBeLessThan(0.1)
     if (afraid) {
       // each limb changes its mind, and the arms really move

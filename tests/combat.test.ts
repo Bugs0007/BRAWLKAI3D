@@ -1,7 +1,7 @@
-import { dmgMul } from '../src/sim/abilities/forms'
+import { dmgMul, setForm } from '../src/sim/abilities/forms'
 import { describe, expect, it } from 'vitest'
 import { combat as C, ticks } from '../src/sim/combat/tuning'
-import { formOf } from '../src/sim/combat/combat'
+import { formOf, killFighter } from '../src/sim/combat/combat'
 import { ACT } from '../src/sim/fighter'
 import { BTN, NO_INPUT, type Intent } from '../src/sim/input'
 import type { HeroId } from '../src/sim/movement/tuning'
@@ -152,7 +152,7 @@ describe('combat: guard, armour, forms', () => {
     for (let t = 0; t < 30; t++) step(w, [press(t < 3 ? BTN.LIGHT : 0), press(BTN.GUARD)])
     const d = w.fighters[1]!.maxHp - w.fighters[1]!.hp
     expect(d).toBeGreaterThan(0)
-    expect(d).toBeLessThan(8) // a free jab does about 35
+    expect(d).toBeLessThan(15) // a free jab does about 45
     expect(w.fighters[1]!.pos.z).toBeGreaterThan(-2.2)
   })
   it('guard breaks when the meter runs out', () => {
@@ -167,14 +167,22 @@ describe('combat: guard, armour, forms', () => {
     }
     expect(broke).toBe(true)
   })
-  it('form health drains before hp, and form falls with it', () => {
+  it('a form only goes up: not damage, not a knock-out takes it away; each level adds health', () => {
     const w = duel()
-    w.fighters[1]!.formHp = 2 * L
-    expect(formOf(w.fighters[1]!)).toBe(2)
+    const f = w.fighters[1]!, base = f.maxHp
+    setForm(f, 2)
+    expect(formOf(f)).toBe(2)
+    expect(f.maxHp).toBe(base + 2 * L)
+    expect(f.hp).toBe(f.maxHp)
     tap(w, BTN.LIGHT)
     run(w, 30)
-    expect(w.fighters[1]!.hp).toBe(w.fighters[1]!.maxHp)
-    expect(w.fighters[1]!.formHp).toBeLessThan(2 * L)
+    expect(f.hp).toBeLessThan(f.maxHp)
+    expect(formOf(f)).toBe(2)
+    killFighter(w, f)
+    run(w, 400)
+    expect(f.act).not.toBe(ACT.DEAD)
+    expect(formOf(f)).toBe(2)
+    expect(f.maxHp).toBe(base + 2 * L)
   })
   it('each form adds damage', () => {
     const base = (() => {
@@ -237,7 +245,7 @@ describe('combat: KO, respawn, ring-out, orbs', () => {
     expect(w.fighters[1]!.act).toBe(ACT.DEAD)
     expect(w.fighters[0]!.kills).toBe(0)
   })
-  it('orbs appear, can be eaten, add a form layer, and respawn', () => {
+  it('orbs appear, can be eaten, give power for the next form, and respawn', () => {
     const w = createWorld({ seed: 3, fighters: [{ hero: 'gale' }] })
     run1(w, ticks(C.orbs.first_spawn) + 2)
     const on = w.orbs.filter(o => o.on)
@@ -248,7 +256,7 @@ describe('combat: KO, respawn, ring-out, orbs', () => {
     f.pos.z = o.z
     f.pos.y = o.y - 1
     run1(w, 2)
-    expect(f.formHp).toBe(L)
+    expect(f.power).toBeGreaterThan(30)
     expect(o.on).toBe(false)
   })
 })

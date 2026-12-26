@@ -143,6 +143,39 @@ export class SpecialShots {
         h.light(x, y, z, AIR.light, 12, 6)
         return true
       }
+      case 'giantfist': {
+        if (pal.kind !== 'earth') return false
+        // TITAN FISTS: a fist built out of boulders, knuckles first, and the arm of loose stones behind it
+        const k = r * 1.05 * pop, yaw = Math.atan2(dx, dz)
+        const put = (s: number, u: number, f: number, e: number, q: number): void => {
+          const c = rockColor(sh.id * 3 + q)
+          h.solid.rock0.now(x + rx * s * k + dx * f * k, y + u * k + dy * f * k, z + rz * s * k + dz * f * k, 0.3 * q, yaw + q * 0.4, 0.2 * q, e * k, e * k, e * k, c[0], c[1], c[2])
+        }
+        put(0, -0.05, 0, 1.05, 0)
+        for (let q = 0; q < 4; q++) put(-0.72 + q * 0.48, 0.34 - Math.abs(q - 1.5) * 0.08, 0.82, 0.46, q + 1)
+        for (let q = 0; q < 4; q++) put(-0.68 + q * 0.46, -0.3, 0.92, 0.38, q + 6)
+        put(-0.95, -0.22, 0.45, 0.42, 11)
+        for (let q = 0; q < 5; q++) put(Math.sin(t * 7 + q * 2) * 0.35, Math.cos(t * 6 + q * 2) * 0.3, -1.1 - q * 0.62, 0.62 - q * 0.09, q + 13)
+        for (let q = emitN(dt * 50 * h.amount); q > 0; q--) h.blobs.add(x - dx * k * 1.4 + S() * k * 0.6, y + S() * k * 0.6, z - dz * k * 1.4 + S() * k * 0.6, { pal: DIRT, lit: 1, r0: 0.3, r1: 0.8, life: 0.6, vx: S(), vy: 0.3, vz: S(), amp: 0.4, flow: 0.12, hold: 0.2 })
+        if (emitN(dt * 30)) v.pebbles(x - dx * k, y, z - dz * k, 1, 2.5, 0.12, h.groundAt(x, z, y - 1))
+        // the green light of the earth between the stones
+        h.light(x, y, z, 0x8cf05a, 30, 7)
+        return true
+      }
+      case 'spear': {
+        if (pal.kind !== 'lightning') return false
+        // THUNDER SPEAR: a long needle of light, current runs down its shaft
+        const w = r * 0.62 * pop, len = r * 5.4 * pop, c = pal.edge
+        h.energy.spear.along(x, y, z, dx, dy, dz, t * 9, w * 1.5, len * 0.5, w * 1.5, c[0], c[1], c[2])
+        h.energy.spear.along(x - dx * len * 0.3, y - dy * len * 0.3, z - dz * len * 0.3, dx, dy, dz, -t * 7, w * 0.7, len, w * 0.7, pal.core[0], pal.core[1], pal.core[2])
+        for (let q = 0; q < 2; q++) if (emitN(dt * 55)) {
+          const a = R() * len, b = a - 0.9 - R() * 0.9
+          v.bolt(x - dx * a + S() * 0.35, y - dy * a + S() * 0.35, z - dz * a + S() * 0.35, x - dx * b + S() * 0.5, y - dy * b + S() * 0.5, z - dz * b + S() * 0.5, pal, 0.03, 0.1)
+        }
+        h.cards.star.now(x + dx * r, y + dy * r, z + dz * r, r * 4.5, r * 4.5, MODE.FACE, 0, 1, 0, t * 12, 0.2, sh.id, pal.core, pal.edge, 0.7, 0.9)
+        h.light(x, y, z, pal.light, 40, 10)
+        return true
+      }
       default:
         void pal
         return false

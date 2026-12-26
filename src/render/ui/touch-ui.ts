@@ -33,7 +33,7 @@ export const LAYOUT = [
   { id: 'power', b: BTN.POWER, x: 204, y: 276, d: 68, k: -1, ic: 'transform' },
 ] as const
 
-const DEFENCE = new Set(['guard', 'd1', 'd2'])
+const DEFENCE = new Set(['guard'])
 const LINE = 'fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"'
 const OWN: Record<string, string> = {
   jump: `<svg viewBox="0 0 48 48"><path ${LINE} d="M11 25L24 12l13 13M11 38l13-13 13 13"/></svg>`,

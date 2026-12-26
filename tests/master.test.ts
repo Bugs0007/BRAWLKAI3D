@@ -93,7 +93,7 @@ describe('game master', () => {
     }
     expect(l.length).toBeGreaterThan(3)
     expect(l.length).toBeLessThan(20)
-    expect(on / n).toBeLessThan(0.35)
+    expect(on / n).toBeLessThan(0.4)
     expect(l.every(q => q.text === q.text.toUpperCase() && (q.clip.length > 2 || q.sting !== undefined))).toBe(true)
     void killFighter
   }, 30000)

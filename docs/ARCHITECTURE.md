@@ -94,7 +94,9 @@ To add a hero: copy a similar hero file, change the data, run `npm test`. `tests
 - Numbers live in `docs/specs/combat-tuning.json`. Heroes scale them with `stats`.
 - Melee hits are **distance and arc checks in front of the fighter** at the active frame (`hitMelee`). They are not weapon or bone hitboxes.
 - `deal()` applies a hit: guard, armour (poise), form layers, stagger, hit stop, then `pushBack()` sets a short horizontal push (`kbX`, `kbZ`, `kbT`) and an optional upward speed.
-- Form layers are extra health that drains before HP. Power orbs add a layer. Each form adds 12% damage.
+- Who an attack goes for is decided in one place: `src/sim/combat/aim.ts` (`meant`, `markOf`). Fists, grabs and skills all use it.
+- Forms only go up (`setForm` in `src/sim/abilities/forms.ts`). Each form adds health and damage. Nothing takes a form away. A start form is the base.
+- What a mode counts and when it ends: `src/sim/rules.ts` (`World.rule`). Its pictures: `src/render/rulefx.ts` and `src/render/ui/rulebar.ts`.
 - Teams have no friendly fire. A fall into the void credits the last attacker if the hit was under 4 s ago.
 
 ## 6. Living terrain in one page

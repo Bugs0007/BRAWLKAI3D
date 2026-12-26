@@ -301,7 +301,7 @@ function part(w: World, f: Fighter, t: Fighter): void {
 }
 
 function blow(w: World, f: Fighter, t: Fighter, dmg: number, stop: number): void {
-  hurtBy(w, f, t, dmg * heroCombat(f.hero).damage * dmgMul(f))
+  hurtBy(w, f, t, dmg * MOVES.fist * heroCombat(f.hero).damage * dmgMul(f))
   t.reactT = 0
   t.reactDir = 0
   t.reactH = 1

@@ -218,7 +218,7 @@ export class PauseScreen {
   }
 }
 
-export type ResultRow = { hero: string; team: number; kills: number; deaths: number; damage: number; me: boolean }
+export type ResultRow = { hero: string; team: number; kills: number; deaths: number; damage: number; me: boolean; /** seconds on the hill */ points?: number }
 
 export class VictoryScreen {
   readonly root: HTMLDivElement
@@ -234,14 +234,15 @@ export class VictoryScreen {
   /** id of the replay of this match, when there is one */
   replay: () => string | undefined = () => undefined
 
-  show(won: boolean, rows: ResultRow[], teamColor: (team: number) => string): void {
+  show(won: boolean, rows: ResultRow[], teamColor: (team: number) => string, head?: { text: string; sub: string }): void {
     this.root.innerHTML = ''
-    const s = el('div', 'bk-sheet', title(won ? 'VICTORY' : 'DEFEAT', 84, won ? {} : { fill: '#c9b8d8' }), this.root)
-    const sorted = [...rows].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
+    const s = el('div', 'bk-sheet', title(head?.text ?? (won ? 'VICTORY' : 'DEFEAT'), 84, won || head ? {} : { fill: '#c9b8d8' }) + (head ? `<div style="font-size:17px;font-weight:800;letter-spacing:.14em;margin-top:-6px">${head.sub.toUpperCase()}</div>` : ''), this.root)
+    const hill = rows.some(r => r.points !== undefined)
+    const sorted = [...rows].sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || b.kills - a.kills || a.deaths - b.deaths)
     el(
       'table',
       'bk-table',
-      '<tr><th></th><th>KOs</th><th>FALLS</th><th>DAMAGE</th></tr>' +
+      `<tr><th></th>${hill ? '<th>HILL</th>' : ''}<th>KOs</th><th>FALLS</th><th>DAMAGE</th></tr>` +
         sorted
           .map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="animation:bk-in .3s ${0.15 + i * 0.07}s both"><td style="--team:${teamColor(r.team)}">${portrait(r.hero, 38, teamColor(r.team))}<span>${heroDef(r.hero).name}${r.me ? ' <small style="color:#ffd879">YOU</small>' : ''}</span></td><td>${r.kills}</td><td>${r.deaths}</td><td>${Math.round(r.damage)}</td></tr>`)
           .join(''),

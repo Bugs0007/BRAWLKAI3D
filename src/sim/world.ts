@@ -1,6 +1,7 @@
 // One round. Fixed 60 Hz step, seeded RNG, plain data. The render layer reads
 // this and never writes it.
-import { layerOf, maxForms } from './abilities/forms'
+import { setForm } from './abilities/forms'
+import { hide, makeRule, royaleStart, stepRule, type Rule, type RuleSetup } from './rules'
 import type { Later } from './combat/boom'
 import { pushClash, type Clash } from './combat/clash'
 import { carry, heldTick } from './combat/grab'
@@ -43,6 +44,8 @@ export type World = {
   phys: Phys
   /** match end: a team with this many kills wins (0 = never ends) */
   killLimit: number
+  /** the kind of match: knock-outs, deathmatch, battle royale, king of the hill, survival */
+  rule: Rule
   /** chance of a critical hit, 0..1 */
   crit: number
   /** winning team, or -1 while the match runs */
@@ -80,7 +83,7 @@ export type World = {
   level: Level
 }
 
-export type WorldSetup = { seed: number; map?: string; killLimit?: number; crit?: number; fighters: { hero: HeroId; bot?: number; team?: number; /** start place. More than the map has: beside that place again */ spawn?: number; /** power-up form he starts in, 0..4 */ form?: number }[] }
+export type WorldSetup = { seed: number; map?: string; killLimit?: number; crit?: number; rule?: RuleSetup; fighters: { hero: HeroId; bot?: number; team?: number; /** start place. More than the map has: beside that place again */ spawn?: number; /** power-up form he starts in, 0..4 */ form?: number }[] }
 
 /** The place of a fighter at the start. When all places are taken, the next one stands three metres nearer to the middle. */
 function startAt(places: readonly V3[], k: number): V3 {
@@ -98,9 +101,17 @@ export function createWorld(setup: WorldSetup): World {
   const w0 = { geo: level.geo, level }
   for (const f of fighters) initAbilities(f)
   setup.fighters.forEach((s, i) => {
-    if (s.form) fighters[i]!.formHp = layerOf(s.hero) * Math.min(maxForms(s.hero), Math.max(0, s.form))
+    if (s.form) setForm(fighters[i]!, s.form)
   })
-  const w: World = { tick: 0, killLimit: setup.killLimit ?? 0, crit: setup.crit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], clashes: [], skyT: 0, booms: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  const w: World = { tick: 0, killLimit: setup.rule && setup.rule.kind !== 'ko' ? 0 : (setup.killLimit ?? 0), rule: null as unknown as Rule, crit: setup.crit ?? 0, winner: -1, phys: createPhys(), seed: setup.seed, rng: makeRng(setup.seed), fighters, roads: [], projs: [], nextProj: 0, orbs: makeOrbs(w0), orbT: ticks(CT.orbs.first_spawn), shots: [], nextShot: 0, zones: [], rocks: [], dragons: [], clashes: [], skyT: 0, booms: [], free: false, infOrbs: false, living: null as unknown as Living, killQueue: [], explosions: [], profiles, events: [], geo: level.geo, level }
+  w.rule = makeRule(w, setup.rule)
+  if (w.rule.kind === 'royale') fighters.forEach((f, i) => {
+    const p = royaleStart(w, i)
+    if (!p) return
+    f.pos = { ...p }
+    f.spawn = { ...p }
+  })
+  if (w.rule.kind === 'waves') for (const f of fighters) if (f.team !== 0) hide(f)
   w.living = makeLiving(w)
   for (const s of level.structures ?? []) {
     const id = newStruct(w, s.name)
@@ -202,6 +213,7 @@ export function step(w: World, intents: readonly Intent[]): void {
   stepLiving(w)
   stepPhys(w)
   stepSolids(w)
+  stepRule(w)
   resolveLiving(w)
   // ice roads melt
   let k = 0
@@ -217,5 +229,5 @@ export function step(w: World, intents: readonly Intent[]): void {
 
 /** Hash of everything that decides the future of the round. */
 export function snapshotHash(w: World): string {
-  return hashState({ tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, rocks: w.rocks, dragons: w.dragons, clashes: w.clashes, skyT: w.skyT, booms: w.booms, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
+  return hashState({ rule: w.rule, tick: w.tick, rng: w.rng.state, fighters: w.fighters, roads: w.roads, living: w.living, phys: w.phys, projs: w.projs, shots: w.shots, zones: w.zones, rocks: w.rocks, dragons: w.dragons, clashes: w.clashes, skyT: w.skyT, booms: w.booms, orbs: w.orbs, orbT: w.orbT, profiles: w.profiles })
 }

@@ -91,6 +91,7 @@ export type AreaBlast = Scaling & {
   shape?: 'ring' | 'column' | 'burst'
   elem?: Elem
   crater?: number
+  wait?: number // seconds before it goes off; it stays on its enemy until then
   onLand?: boolean // wait until the caster lands, and slam down (Meteor Slam)
 }
 export type Beam = Scaling & {
@@ -107,6 +108,7 @@ export type Beam = Scaling & {
   knockbackMax?: number
   stun?: number
   wpf?: number
+  burn?: number // seconds of burning on hit
 }
 export type Blink = { kind: 'blink'; range: number; behind?: boolean; invuln?: number; lock?: number }
 export type Stretch = { kind: 'stretch'; range: number; pull: 'self' | 'foe' | 'none'; damage?: number; knockback?: number; time?: number }
@@ -120,7 +122,7 @@ export type Summon = { kind: 'summon'; count: number; cpf?: number; hpFrac: numb
 /** Raises the form ladder or makes a giant. */
 export type Transform = { kind: 'transform'; levels?: number; scale?: number; time?: number; giant?: string; heal?: number }
 /** Raises a solid or a zone in the world (stone wall, pillar, ice wall, frost pool, ward, fire ring). */
-export type Obj = { kind: 'object'; what: 'stone-wall' | 'pillar' | 'ice-wall' | 'frost-pool' | 'ward' | 'fire-ring'; at?: 'self' | 'aim' | 'foe'; range?: number; size?: number; hp?: number; life?: number; /** a second one under the enemy at the same time */ twin?: number; grow?: Grow }
+export type Obj = { kind: 'object'; what: 'stone-wall' | 'pillar' | 'ice-wall' | 'frost-pool' | 'ward' | 'fire-ring'; at?: 'self' | 'aim' | 'foe'; range?: number; size?: number; hp?: number; life?: number; /** a second one under the enemy at the same time */ twin?: number; /** it comes up under an enemy who is not farther away than this */ under?: number; grow?: Grow }
 /** Hold the key: the object gets bigger for `time` seconds, up to `size` times. */
 export type Grow = { time: number; size: number }
 /** A defence that stays on the fighter for some seconds. It does not replace a Buff. */
@@ -203,15 +205,15 @@ export type Kit = {
   ult?: Ability[]
   /** Q: the chord / roster special (2D PUNCH + ABILITY) */
   q?: Ability
-  /** 1 and 2: attack skills. 3 and 4: defence skills. */
+  /** 1, 2, 3 and 4: attack skills */
   a1?: Ability
   a2?: Ability
-  d1?: Ability
-  d2?: Ability
+  a3?: Ability
+  a4?: Ability
   /** F by form: replaces `f` at this form level and up (Sasuke Amaterasu) */
   fForm?: { from: number; ability: Ability }
   forms?: Form[]
-  /** skills that change with the form: at this level and up, `ability` takes the slot (0 E, 1 F, 4 key 1, 5 key 2) */
+  /** skills that change with the form: at this level and up, `ability` takes the slot (0 E, 1 F, 4 to 7 keys 1 to 4) */
   evo?: { slot: number; from: number; ability: Ability }[]
   /** the partner system of Ash and the like is not generic: a note says what was ported */
   note?: string

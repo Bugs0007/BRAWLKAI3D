@@ -109,9 +109,7 @@ export function moverAt(h: Extract<Hazard, { kind: 'mover' }>, tick: number): [n
 /** Damage from the world (no attacker). Honours guard poorly on purpose: hazards go through. */
 export function envHit(w: World, t: ReturnType<typeof aliveList>[number], dmg: number, kx: number, kz: number, kb: number, up: number): void {
   if (t.invuln > 0 && dmg < 900) return
-  const take = Math.min(t.formHp, dmg < 900 ? dmg : 0)
-  t.formHp -= take
-  t.hp -= dmg - take
+  t.hp -= dmg
   if (kb >= LAUNCH.min) launchFighter(t, kx, kz, kb, up)
   else {
   t.kbX = kx * kb

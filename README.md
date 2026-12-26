@@ -32,6 +32,11 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | `/?mode=match&s=you.ember.1.0-75.tide.2.0-100.any.2.1&ko=5` | A match from MATCH SETUP: 2 to 10 spots, each is who (you or bot skill), fighter, team (0 alone, 1 to 4), start form. Without `you`: WATCH |
 | `/?mode=2v2&hero=zoro` or `3v3` | Team match |
 | `/?mode=ffa&n=8&hero=yuno` | Free for all, 3 to 8 fighters |
+| `/?mode=royale` | Battle royale: one life, the storm closes in |
+| `/?mode=death` | Deathmatch: most knock-outs in 3 minutes |
+| `/?mode=hill` | Hold the ring of light |
+| `/?mode=waves` | Survival: waves of enemies, a boss every fifth wave |
+| `&rule=royale` (with `mode=match`) | Rules of a match from MATCH SETUP |
 | `/?lab=move&hero=tide` | Movement lab with tuning sliders |
 | `/?lab=anim` | Animation lab: every state and clip |
 | `/?lab=chars` and `/?lab=chars&compare` | Hero looks and a height line-up |
@@ -49,8 +54,8 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | C | Slide, landing smash in the air and on a wind pad flight, drop from a ledge |
 | Left mouse | Light string (3 hits) |
 | Right mouse | Heavy bolt. Hold to charge. |
-| X | Guard |
 | E / F | Hero moves 1 and 2 |
+| 1 2 3 4 | Attack skills, cost mana |
 | R | Ultimate (needs form 1 or higher) |
 | V | Chord special |
 | T | Reset (training room) |

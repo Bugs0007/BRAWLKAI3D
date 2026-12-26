@@ -10,7 +10,7 @@ import { kbd, keyText } from './ui/prompts'
 import { title } from './ui/glyphs'
 import { elementOf } from '../sim/movement/tuning'
 import { abilityOf, cdLeft, initAbilities, SLOTS } from '../sim/abilities/engine'
-import { layerOf, formLevel } from '../sim/abilities/forms'
+import { formLevel, setForm } from '../sim/abilities/forms'
 import { ACT } from '../sim/fighter'
 import { BTN, NO_INPUT, quantPitch, quantYaw, type Intent } from '../sim/input'
 import type { SimEvent } from '../sim/events'
@@ -100,7 +100,7 @@ export class TrainPanel {
 
   private dummyHp(): number {
     const d = this.w.fighters[1]
-    return d ? d.hp + d.formHp : 0
+    return d ? d.hp : 0
   }
 
   private button(label: string, on: () => void, id?: string): HTMLButtonElement {
@@ -172,7 +172,7 @@ export class TrainPanel {
     this.impactEl.style.cssText = 'margin-top:4px;color:#9ad1ff;font:11px ui-monospace,monospace'
     e.appendChild(this.impactEl)
     e.appendChild(this.head('FORM LEVEL (you)'))
-    for (let l = -1; l <= 4; l++) e.appendChild(this.button(l < 0 ? 'ORBS' : 'LOCK ' + l, () => this.setForm(l), 'form:' + l))
+    for (let l = -1; l <= 4; l++) e.appendChild(this.button(l < 0 ? 'ORBS' : 'LOCK ' + l, () => this.lock(l), 'form:' + l))
     e.appendChild(this.button('FILL POWER (then T)', () => { const p = this.w.fighters[0]; if (p) p.power = 100 }))
     e.appendChild(this.head('MOVES (button, cooldown, last damage)'))
     this.rows = document.createElement('div')
@@ -244,7 +244,7 @@ export class TrainPanel {
     if (i === 0) for (const k of Object.keys(this.dmg)) delete this.dmg[k]
   }
 
-  private setForm(l: number): void {
+  private lock(l: number): void {
     this.lockForm = l
   }
 
@@ -256,8 +256,8 @@ export class TrainPanel {
       if (i === 1) f.pos = { x: s.x, y: s.y + 0.3, z: w.level.spawns[0]!.z - 8 }
       f.vel = { x: 0, y: 0, z: 0 }
       f.state = 'air'
+      setForm(f, 0)
       f.hp = f.maxHp
-      f.formHp = 0
       f.act = ACT.NONE
       f.stagger = 0
       f.kbT = 0
@@ -314,7 +314,7 @@ export class TrainPanel {
       else if (e.kind === 'swing') this.start('LIGHT')
       else if (e.kind === 'shoot') this.start('HEAVY')
     }
-    if (this.lockForm >= 0) me.formHp = this.lockForm * layerOf(me.hero)
+    if (this.lockForm >= 0 && formLevel(me) !== this.lockForm) setForm(me, this.lockForm)
     if (w.infOrbs) {
       for (const o of w.orbs) o.on = true
     }

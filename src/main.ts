@@ -8,6 +8,8 @@
 //   ?mode=watch&hero=a&foe=b&ko=3   watch two bots fight, with a film camera (src/render/director.ts)
 //      &cam=play|eyes|orbit|a|b start camera, &side=b the second fighter (play, eyes)
 //   ?mode=match&s=...&ko=5          MATCH SETUP: any number of fighters, bots and teams (src/data/match.ts). Without you: WATCH
+//      &rule=ko|death|royale|hill  its rules (src/sim/rules.ts)
+//   ?mode=royale|death|hill|waves   you against bots with these rules
 //   ?mode=1v1|2v2|3v3|ffa           match mode (default 1v1; ffa uses ?n=3..8 fighters, default 4)
 //   ?mode=replay&id=x               the film of a finished duel (src/render/cine); &cut=best one minute, &make=1 write the
 //                                   video file; without id: &hero=a&foe=b&seed=n films a new bot fight
@@ -24,7 +26,8 @@ import { startApp, type Probe } from './render/app'
 import { showMenu } from './render/menu'
 import { initialTier } from './render/quality'
 import { PLAYABLE } from './data/heroes'
-import { parseMatch, placeMatch } from './data/match'
+import { matchRule, parseMatch, placeMatch, QUICK } from './data/match'
+import type { RuleKind } from './sim/rules'
 import { parseTeams, placeTeams } from './data/teams'
 import { HERO_IDS, type HeroId } from './sim/movement/tuning'
 import { GOLDEN_SETUP, GOLDEN_TICKS, goldenIntent, goldenPre } from './sim/script'
@@ -78,6 +81,7 @@ function setup(): WorldSetup {
     const seed = params.has('seed') ? Number(params.get('seed')) | 0 : (Math.random() * 2 ** 31) | 0
     return {
       killLimit: Math.min(50, Math.max(1, Number(params.get('ko') ?? 5) | 0)), crit: critChance, seed, map: params.get('map') ?? 'sky-temple',
+      rule: { kind: matchRule(params.get('rule')) },
       fighters: placeMatch(spots, open, seed).map(q => ({ ...q, hero: q.hero as HeroId })),
     }
   }
@@ -102,6 +106,13 @@ function setup(): WorldSetup {
       map: params.get('map') ?? 'sky-temple',
       fighters: [{ hero, bot: level, team: 0, spawn: 0 }, { hero: second, bot: level, team: 1, spawn: 4 }],
     }
+  }
+  const many = QUICK[mode as RuleKind]
+  if (many !== undefined) {
+    // BATTLE ROYALE, DEATHMATCH, KING OF THE HILL, SURVIVAL: you against bots
+    const seed = params.has('seed') ? Number(params.get('seed')) | 0 : (Math.random() * 2 ** 31) | 0
+    for (let k = 1; k <= many; k++) fighters.push({ hero: pick(k), bot, team: mode === 'waves' ? 1 : k, spawn: k })
+    return { crit: critChance, killLimit: 0, rule: { kind: mode as RuleKind }, seed, map: params.get('map') ?? 'sky-temple', fighters }
   }
   if (mode === '2v2' || mode === '3v3') {
     const per = mode === '2v2' ? 2 : 3

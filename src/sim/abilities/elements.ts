@@ -78,7 +78,7 @@ export function meet(w: World, a: Shot, b: Shot): { a: boolean; b: boolean } | n
     steam(w, p.owner, x, y, z, 1.4 + Math.min(fp, fq) * 0.09 + (kp || kq ? 0 : 0.8))
   } else if (p.elem === FIRE && q.elem === AIR) {
     kp = true
-    if (p.dmg < 80) {
+    if (p.dmg < 170) {
       p.dmg *= 1.25
       p.r *= 1.25
       p.speed *= 1.12
@@ -135,7 +135,7 @@ export function press(w: World, s: Shot): boolean {
     s.hold -= 1
     if (o && s.hold > 0) {
       // more and more pressure
-      o.hp -= (s.dmg * HOLD.force * 2 * (HOLD.ticks - s.hold)) / (HOLD.ticks * HOLD.ticks)
+      o.hp -= (s.dmg * 0.47 * HOLD.force * 2 * (HOLD.ticks - s.hold)) / (HOLD.ticks * HOLD.ticks)
       if (o.hp > 0) return true
     }
     if (o && o.hp <= 0) {

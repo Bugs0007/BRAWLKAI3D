@@ -88,7 +88,7 @@ export type Fighter = {
   // combat
   team: number
   hp: number
-  formHp: number // layered form health above hp; form = ceil(formHp / layer)
+  formHp: number // the form: level x layer (forms.ts setForm). It only goes up
   act: number // ACT.*
   actT: number // ticks in the current act
   combo: number // next light string step 0..2
@@ -128,6 +128,11 @@ export type Fighter = {
   castP: number // ticks in the pattern
   castK: number // charge ticks held
   castHit: number[]
+  aimV: number // enemy of the running skill (id + 1), 0 = none
+  leapV: number // a leap: speed up, ticks, height at which the dive began
+  leapT: number
+  leapY: number
+  steadyN: number // light blows that he stood in this build-up
   cdx: number // locked aim direction of the cast
   cdy: number
   cdz: number
@@ -362,7 +367,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     castI: -1,
     castP: 0,
     castK: 0,
-    castHit: [],
+    castHit: [], aimV: 0, leapV: 0, leapT: 0, leapY: 0, steadyN: 0,
     cdx: 0,
     cdy: 0,
     cdz: -1,

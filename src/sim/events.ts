@@ -52,6 +52,8 @@ export type EventKind =
   | 'gather' // knocked out before: his element comes together at x, y, z. a = ticks until he is whole
   | 'respawn' // he is whole and dives down
   | 'orb' // a = new form layers
+  | 'storm' // the storm of a battle royale hurts him, a = damage
+  | 'wave' // SURVIVAL: the next wave comes, a = its number
   | 'formbreak'
   | 'cast' // a = slot 0..3
   | 'blast' // a = radius

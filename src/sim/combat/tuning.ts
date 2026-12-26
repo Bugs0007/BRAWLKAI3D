@@ -9,6 +9,6 @@ export type HeroCombat = { attack_speed: number; damage: number; reach: number; 
 export const heroCombat = (h: HeroId): HeroCombat => heroDef(h).stats
 /** All health in a match (hero HP, form layers, healing) is the number in the data times this: longer fights. */
 export const HP_K = spec.hp_scale
-export const heroHp = (h: HeroId): number => heroDef(h).stats.hp * HP_K
+export const heroHp = (h: HeroId): number => Math.round(heroDef(h).stats.hp * HP_K)
 /** seconds to whole ticks (60 Hz) */
 export const ticks = (s: number): number => Math.max(1, Math.round(s * 60))

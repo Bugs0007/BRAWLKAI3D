@@ -15,7 +15,9 @@ import { heroDef } from '../../data/heroes'
 import { MOVE_KINDS, baseOf, moveOf, tk, type Hit, type Move, type MoveKind, type MoveSet } from '../../data/heroes/moves'
 import { hurtWorld } from '../level/living'
 import { deal, alive } from './combat'
+import { FROM, tally } from './tally'
 import { lockOn } from '../abilities/engine'
+import { meant } from './aim'
 import { punchRocks, thump } from '../abilities/rocks'
 import { blowAway } from './crit'
 import { startGrab } from './grab'
@@ -27,14 +29,20 @@ export const MOVES = {
   tap: 7, // heavy key released inside this many ticks = melee heavy, else the charged bolt
   dashSpeed: 8, // m/s: a light press at this ground speed is the dash attack
   launcherPitch: 0.35, // rad of aim up that makes a heavy tap a launcher
-  assistRange: 3.2,
+  assistRange: 3.6,
   // the step of an attack fits the real distance: it ends `gap` metres from the target when the hit comes out
-  closeLight: 3.4, // metres: a light hit finds a target this far away
-  closeHeavy: 4.4, // heavy hits, finishers, dash attack
+  closeLight: 5, // metres: a light hit finds a target this far away
+  closeHeavy: 6.5, // heavy hits, finishers, dash attack
+  cone: 1.15, // rad to each side of the view in which a blow finds its target
+  nearCone: 2.4, // the same for somebody nearer than `near` metres: nearly all around
+  near: 3,
+  up: 4.5, // metres: in the air he goes up or down this far to his target
+  hop: 3.4, // metres: from the ground a light blow jumps up to an enemy who hangs above
   gap: 1.15,
-  closeSpeed: 12, // m/s, the fastest step
-  track: 0.08, // rad per tick: the turn to the target before the hit
+  closeSpeed: 19, // m/s, the fastest step
+  track: 0.16, // rad per tick: the turn to the target before the hit
   juggleMax: 7,
+  fist: 1, // all blows and grabs
   jugDmg: 0.14, // damage lost per juggle hit
   jugDmgMin: 0.3,
   jugLift: 0.12, // lift lost per juggle hit
@@ -158,7 +166,7 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
   f.charge = 0
   // aim assist: turn to a near target in front
   const big = kind !== 'airLight' && !(kind === 'light' && idx < ms.light.length - 1)
-  const t = lockOn(w, f, yaw, big ? MOVES.closeHeavy : MOVES.closeLight, 0.8) ?? lockOn(w, f, yaw, MOVES.assistRange, 0.9)
+  const t = meant(w, f, yaw, big ? MOVES.closeHeavy : MOVES.closeLight, MOVES.cone, MOVES.nearCone, MOVES.near)
   if (t) {
     const dx = t.pos.x - f.pos.x
     const dz = t.pos.z - f.pos.z
@@ -194,7 +202,7 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
     // in the air: stay up for the whole move, at the height of a near enemy
     const n = Math.round((m.dur / hc.attack_speed) * 60) + 6
     const dy = t ? t.pos.y - f.pos.y : 9
-    hangUp(f, n, t && !t.grounded && Math.abs(dy) < 3 ? t.pos.y : undefined)
+    hangUp(f, n, t && !t.grounded && Math.abs(dy) < MOVES.up ? t.pos.y : undefined)
     f.hangN += n
   }
   if (kind === 'slam') {
@@ -223,13 +231,26 @@ function chooseHeavy(f: Fighter, i: Intent): MoveKind {
   return 'heavy'
 }
 
+/** An enemy hangs in the air right above: the light blow from the ground jumps up to him. */
+function hop(w: World, f: Fighter, yaw: number): boolean {
+  const t = f.clone ? null : meant(w, f, yaw, MOVES.closeLight, MOVES.cone, MOVES.nearCone, MOVES.near)
+  if (!t || t.grounded || t.crit > 0) return false
+  const dy = t.pos.y - f.pos.y
+  if (dy < 1.4 || dy > MOVES.hop) return false
+  f.state = 'air'
+  f.st = 0
+  f.grounded = false
+  f.airTopY = f.pos.y
+  return true
+}
+
 /** Start a basic move from a free state. Returns true if a move began. */
 export function startFromFree(w: World, f: Fighter, i: Intent, pressed: number, yaw: number): boolean {
   const ms = movesOf(f)
   if (!ms) return false
   if (pressed & BTN.LIGHT || (f.bufL > 0 && f.act === ACT.NONE) || (i.buttons & BTN.LIGHT && f.chain > 0)) {
     const hs = Math.sqrt(f.vel.x * f.vel.x + f.vel.z * f.vel.z)
-    if (!f.grounded) startMove(w, f, 'airLight', 0, yaw)
+    if (!f.grounded || hop(w, f, yaw)) startMove(w, f, 'airLight', 0, yaw)
     else if (hs >= MOVES.dashSpeed && f.chain <= 0) startMove(w, f, 'dashAtk', 0, yaw)
     else startMove(w, f, 'light', f.chain > 0 ? f.combo : 0, yaw)
     return true
@@ -424,7 +445,7 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     kx /= d
     kz /= d
   }
-  let dmg = h.damage * hc.damage
+  let dmg = h.damage * hc.damage * MOVES.fist
   let kb = h.kb * hc.knockback
   let up = h.up ?? 0
   const air = t.state === 'launched' || (!t.grounded && t.state !== 'ground')
@@ -446,11 +467,12 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     kb = 0.5
     up = 0
   } else t.hang = 0
-  const before = t.hp + t.formHp
+  const before = t.hp
   // inside a string the blows are quick and the freeze is short; it grows from hit to hit until the last one, which is heavy
   const chain = (m.kind === 'light' || m.kind === 'airLight') && !h.heavy
   const stop = chain ? Math.min(6, (hc.attack_speed < 1 ? 5 : 3) + (f.atkI >> 1)) : stopTicks(tk(h.stop ?? 0.06))
   deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), stop, !!h.heavy)
+  tally.on?.(f.id, t.id, FROM.fist, before - Math.max(0, t.hp))
   if (t.act === ACT.DEAD) {
     if (h.down) t.fling[1] = -22 // into the floor, and up again
     emitFx(w, t, f, cx, cy, cz, dmg)
@@ -461,7 +483,7 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
     emitFx(w, t, f, cx, cy, cz, dmg)
     return
   }
-  if (t.hp + t.formHp >= before && t.act !== ACT.STAGGER && t.state !== 'launched') return // guarded or armoured: no reaction change
+  if (t.hp >= before && t.act !== ACT.STAGGER && t.state !== 'launched') return // guarded or armoured: no reaction change
   if (m.kind === 'light') {
     f.strN = f.strV === t.id ? f.strN + 1 : 1
     f.strV = t.id

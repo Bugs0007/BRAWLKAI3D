@@ -33,7 +33,7 @@ function match(a: HeroId, b: HeroId, seed: number): 0 | 1 | 2 {
   const [x, y] = [w.fighters[0]!, w.fighters[1]!]
   matches++
   if (x.kills < 3 && y.kills < 3) timeouts++
-  if (x.kills === y.kills) return x.hp === y.hp ? 0 : x.hp + x.formHp > y.hp + y.formHp ? 1 : 2
+  if (x.kills === y.kills) return x.hp === y.hp ? 0 : x.hp > y.hp ? 1 : 2
   return x.kills > y.kills ? 1 : 2
 }
 

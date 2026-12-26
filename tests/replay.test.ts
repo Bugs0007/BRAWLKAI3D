@@ -37,6 +37,22 @@ describe('replay', () => {
     expect(tape.win).toBe(rec.recipe!.win)
   }, 60000)
 
+  it.each(['death', 'royale', 'hill'] as const)('a duel with the rules of %s gives the same fight on the tape, and a film', async kind => {
+    const setup: WorldSetup = { killLimit: 0, rule: { kind }, seed: 9, map: 'sky-temple', fighters: [{ hero: 'volt', bot: 90, team: 0, spawn: 0 }, { hero: 'umbra', bot: 90, team: 1, spawn: 4 }] }
+    const w = createWorld(setup), rec = new Recorder(setup)
+    for (let t = 0; t < 21600 && !rec.recipe; t++) {
+      step(w, [NO_INPUT, NO_INPUT])
+      rec.tick(w, NO_INPUT)
+    }
+    expect(rec.recipe).not.toBeNull()
+    const tape = await playTape(rec.recipe!)
+    expect(tape.same).toBe(true)
+    expect(tape.win).toBe(rec.recipe!.win)
+    const film = writeScript(tape)
+    expect(film.cuts[film.cuts.length - 1]!.kind).toBe('winner')
+    if (process.env.SHOW) process.stderr.write(`@@ ${kind} ${w.tick / 60}s win ${w.winner} film ${film.to}\n`)
+  }, 120000)
+
   it('the script shows the whole fight without holes, slows down before an impact and ends with the winner', async () => {
     const tape = await playTape({ setup: bots, ticks: 12000, hash: '' })
     for (const length of ['full', 'best'] as const) {
@@ -58,7 +74,7 @@ describe('replay', () => {
     expect(inEyes / full.to).toBeLessThan(0.25)
     // the calm camera has most of the film
     expect(full.cuts.filter(c => c.kind === 'calm').reduce((a, c) => a + c.t1 - c.t0, 0) / full.to).toBeGreaterThan(0.28)
-    const hit = findMoments(tape).find(m => m.kind === 'flight' && m.ti > 0 && full.moments.some(q => q.t === m.t))
+    const hit = findMoments(tape).find(m => m.kind === 'flight' && m.ti > 0 && full.cuts.some(c => (c.kind === 'wide' || c.kind === 'ko') && c.t0 <= m.t && c.t1 >= m.ti)) // not each throw gets its own picture
     expect(hit).toBeDefined()
     expect(full.speed[hit!.ti]!).toBeLessThan(0.5)
     expect(full.speed[hit!.ti - 2]!).toBeLessThan(0.6)

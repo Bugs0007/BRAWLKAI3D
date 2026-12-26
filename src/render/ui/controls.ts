@@ -30,7 +30,7 @@ const CSS = `
 
 const SHORT: Record<Act, string> = {
   fwd: '', left: '', back: '', right: '', mute: '', view: '', jump: 'Jump', crouch: 'Slide, smash', shift: 'Hold: Shift move', guard: 'Hold: block', light: 'Light', heavy: 'Heavy', grab: 'Grab',
-  skill1: 'Skill 1', skill2: 'Skill 2', art1: 'Attack 1', art2: 'Attack 2', ward1: 'Def. 1', ward2: 'Def. 2', ult: 'Super', special: 'Dragon', power: 'Transform', lock: 'Lock', zoom: 'Distance',
+  skill1: 'Skill 1', skill2: 'Skill 2', art1: 'Attack 1', art2: 'Attack 2', ward1: 'Attack 3', ward2: 'Attack 4', ult: 'Super', special: 'Dragon', power: 'Transform', lock: 'Lock', zoom: 'Distance',
 }
 
 function lab(x: number, y: number, w: number, glyph: string, text: string, left = false, small = ''): string {
@@ -69,7 +69,7 @@ function touchList(): string {
   const rows: [string, string][] = [
     ['orb', 'Left thumb: move'], ['wave', 'Right side: drag to look'], ['fist', 'Light string'], ['smash', 'Heavy (hold to charge)'],
     ['flight', 'Jump, double jump'], ['dash', 'Hold: hero movement'], ['ward', 'Hold: block'], ['earthride', 'Slide. In the air: smash'],
-    ['burst', 'E and F: hold to grow'], ['slash', '1 2 attack, 3 4 defence'], ['star', 'Super: glows when ready'], ['dragon-fire', 'Dragon: glows when ready'],
+    ['burst', 'E and F: hold to grow'], ['slash', '1 2 3 4: attack skills'], ['star', 'Super: glows when ready'], ['dragon-fire', 'Dragon: glows when ready'],
     ['transform', 'Awaken: comes when power is full'], ['air', 'Drag a held button to aim'],
   ]
   return `<div class="bk-tkeys">${rows.map(([i, t]) => `<i>${icon(i, 20)}</i><span>${t}</span>`).join('')}</div>`

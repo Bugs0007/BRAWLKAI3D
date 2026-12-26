@@ -2,7 +2,8 @@
 // the page is opened with no address options. It sits over the running game and
 // starts a match by loading the page with the chosen options.
 import { BOT_LEVELS, botLevel, saveBotLevel } from '../data/bots'
-import { active, defaultMatch, KO_CHOICES, SPOTS, writeMatch, type MatchCfg } from '../data/match'
+import { active, defaultMatch, KO_CHOICES, matchRule, QUICK, SPOTS, writeMatch, type MatchCfg } from '../data/match'
+import type { RuleKind } from '../sim/rules'
 import { matchSetup } from './ui/match-setup'
 import { HERO_DEFS, PLAYABLE } from '../data/heroes'
 import type { Ability } from '../data/heroes/types'
@@ -33,7 +34,11 @@ const MODES: [string, string, string, string][] = [
   ['tutorial', 'TUTORIAL', 'Learn it all, 5 minutes', 'mode=tutorial'],
   ['train', 'TRAINING', 'Dummy and all toggles', 'mode=train'],
   ['1v1', 'QUICK FIGHT', 'You against one bot', 'mode=1v1'],
-  ['match', 'MATCH SETUP', 'Fight or watch: 2 to 10 fighters, any teams', ''],
+  ['match', 'MATCH SETUP', '2 to 10 fighters, any teams', ''],
+  ['royale', 'BATTLE ROYALE', 'One life, a storm, 8 fighters', 'mode=royale'],
+  ['death', 'DEATHMATCH', '3 minutes, all against all', 'mode=death'],
+  ['hill', 'KING OF THE HILL', 'Hold the ring of light', 'mode=hill'],
+  ['waves', 'SURVIVAL', 'Wave after wave, how far?', 'mode=waves'],
 ]
 export const MAPS: [string, string][] = [
   ['sky-temple', 'SKY TEMPLE'],
@@ -75,10 +80,10 @@ const CSS = `
 #startmenu .modes{position:absolute;left:20px;top:536px;width:848px}
 #startmenu .lv{position:absolute;right:0;top:-8px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--gold-l)}#startmenu .lv.off{opacity:.35;pointer-events:none}
 #startmenu .lv .bk-btn{font-size:11px;letter-spacing:.1em;padding:5px 12px}
-#startmenu .tiles{display:grid;grid-template-columns:1fr 1fr 1fr 1.5fr;gap:8px;margin-top:10px}
-#startmenu .tiles .bk-btn{height:66px;padding:8px 6px;font-size:18px;letter-spacing:.04em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
-#startmenu .tiles small{font-size:12px;font-weight:600;opacity:.75;letter-spacing:0}
-#startmenu .maps{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--gold-l)}
+#startmenu .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 8px;margin-top:8px}
+#startmenu .tiles .bk-btn{height:49px;padding:4px 6px;font-size:17px;letter-spacing:.03em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#startmenu .tiles small{font-size:11.5px;font-weight:600;opacity:.75;letter-spacing:0}
+#startmenu .maps{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12px;font-weight:800;letter-spacing:.22em;color:var(--gold-l)}
 #startmenu .maps .bk-btn{font-size:12px;letter-spacing:.1em;margin-left:2px}
 #startmenu .detail{position:absolute;right:16px;top:122px;width:340px;height:484px;padding:20px 22px;background:var(--panel-tall) 0 0/100% 100% no-repeat}
 #startmenu .detail .an{font-size:11px;letter-spacing:.26em;color:var(--ac-l);font-weight:800;text-transform:uppercase;margin:8px 0 4px}
@@ -123,6 +128,7 @@ function lastMatch(hero: string): MatchCfg {
       return { ...s, hero: s.hero === 'any' || PLAYABLE.includes(s.hero) ? s.hero : q.hero }
     }).slice(0, SPOTS)
     if ((KO_CHOICES as readonly number[]).includes(c.ko)) d.ko = c.ko
+    d.rule = matchRule(c.rule)
   } catch {
     /* the first time */
   }
@@ -238,14 +244,12 @@ export function showMenu(host: HTMLElement): void {
     const shiftNote = d.shift.kind === 'element' ? 'Your element carries you across the arena.' : d.shift.kind === 'flight' ? 'Take off and steer with your aim.' : d.shift.kind === 'blink' ? 'A short, fast step.' : 'A charge with a shoulder hit.'
     const attack =
       move('fist', 'LMB', d.moves?.light?.[0]?.name ?? 'Light string', d.moves ? `${d.moves.light.length} step string. ${nameOf('RMB')} is ${d.moves.heavy.name}.` : `${nameOf('RMB')}: charged heavy.`) +
-      ab('1', kit?.a1) + ab('2', kit?.a2) + ab('E', kit?.e) + ab('F', kit?.f) + (dragon ? '' : ab('V', kit?.q))
-    const defence = ab('3', kit?.d1) + ab('4', kit?.d2)
+      ab('1', kit?.a1) + ab('2', kit?.a2) + ab('3', kit?.a3) + ab('4', kit?.a4) + ab('E', kit?.e) + ab('F', kit?.f) + (dragon ? '' : ab('V', kit?.q))
     const movement = move(shiftIcon(id), 'SHIFT', shiftName(id), shiftNote)
     detail.innerHTML =
       title(d.name, d.name.length > 9 ? 22 : 30) +
       `<div class="an">${d.anime === 'original' ? (ROLE[id]?.role ?? 'ORIGINAL') : d.anime} · ${heroHp(id)} HP</div>` +
       group('Attack', attack) +
-      group('Defence', defence) +
       group('Movement', movement) +
       group(dragon ? 'Dragon and super' : 'Super', (dragon ? ab('V', kit?.q) : '') + ab('R', kit?.ult?.[0])) +
       '<div class="note"></div>'
@@ -316,7 +320,7 @@ export function showMenu(host: HTMLElement): void {
   })
   const paintLevels = (): void => {
     const now = botLevel(false).id
-    lv.classList.toggle('off', mode !== '1v1')
+    lv.classList.toggle('off', mode !== '1v1' && !(QUICK[mode as RuleKind] && mode !== 'waves'))
     lvBtns.forEach((b, i) => {
       b.classList.toggle('on', BOT_LEVELS[i]!.id === now)
       b.setAttribute('aria-pressed', String(BOT_LEVELS[i]!.id === now))
@@ -345,7 +349,7 @@ export function showMenu(host: HTMLElement): void {
     }
     setup = matchSetup(root, match, {
       save: keep,
-      start: c => (location.search = `?mode=match&s=${writeMatch(c)}&ko=${c.ko}${c.map === 'sky-temple' ? '' : `&map=${c.map}`}`),
+      start: c => (location.search = `?mode=match&s=${writeMatch(c)}&ko=${c.ko}${c.rule === 'ko' ? '' : `&rule=${c.rule}`}${c.map === 'sky-temple' ? '' : `&map=${c.map}`}`),
       back: () => {
         setup?.remove()
         setup = null

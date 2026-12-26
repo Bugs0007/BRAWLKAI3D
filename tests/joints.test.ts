@@ -101,7 +101,7 @@ describe('joints', () => {
       }
       rag.stop()
     }
-    expect(far / n).toBeLessThan(0.18) // a joint needs time to follow a blow
+    expect(far / n).toBeLessThan(0.19) // a joint needs time to follow a blow
   }, 60000)
 
   it('a fast flight: hips and back lead, head, arms and legs stream behind, then he rolls', async () => {

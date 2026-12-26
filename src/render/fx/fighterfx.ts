@@ -89,6 +89,7 @@ function dusty(k: number): Pal {
 }
 
 /** where a fighter is drawn: feet, size, and the middle of his chest */
+const CUT = new THREE.Vector3()
 export type Place = { x: number; y: number; z: number; scale: number; visible: boolean; chest: { x: number; y: number; z: number } }
 
 export class FighterFx {
@@ -651,8 +652,8 @@ export class FighterFx {
     for (const s of this.shots.values()) if (s.boom && s.key && Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) < 4) from = s.key
     if (this.sup.blast(world, e, f, own, from, this.h.groundAt(e.x, e.z, e.y - 0.9))) return
     // a zone hits again and again at one place: small pulse, the zone draws itself
-    for (const [z] of this.zones) if (Math.abs(z.x - e.x) < 0.05 && Math.abs(z.z - e.z) < 0.05) return this.pulse(z, pal)
-    for (const z of world.zones) if (Math.abs(z.x - e.x) < 0.05 && Math.abs(z.z - e.z) < 0.05) return this.pulse(z, pal)
+    for (const [z] of this.zones) if (Math.abs(z.x - e.x) < 0.7 && Math.abs(z.z - e.z) < 0.7) return this.pulse(z, pal)
+    for (const z of world.zones) if (Math.abs(z.x - e.x) < 0.7 && Math.abs(z.z - e.z) < 0.7) return this.pulse(z, pal)
     const g = this.h.groundAt(e.x, e.z, e.y - 0.9)
     const ab = f && f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined
     if (pal.kind === 'fire' && ab?.do.some(q => q.kind === 'object' && q.what === 'fire-ring')) {
@@ -675,6 +676,7 @@ export class FighterFx {
       this.h.flash(e.x, e.y + 1, e.z, GOLD.light, 130, 14, 0.6)
       return
     }
+    if (pal.kind === 'water' && ab?.do.some(q => q.kind === 'blast' && q.shape === 'column')) return this.geyser(e.x, g, e.z, e.a)
     this.v.blast(e.x, e.y, e.z, Math.max(0.7, e.a), pal)
     if (pal.kind === 'fire' && ab?.do.some(q => q.kind === 'blast' && q.onLand)) {
       // COMET DIVE: the crash
@@ -688,6 +690,54 @@ export class FighterFx {
       for (let k = 0; k < 40 * this.h.amount; k++) this.h.cards.dot.add(e.x + S() * e.a, g + 3 + R() * 5, e.z + S() * e.a, { life: 1.4 + R() * 1.6, delay: 0.25 + R() * 0.8, w0: 0.13, w1: 0.03, a: FIRE.core, b: FIRE.edge, vy: -1 - R() * 1.5, flutter: 2.4 })
     }
     if (pal.kind === 'earth' && e.a > 5) this.crown(e.x, g, e.z, e.a)
+  }
+  /** GEYSERS: a tower of water breaks out of the floor, foam on top, a crown at its foot. */
+  private geyser(x: number, g: number, z: number, r: number): void {
+    const h = this.h, k = r / 3
+    this.columns.push({ x, y: g, z, t: 0, life: 0.6, r: 0.95 * k, h: 8.5 * k, pal: WATER, seed: R() * 9 })
+    for (let i = 0; i < 26 * h.amount; i++) {
+      const a = R() * 6.283, d = R() * 0.6 * k
+      h.blobs.add(x + Math.cos(a) * d, g + 0.1, z + Math.sin(a) * d, { pal: WATER, r0: 0.26 * k + R() * 0.2, r1: 0.12, life: 0.75 + R() * 0.35, delay: R() * 0.12, vx: Math.cos(a) * (0.6 + R() * 1.4), vy: (13 + R() * 9) * Math.sqrt(k), vz: Math.sin(a) * (0.6 + R() * 1.4), g: 22, stretch: 1.1, amp: 0.25, heat: 0.2, hold: 0.7 })
+    }
+    for (let i = 0; i < 18 * h.amount; i++) {
+      const a = (i / 18) * 6.283 + S() * 0.15
+      h.blobs.add(x + Math.cos(a) * r * 0.35, g + 0.15, z + Math.sin(a) * r * 0.35, { pal: ICE, lit: 1, r0: 0.2, r1: 0.5, life: 0.5 + R() * 0.2, vx: Math.cos(a) * r * 1.7, vy: 2.5 + R() * 2, vz: Math.sin(a) * r * 1.7, g: 9, drag: 1.5, amp: 0.35, hold: 0.3 })
+    }
+    this.v.groundRing(x, g, z, r, WATER, 0.4)
+    this.v.steam(x, g + 1.5, z, 0.7)
+    h.decals.add(x, g, z, { tile: TILE.WET, r: r * 1.1, life: 6, color: [0.03, 0.06, 0.1], alpha: 0.55 })
+    h.flash(x, g + 2, z, WATER.light, 70, 10, 0.4)
+  }
+  /** STONE TOMB: slabs come out of the floor around him and lean over him. */
+  private tomb(z: Zone, s: { seed: number; t: number; up?: number }, g: number, dt: number): void {
+    const h = this.h
+    if (!s.up) {
+      s.up = 1
+      const life = (z.left * z.every) / 60 + 0.9
+      for (const [d, n, big] of [[0.62, 7, 1.25], [0.95, 9, 0.8]] as const) for (let k = 0; k < n; k++) {
+        const a = (k / n) * 6.283 + s.seed, x = z.x + Math.cos(a) * z.r * d, zz = z.z + Math.sin(a) * z.r * d
+        this.stone(x, h.groundAt(x, zz, g), zz, -1.571 - a, big * (z.r / 3) * (0.85 + R() * 0.35), life + R() * 0.3, 0.75)
+      }
+      this.v.dust(z.x, g, z.z, 2.4)
+      h.decals.add(z.x, g, z.z, { tile: TILE.CRACK, r: z.r * 1.1, life: 8, color: [0.05, 0.035, 0.03], alpha: 0.9, glow: [0.4, 2, 0.25], glowLife: 1.4 })
+    }
+    for (let i = emitN(dt * 26 * h.amount); i > 0; i--) this.v.pebbles(z.x + S() * z.r * 0.7, g + 0.2, z.z + S() * z.r * 0.7, 1, 3, 0.1, g)
+    h.light(z.x, g + 1, z.z, 0x8cf05a, 34, z.r * 2.5)
+  }
+  /** SOUL CHAIN: links of shadow between her hand and the one that it holds. */
+  private chain(a: Place, b: Place, k: number, seed: number, pal: Pal): void {
+    const h = this.h, ax = a.x, ay = a.y + 1.2, az = a.z, dx = b.x - ax, dy = b.y + 1 - ay, dz = b.z - az, l = Math.hypot(dx, dy, dz) || 1
+    if (l > 40) return
+    const n = Math.max(3, Math.round(l / 0.42)), go = Math.min(1, k * 7)
+    for (let i = 0; i < n * go; i++) {
+      const u = (i + 0.5) / n, sag = Math.sin(u * 3.1416) * Math.sin(h.time * 21 + u * 9) * 0.16
+      // every second link stands across
+      const q = i % 2 ? 1 : 0, s = 0.34
+      h.cards.ring.now(ax + dx * u, ay + dy * u + sag, az + dz * u, s, s * 1.5, MODE.FLAT, q ? -dz / l : 0, q ? 0 : 1, q ? dx / l : 0.001, Math.atan2(dx, dz), 0.45, seed + i, pal.core, pal.edge, 0.45, 1)
+    }
+    h.beams.now(ax, ay, az, dx / l, dy / l, dz / l, l * go, 0.05, pal, seed)
+    h.cards.star.now(b.x, b.y + 1, b.z, 1.5, 1.5, MODE.FACE, 0, 1, 0, h.time * 8, 0.25, seed, pal.core, pal.edge, 0.6, 0.9)
+    h.light(b.x, b.y + 1, b.z, pal.light, 26, 6)
   }
   /** METEOR SLAM: teeth of rock stand up in rings and a wall of dust rolls out. */
   private crown(x: number, g: number, z: number, r: number): void {
@@ -727,7 +777,8 @@ export class FighterFx {
     const s = this.state(f.id, f)
     const ab = f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined
     const p: Pattern | undefined = ab?.do[Math.max(0, f.castI)]
-    s.stretch = p?.kind === 'stretch'
+    // the pull ends in the same tick, so the skill may already be at its next step
+    s.stretch = p?.kind === 'stretch' || (p?.kind !== 'beam' && !!ab?.do.some(q => q.kind === 'stretch'))
     s.beamLen = Math.max(0.5, e.a)
     s.beamPal = this.castPal(f)
     s.beamHalf = 0.35
@@ -735,7 +786,22 @@ export class FighterFx {
       const k = p.charge ? clamp01(f.castK / (p.charge * 60)) : 1
       s.beamHalf = Math.max(0.22, p.width + ((p.widthMax ?? p.width) - p.width) * k + (p.wpf ?? 0) * Math.max(0, formOf(f) - 1)) * 1.1
       s.beamT = s.beamMax = Math.max(0.2, (p.every ?? p.time) + 0.12)
-    } else s.beamT = s.beamMax = 0.24
+      if (p.burn && s.beamPal.kind === 'fire') {
+        // a breath, not a ray: tongues of fire that leave his mouth, open to a cone and roll up at the end
+        s.beamT = 0
+        const len = s.beamLen, w = p.width
+        for (let k = 0; k < 22; k++) {
+          const q = R(), v = len * (2.4 + R() * 1.1), a = R() * 6.283, o = Math.sqrt(R()) * w * 1.5
+          // across the direction: side and up
+          const sx = -f.cdz, sz = f.cdx, cx = Math.cos(a) * o, cy = Math.sin(a) * o * 0.8
+          this.h.blobs.add(e.x + f.cdx * (0.4 + q * 0.5), e.y + 0.32 + f.cdy * 0.4, e.z + f.cdz * (0.4 + q * 0.5), {
+            pal: s.beamPal, r0: 0.12 + R() * 0.08, r1: 0.55 + w * 0.42 * R(), life: 0.4 + R() * 0.16, delay: q * 0.09,
+            vx: f.cdx * v + sx * cx * 2.6, vy: f.cdy * v + cy * 2.6 - 0.3, vz: f.cdz * v + sz * cx * 2.6, drag: 1.1, stretch: 1.1,
+          })
+        }
+        this.h.cards.ring.add(e.x + f.cdx * 0.5, e.y + 0.32, e.z + f.cdz * 0.5, { life: 0.16, w0: 0.25, w1: 1.0, a: s.beamPal.core, b: s.beamPal.mid, mode: MODE.FLAT, ax: f.cdx, ay: f.cdy + 0.001, az: f.cdz, add: 0.7 })
+      }
+    } else s.beamT = s.beamMax = s.stretch && s.beamPal.kind === 'shadow' ? 0.5 : 0.24
     s.bx = e.x
     s.by = e.y
     s.bz = e.z
@@ -850,15 +916,18 @@ export class FighterFx {
       s.beamT -= dt
       const k = clamp01(s.beamT / s.beamMax)
       const dx = f.cdx, dy = f.cdy, dz = f.cdz
-      if (s.stretch) {
+      const caught = f.aimV > 0 ? world.fighters[f.aimV - 1] : undefined
+      if (s.stretch && s.beamPal.kind === 'shadow') {
+        if (caught && caught.respawnT <= 0) this.chain(p, { ...p, x: caught.pos.x, y: caught.pos.y, z: caught.pos.z }, 1 - k, s.seed, s.beamPal)
+      } else if (s.stretch) {
         const grow = Math.min(1, (1 - k) * 4) * Math.min(1, k * 3)
         const skin = new THREE.Color(heroDef(f.hero).look?.skin ?? 0xe8b48a)
         h.tubes.now((u, o) => o.set(s.bx + dx * u * s.beamLen * grow, s.by - 0.05 + dy * u * s.beamLen * grow, s.bz + dz * u * s.beamLen * grow), u => (u > 0.93 ? 0.17 : 0.085), [skin.r, skin.g, skin.b], TUBE.SKIN)
       } else if (!this.sup.beam(f, f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined, s.bx, s.by, s.bz, s.beamLen, s.beamHalf, k, dt)) {
-        const w = s.beamHalf * (k < 0.35 ? k / 0.35 : 1) * (1 + Math.sin(h.time * 60) * 0.06)
+        const w = (s.beamHalf < 0.7 ? 0.24 : s.beamHalf) * (k < 0.35 ? k / 0.35 : 1) * (1 + Math.sin(h.time * 60) * 0.06)
         h.beams.now(s.bx + dx * 0.5, s.by + dy * 0.5, s.bz + dz * 0.5, dx, dy, dz, s.beamLen - 0.5, w, s.beamPal, s.seed)
-        h.blobs.now(s.bx + dx * 0.6, s.by + dy * 0.6, s.bz + dz * 0.6, w * 1.25, s.beamPal, s.seed, 0.4, 1.2, 0.15)
-        h.cards.star.now(s.bx + dx * 0.7, s.by + dy * 0.7, s.bz + dz * 0.7, w * 5, w * 5, MODE.FACE, 0, 1, 0, h.time * 9, 0.25, s.seed, s.beamPal.core, s.beamPal.edge, 0.7, 0.8)
+        h.blobs.now(s.bx + dx * 0.6, s.by + dy * 0.6, s.bz + dz * 0.6, Math.min(0.5, w * 1.25), s.beamPal, s.seed, 0.4, 1.2, 0.15)
+        h.cards.star.now(s.bx + dx * 0.7, s.by + dy * 0.7, s.bz + dz * 0.7, Math.min(2.4, w * 5), Math.min(2.4, w * 5), MODE.FACE, 0, 1, 0, h.time * 9, 0.25, s.seed, s.beamPal.core, s.beamPal.edge, 0.7, 0.8)
         for (const u of [0.15, 0.5, 0.95]) h.light(s.bx + dx * s.beamLen * u, s.by + dy * s.beamLen * u, s.bz + dz * s.beamLen * u, s.beamPal.light, 45 * k, 10)
         if (emitN(dt * 60)) {
           const u = R() * s.beamLen
@@ -1053,6 +1122,24 @@ export class FighterFx {
           h.solid.rock0.now(x + Math.cos(a) * 1.05, y + 0.6 + Math.sin(a * 1.7) * 0.35, z + Math.sin(a) * 1.05, a, a * 1.3, 0, 0.24, 0.24, 0.24, 0.47, 0.38, 0.29)
         }
       } else if (pt?.kind === 'flurry') {
+        const t = f.aimV > 0 ? world.fighters[f.aimV - 1] : undefined
+        if (this.castPal(f).kind === 'air' && t && t.respawnT <= 0 && Math.hypot(t.pos.x - x, t.pos.z - z) < 7) {
+          // HUNDRED CUTS: arcs of wind cross over the enemy from every side
+          const tx = t.pos.x, ty = t.pos.y + 1, tz = t.pos.z
+          for (let k = emitN(dt * 26); k > 0; k--) {
+            const a = R() * 6.283, tilt = S() * 1.2, w = 1.5 + R() * 1.0, off = S() * 0.35, bow = 0.5 + R() * 0.5
+            const ux = Math.cos(a) * Math.cos(tilt), uy = Math.sin(tilt), uz = Math.sin(a) * Math.cos(tilt)
+            const nx = -Math.sin(a), nz = Math.cos(a)
+            const at = (u: number, o: THREE.Vector3): void => {
+              const c = u * 2 - 1, d = (1 - c * c) * bow
+              o.set(tx + ux * c * w + nx * d, ty + uy * c * w + off + d * 0.3, tz + uz * c * w + nz * d)
+            }
+            h.strips.slash(at, CUT.set(tx, ty, tz), h.view, 0.3 + R() * 0.16, AIR, 6, 0.24, 0.07, 0.3)
+            v.hit(tx + S() * 0.4, ty + S() * 0.5, tz + S() * 0.4, 0.22, AIR, ux, uy, uz)
+          }
+          if (emitN(dt * 16)) v.swirl(tx, ty - 0.4 + R(), tz, 1.1 + R() * 0.7, AIR, 0.3, true, 0.08)
+          h.light(tx, ty, tz, AIR.light, 26, 7)
+        }
         for (let k = emitN(dt * 42); k > 0; k--) {
           const cp = this.castPal(f), rg = pt.range * (0.7 + R() * 0.4), sx = S() * 0.5, sy = 0.8 + R() * 0.9
           h.cards.streak.add(x + fx * rg * 0.55 + fz * sx, y + sy, z + fz * rg * 0.55 - fx * sx, { life: 0.12, w0: 0.24, w1: 0.08, h0: rg, h1: rg * 1.1, a: cp.core, b: cp.edge, mode: MODE.ALONG, ax: fx, ay: S() * 0.1, az: fz, add: 0.35 })
@@ -1060,7 +1147,6 @@ export class FighterFx {
         }
       }
     }
-    void world
   }
 
   /** Thin lines that stream past the body. */
@@ -1402,6 +1488,7 @@ export class FighterFx {
       else if (pal.kind === 'water') this.kraken(z, s.seed, g, k, end, dt)
       else if (pal.kind === 'lightning') this.tesla(z, s.seed, g, k, end, dt, pal)
       else if (pal.kind === 'shadow') this.hole(z, s.seed, g, k, end, dt, pal)
+      else if (pal.kind === 'earth') this.tomb(z, s, g, dt)
       else {
         // a column or a storm in the hero's colours
         const tall = z.shape === 1

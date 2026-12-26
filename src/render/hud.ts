@@ -21,6 +21,8 @@ import { formFrame, portrait } from './ui/portraits'
 import { AWAKEN_CAST, formAt } from './fx/awaken'
 import { device } from '../input/device'
 import { kbd, keyText, prompt, startPrompts } from './ui/prompts'
+import { RULE_NAME, RULE_NOTE } from './ui/rulebar'
+import type { RuleKind } from '../sim/rules'
 import { Intro, PauseScreen, VictoryScreen } from './ui/screens'
 
 export function shiftCooldownSeconds(t: Tuning, f: Pick<Fighter, 'hero' | 'element'>): number {
@@ -190,6 +192,8 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-score .mid{font-size:10px;font-weight:700;letter-spacing:.2em;text-align:center;line-height:1.25;color:#cfc2e2;padding:0 4px}
 .bk-score .mid b{display:block;font-size:17px;color:var(--gold-l);letter-spacing:.04em}
 #scoreboard{left:12px;top:10px;transform-origin:left top;font-size:13px;font-weight:700;line-height:22px}
+body.bk-hasmap #scoreboard{top:calc(24px + 148px*var(--ui,1))}
+#kobanner.small{top:auto;bottom:26%;transform:none}#kobanner.small svg{height:34px;width:auto}
 #scoreboard div{display:block;white-space:nowrap;background:linear-gradient(90deg,rgba(18,12,26,.82),rgba(18,12,26,.25));border-left:3px solid var(--team);padding:1px 8px 1px 5px;margin-bottom:2px}
 #scoreboard svg{display:inline-block;vertical-align:-5px;margin-right:6px}
 #scoreboard span{display:inline-block}
@@ -213,6 +217,17 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 #hudtext{display:none}
 `
 
+/** SURVIVAL: the best wave of this browser. */
+function bestWave(n: number): string {
+  let best = 0
+  try {
+    best = Number(localStorage.getItem('bk3d.wave') ?? 0)
+    if (n > best) localStorage.setItem('bk3d.wave', String(n))
+  } catch {
+    /* private mode */
+  }
+  return n > best ? 'Your best so far' : `Your best: wave ${best}`
+}
 const DEFENCE = ['', 'FLAME CLOAK', 'WATER SHELL', 'STONE SKIN', 'GALE MIRROR']
 const DEFENCE_ICON = ['', 'cloak', 'shell', 'stoneskin', 'windmirror']
 const SLOT_KEY = ['E', 'F', 'R', 'V', '1', '2', '3', '4', 'T']
@@ -383,6 +398,8 @@ export class PlayHud {
   private startGate(): void {
     const mode = this.params.get('mode')
     if (!this.isMatch || !mode) return
+    const rule = this.params.get('rule') ?? mode
+    if (rule in RULE_NAME && rule !== 'ko') return this.intro.gate(`${RULE_NAME[rule as RuleKind]}<div style="font-size:13px;letter-spacing:.06em;margin-top:9px;color:#d9cbe8">${RULE_NOTE[rule as RuleKind]}</div>`, () => this.lock())
     const label = mode === 'ffa' ? `FREE FOR ALL · ${this.params.get('n') ?? 4} FIGHTERS` : `${mode.replace('v', ' VS ')} · FIRST TO ${mode === '1v1' ? 5 : 10}`
     const n = this.params.get('s')?.split('-').length ?? 0
     this.intro.gate(mode === 'match' ? `${n} FIGHTERS · FIRST TO ${this.params.get('ko') ?? 5}` : label, () => this.lock())
@@ -439,6 +456,8 @@ export class PlayHud {
     const s = Math.min(2.5, Math.max(0.66, Math.min(w / 1440, window.innerHeight / 800)))
     const st = this.root.style
     st.setProperty('--ui', s.toFixed(3))
+    // the map, the bar of the mode and the enemy marks stand outside the root
+    document.documentElement.style.setProperty('--ui', s.toFixed(3))
     st.right = this.rightOffset + 'px'
     // the training tab sits top right: keep the kill feed under it
     this.feed.style.top = document.getElementById('trainpanel') && !this.rightOffset ? `${52}px` : '12px'
@@ -531,7 +550,7 @@ export class PlayHud {
     this.card.animate([{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 0.97, offset: 0.1 }, { opacity: 1, scale: 1, offset: 0.16 }, { opacity: 1, scale: 1.02, offset: 0.82 }, { opacity: 0, scale: 1.1 }], { duration: 1200, easing: 'ease-out' })
     // what is new on the keys: the super, and the attack skills that changed with this level
     const was = { ...f, cast: 0, formHp: f.castL * layerOf(f.hero) }, now = { ...f, cast: 0 }
-    for (const k of [2, 1, 4, 5]) {
+    for (const k of [2, 1, 4, 5, 6, 7]) {
       const ab = abilityOf(now, k)
       if (!ab || (abilityOf(was, k)?.name === ab.name && !(k === 2 && lv === 1 && f.castL === 0))) continue
       const s = this.slots.find(o => o.k === k)
@@ -608,12 +627,15 @@ export class PlayHud {
     if (this.won || this.params.has('lab')) return
     this.won = true
     const mine = w.fighters[0]!.team === team
+    const me = w.fighters[0]!, all = w.fighters.filter(f => f.owner < 0), place = all.length - w.rule.out.indexOf(me.id)
+    const head = w.rule.kind === 'waves' ? { text: `WAVE ${w.rule.wave}`, sub: bestWave(w.rule.wave) } : w.rule.kind === 'royale' && !mine ? { text: `PLACE ${place}`, sub: `of ${all.length} fighters` } : undefined
     window.setTimeout(() => {
       this.pause.hide()
       this.victory.show(
         mine,
-        w.fighters.filter(f => f.owner < 0).map(f => ({ hero: f.hero, team: f.team, kills: f.kills, deaths: f.deaths, damage: this.damage[f.id] ?? 0, me: f.id === 0 })),
+        w.fighters.filter(f => f.owner < 0).map(f => ({ hero: f.hero, team: f.team, kills: f.kills, deaths: f.deaths, damage: this.damage[f.id] ?? 0, me: f.id === 0, ...(w.rule.kind === 'hill' ? { points: Math.floor((w.rule.score[f.team] ?? 0) / 60) } : {}) })),
         t => this.color(w, t),
+        head,
       )
       sound.fanfare(mine)
       if (document.pointerLockElement) document.exitPointerLock()
@@ -634,7 +656,7 @@ export class PlayHud {
   }
 
   /**
-   * Bottom right: two rows (attacks above, movement and defence below), then
+   * Bottom right: two rows (fists and keys 1 to 4 above, Shift, block, E and F below), then
    * the super and the dragon as big medallions. Heroes without a slot get no frame.
    */
   private buildSlots(f: Fighter): void {
@@ -664,18 +686,13 @@ export class PlayHud {
     this.heavy = add(top, 'RMB', 'smash', 'Heavy', -1, 'sm')
     add(top, 'Z', 'fist', 'Grab', -1, 'sm')
     el('i', 'bk-sep', '', top)
-    skill(top, 4)
-    skill(top, 5)
-    skill(top, 0)
-    skill(top, 1)
+    for (const k of [4, 5, 6, 7]) skill(top, k)
     this.shift = add(low, 'SHIFT', shiftIcon(f.hero), shiftName(f.hero), -1)
     this.shift.root.id = 'shifticon'
     this.blockSlot = add(low, 'CAPS', 'ward', 'Block', -1, 'sm')
-    if (abilityOf(f, 6) || abilityOf(f, 7)) {
-      el('i', 'bk-sep', '', low)
-      skill(low, 6, 'def')
-      skill(low, 7, 'def')
-    }
+    el('i', 'bk-sep', '', low)
+    skill(low, 0)
+    skill(low, 1)
     const v = abilityOf(f, 3)
     const isDragon = v?.do[0]?.kind === 'dragon'
     if (v && !isDragon) skill(low, 3)
@@ -791,7 +808,13 @@ export class PlayHud {
 
     const dead = f.act === ACT.DEAD && f.born !== 1 // his element comes together: look at that, not at a number
     this.put('dead', String(dead), v => (this.banner.style.display = v === 'true' ? 'flex' : 'none'))
-    if (dead) this.put('respawn', String(Math.ceil(f.respawnT / 60)), v => (this.bannerCount.textContent = `BACK IN ${v}`))
+    if (dead) {
+      const out = f.respawnT > 1e8, all = w.fighters.filter(o => o.clone === 0 && o.owner < 0)
+      const text = !out ? `BACK IN ${Math.ceil(f.respawnT / 60)}` : w.rule.kind === 'royale' ? `PLACE ${all.length - w.rule.out.indexOf(f.id)} OF ${all.length} · ${keyText('ESC')}: MENU` : 'BACK WITH THE NEXT WAVE'
+      this.put('respawn', text, v => (this.bannerCount.textContent = v))
+      // out for good: after a moment the words get small, he watches the others
+      this.put('watching', String(out && f.actT > 150), v => this.banner.classList.toggle('small', v === 'true'))
+    }
 
     this.updateScore(w)
     if (w.winner >= 0 && !this.won && !document.body.classList.contains('bk-menu')) this.end(w, w.winner)
@@ -825,7 +848,7 @@ export class PlayHud {
     for (let i = 0; i < fs.length; i++) sig += `,${fs[i]!.hero}${fs[i]!.kills}.${fs[i]!.deaths}.${fs[i]!.act === ACT.DEAD ? 1 : 0}`
     if (sig === this.scoreSig) return
     this.scoreSig = sig
-    const list = fs.filter(f => f.owner < 0 && !f.clone)
+    const list = fs.filter(f => f.owner < 0 && !f.clone && !(w.rule.kind === 'waves' && f.team !== 0))
     const teams = [...new Set(list.map(f => f.team))]
     const row = (o: Fighter): string =>
       `<div class="${o.id === 0 ? 'me' : ''}" style="--team:${this.color(w, o.team)}">${portrait(o.hero, 20, this.color(w, o.team))}<span class="nm">${heroDef(o.hero).name}</span><span>${o.kills} / ${o.deaths}</span></div>`

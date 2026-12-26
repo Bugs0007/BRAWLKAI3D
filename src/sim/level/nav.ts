@@ -1,7 +1,8 @@
 // Where bots can go on a map of islands. The map gives the islands and places to walk to. A bot that wants to reach another
 // island runs to a wind pad. Near an edge, or near lava, it turns back to the middle of its island.
-import type { Fighter } from '../fighter'
+import { ACT, type Fighter } from '../fighter'
 import { nearObbs, terrainAt } from '../physics/geom'
+import { call, returns } from '../rules'
 import type { World } from '../world'
 
 export type NavIsle = { name: string; x: number; z: number; r: number; /** waypoints */ way: [number, number][] }
@@ -84,14 +85,18 @@ export function duelSpot(w: World, f: Fighter): { x: number; y: number; z: numbe
 /**
  * A place to run to when no enemy is close, or null: the bot's own plan is fine. foeAt: place of the nearest enemy.
  */
-export function navGoal(w: World, f: Fighter, foe: Fighter | null): { x: number; z: number; far: boolean } | null {
+export function navGoal(w: World, f: Fighter, foe: Fighter | null, /** he has to go there (rules.ts) */ must: { x: number; z: number; isle: number } | null = null): { x: number; z: number; far: boolean } | null {
   const n = w.level.nav
-  if (!n) return null
+  if (!n) return must ? { x: must.x, z: must.z, far: false } : null
   const here = navIsle(n, f.pos.x, f.pos.z)
   // a duel of two bots (watch mode) stays where the fighters are: nobody walks away from a fight
-  const duel = w.fighters.every(q => q.bot > 0) && w.fighters.filter(q => q.clone === 0).length === 2
-  let to = hotIsle(w, n)
-  if (duel) {
+  // two are left (nobody comes back in a battle royale and in a wave): the same
+  const up = w.fighters.filter(q => q.clone === 0 && (returns(w) || q.act !== ACT.DEAD))
+  const duel = up.length === 2 && up.every(q => q.bot > 0)
+  let to = must ? must.isle : hotIsle(w, n)
+  if (must) {
+    if (must.isle === here) return { x: must.x, z: must.z, far: false }
+  } else if (duel) {
     // nobody travels for nothing: a fight goes to another island only when a blow sends one of them there (combat/crit.ts).
     // Apart all the same: one goes to the other, who waits. Not both, or they change places for ever
     if (!foe) return null
@@ -142,7 +147,7 @@ export function wantsPad(w: World, f: Fighter): boolean {
       foe = o
     }
   }
-  return navGoal(w, f, foe)?.far === true
+  return navGoal(w, f, foe, call(w, f))?.far === true
 }
 
 /** Turn a run direction away from an edge. (dx, dz): unit direction. Returns the direction to use, or null: it is safe. */

@@ -35,7 +35,7 @@ export type Clash = {
   big: boolean // two supers
 }
 export const CLASH = {
-  from: 7, // a shot with this force can stand against another one
+  from: 14, // a shot with this force can stand against another one
   odds: 3.6, // a shot that is so much stronger just goes through
   see: 17, // metres: strong shots that fly at each other turn to each other
   turn: 0.16,

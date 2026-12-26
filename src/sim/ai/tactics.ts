@@ -32,10 +32,13 @@ const free = (w: World, f: Fighter, t: Fighter): boolean => {
 
 /** The worth of a skill now: damage that it will most likely do. */
 export function worth(w: World, f: Fighter, t: Fighter, ab: Ability, slot: number, dist: number, sight: boolean): number {
-  const art = slot === 2 ? 2 : 1.5, up = t.pos.y - f.pos.y, stuck = helpless(t), busy = t.act === ACT.CAST ? 0.2 : t.act === ACT.ATTACK ? 0.08 : 0
+  const art = slot === 2 ? 2.2 : 1.7, up = t.pos.y - f.pos.y, stuck = helpless(t), busy = t.act === ACT.CAST ? 0.2 : t.act === ACT.ATTACK ? 0.08 : 0
+  // nothing can hurt him for so long: he comes back, stands up, or builds up a super
+  const cast = t.act === ACT.CAST && t.castI === -1 ? abilityOf(t, t.cast - 1) : undefined
+  const safe = Math.max(t.invuln / 60, cast?.guarded ? (cast.windup ?? 0) - t.castT / 60 : 0)
   // the chance that he is still there after `sec`, for something with this radius
-  const hit = (sec: number, r: number, turn = 0): number => (stuck > sec ? 0.96 : clamp(0.6 + busy * 1.4 - (sec - stuck) * 0.42 + (r - 1) * 0.06 + turn * 0.3, 0.06, 0.95))
-  let run = 0, sum = 0, late = ab.windup ?? 0
+  const hit = (sec: number, r: number, turn = 0): number => (safe > sec + 0.05 ? 0 : stuck > sec ? 0.96 : clamp(0.75 + busy - (sec - stuck) * 0.3 + (r - 1) * 0.06 + turn * 0.3, 0.06, 0.95))
+  let run = 0, sum = 0, late = ab.windup ?? 0, near = false
   for (const p of ab.do) switch (p.kind) {
     case 'dash': {
       const go = p.speed * p.time * (p.back ? -1 : 1)
@@ -49,7 +52,11 @@ export function worth(w: World, f: Fighter, t: Fighter, ab: Ability, slot: numbe
       break
     }
     case 'blink':
-      run += p.behind ? dist : Math.min(dist, 'range' in p ? p.range : 6)
+      // he stands behind the enemy after it
+      if (dist < p.range + 4) {
+        run = dist
+        near = true
+      }
       break
     case 'projectile': {
       if (!p.sky && !sight) break
@@ -100,6 +107,23 @@ export function worth(w: World, f: Fighter, t: Fighter, ab: Ability, slot: numbe
       if (dist < 12 && f.bT <= 0) sum += 10
       if (p.heal && f.hp < f.maxHp * 0.7) sum += p.heal * 1.5
       break
+    case 'flurry':
+      if (near || dist < run + p.range + 1) sum += p.damage * (p.time / p.every) * art * 0.65 * hit(late, 2)
+      break
+    case 'strikes':
+      if (near || dist < run + (p.hits[0]?.reach ?? 2) + (p.hits[0]?.radius ?? 1)) for (const h of p.hits) sum += h.damage * art * 0.8 * hit(late, h.radius)
+      break
+    case 'stretch':
+      if (sight && dist < p.range) {
+        sum += (p.damage ?? 0) * art * 0.9 + 6
+        // what comes after it finds him right here
+        dist = 1.8
+        run = 0
+      }
+      break
+    case 'summon':
+      if (dist < 24 && !w.fighters.some(c => c.owner === f.id && c.clone > 0 && c.act !== ACT.DEAD)) sum += 26
+      break
     default:
       if (dist < reachOf(ab)) sum += 10
   }
@@ -112,7 +136,7 @@ export type Choice = { slot: number; value: number }
 export function best(w: World, f: Fighter, t: Fighter, dist: number, chain = false): Choice | null {
   const sight = free(w, f, t)
   let out: Choice | null = null
-  for (let s = 0; s < 6; s++) {
+  for (let s = 0; s < 8; s++) {
     const ab = abilityOf(f, s)
     if (!ab || f.ch[s]! <= 0 || (ab.minForm ?? 0) > formLevel(f) || (f.clone > 0 && s !== 0) || f.mana < manaCost(s)) continue
     let v = worth(w, f, t, ab, s, dist, sight)
@@ -147,7 +171,7 @@ export function tactics(w: World, f: Fighter, t: Fighter, dist: number, skill: n
   // out of a string that hits: the fourth blow becomes a skill, while he still cannot act
   if (f.act === ACT.ATTACK && f.atkConn && f.strN >= 2 && f.mana > 24 && r < 0.02 + 0.2 * skill * skill) {
     const c = best(w, f, t, dist, true)
-    if (c && c.value > 12 + 8 * x) return go(c.slot)
+    if (c && c.value > 44 + 10 * x) return go(c.slot)
   }
   if (f.act !== ACT.NONE) return null
   const stuck = helpless(t)
@@ -170,7 +194,7 @@ export function tactics(w: World, f: Fighter, t: Fighter, dist: number, skill: n
   if (!c) return null
   // near him fists are good too: a skill has to be better than a string
   // near him fists are better than most skills (a string does 50 a second); on the way to him a skill has to be good
-  const want = (dist < 3 ? 17 + 10 * x : dist < 7 ? 12 + 8 * x : 8) * (f.mana > 85 ? 0.75 : f.mana > 60 ? 1 : 1.3)
+  const want = (dist < 3.2 ? 58 + 12 * x : dist < 7 ? 24 + 10 * x : 12) * (f.mana > 85 ? 0.75 : f.mana > 60 ? 1 : 1.3)
   if (c.value * (0.8 + 0.4 * next(w.rng)) < want) return null
   return go(c.slot)
 }
@@ -180,9 +204,8 @@ export function answer(w: World, f: Fighter, t: Fighter, dist: number, skill: nu
   if (f.act !== ACT.NONE || f.clone > 0) return null
   const x = expert(skill), r = next(w.rng), yaw = face(f, t.pos.x, t.pos.z), side = (w.tick + f.id * 17) % 2 ? 127 : -127
   const ready = (s: number): boolean => abilityOf(f, s) !== undefined && f.ch[s]! > 0 && f.mana >= manaCost(s) && f.dfT <= 0
-  // fists: a counter skill is the best answer, then the block and the blow after it
+  // fists: the block and the blow after it
   if (dist < 2.9 && t.act === ACT.ATTACK && t.actT < 14 && f.grounded) {
-    if (ready(7) && r < 0.01 + 0.07 * x) return { ...NO_INPUT, yaw, buttons: SLOT_KEYS[7]! }
     if (r > 1 - 0.02 * skill - 0.07 * x) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
   }
   // shots
@@ -196,7 +219,6 @@ export function answer(w: World, f: Fighter, t: Fighter, dist: number, skill: nu
         f.skT[0] = w.tick
         return { ...NO_INPUT, yaw: face(f, s.x, s.z), buttons: press(f, SLOT_KEYS[0]!) }
       }
-      if (ready(6)) return { ...NO_INPUT, yaw, buttons: SLOT_KEYS[6]! }
       if (f.shiftCd <= 0) return { ...NO_INPUT, yaw, mx: side, buttons: BTN.SHIFT }
       if (s.ground && f.grounded) return { ...NO_INPUT, yaw, mx: side, buttons: press(f, BTN.JUMP) }
     }

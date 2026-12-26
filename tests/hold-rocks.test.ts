@@ -43,7 +43,7 @@ describe('hold to grow', () => {
       expect(size(95), hero).toBeGreaterThan(size(2) * 2)
     }
   })
-  it('PROPEL, FROST POOL, WIND GUARD, TORNADO and FIRE RING grow too', () => {
+  it('PROPEL, FROST POOL, TORNADO and FIRE RING grow too', () => {
     const p1 = mk('ember', 40), p2 = mk('ember', 40)
     p1.fighters[1]!.pos.x = p2.fighters[1]!.pos.x = 40
     go(p1, 2, { buttons: SKILL1, pitch: 3000 })
@@ -53,9 +53,6 @@ describe('hold to grow', () => {
     const pool = mk('tide')
     go(pool, 110, { buttons: SKILL2 })
     expect(pool.living.objs[0]!.grow).toBeGreaterThan(1.8)
-    const ward = mk('gale')
-    go(ward, 90, { buttons: SKILL1 })
-    expect(ward.living.objs[0]!.grow).toBeGreaterThan(1.7)
     const tor = mk('gale')
     let r = 0
     go(tor, 110, { buttons: SKILL2 }, () => (r = Math.max(r, ...tor.zones.map(z => z.r))))

@@ -32,5 +32,5 @@ it('four teams fight, the score is the score of the team, one team wins', () => 
   }
   expect(w.winner).toBeGreaterThanOrEqual(0)
   expect(w.fighters.filter(f => f.team === w.winner).reduce((a, f) => a + f.kills, 0)).toBeGreaterThanOrEqual(2)
-  expect(said.at(-1)).toMatch(/TEAM WINS/)
+  expect(said.at(-1)).toMatch(/WINS/) // a team of one is called by its name
 }, 120000)

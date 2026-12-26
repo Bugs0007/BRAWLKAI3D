@@ -27,6 +27,8 @@ import { InputHub } from '../input/hub'
 import { binds } from '../input/binds'
 import { inputSettings } from '../input/device'
 import { aimPlay, aimSee, fadeProps } from './see'
+import { RuleFx } from './rulefx'
+import { RuleBar } from './ui/rulebar'
 import { FoeMarks } from './ui/foemark'
 import { Tutorial } from './tutorial'
 import { LockMark } from './ui/lockmark'
@@ -170,6 +172,12 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const rig = new CameraRig(window.innerWidth / window.innerHeight)
   const lockMark = new LockMark(document.body)
   const foeMarks = opts.watch || opts.cine ? null : new FoeMarks(document.body)
+  const ruleFx = new RuleFx(world)
+  scene.add(ruleFx.group)
+  const ruleBar = world.rule.kind === 'ko' || opts.cine ? null : new RuleBar(world, opts.watch ? -1 : 0)
+  if (world.rule.kind === 'royale' || world.rule.kind === 'hill') document.body.classList.add('bk-hasmap')
+  /** whom the camera follows when the player is out for good */
+  let guest = -1
   const post = new Post(renderer, scene, rig.camera, tier)
   const moment = new PowerMoment()
   const look = new THREE.Vector3()
@@ -711,8 +719,13 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       dive.keep(rig.camera)
       target.copy(director.focus)
     } else if (me) {
-      const p = prev[0]!
-      target.set(p.x + (me.pos.x - p.x) * alpha, p.y + (me.pos.y - p.y) * alpha, p.z + (me.pos.z - p.z) * alpha)
+      // out for good: he sees the fight through the eyes of the one who still stands
+      const out = me.act === ACT.DEAD && me.respawnT > 1e8 && me.actT > 150 && world.winner < 0
+      if (!out) guest = -1
+      else if (guest < 0 || world.fighters[guest]!.act === ACT.DEAD) guest = (world.fighters.find(f => f.id === me.lastHitBy && f.act !== ACT.DEAD && f.clone === 0) ?? world.fighters.find(f => f.act !== ACT.DEAD && f.clone === 0))?.id ?? -1
+      const who = guest >= 0 ? world.fighters[guest]! : me
+      const p = prev[who.id] ?? who.pos
+      target.set(p.x + (who.pos.x - p.x) * alpha, p.y + (who.pos.y - p.y) * alpha, p.z + (who.pos.z - p.z) * alpha)
       const prof = world.profiles[me.hero]!.base
       const speed = Math.sqrt(me.vel.x * me.vel.x + me.vel.z * me.vel.z)
       // wall walk: the camera frame turns with the wall; the aim yaw is then read in the wall frame (yaw 0 climbs)
@@ -811,6 +824,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (!director) lockMark.update(world, km.lock, prev, alpha, rig.camera, playHud.paused)
     foeMarks?.update(world, 0, km.lock.hard ? km.lock.id : -1, drawnAt, rig.camera, playHud.paused || entrance.active || curtain || keyCam.who >= 0 || world.winner >= 0 || !inputSettings.foeMark, dt)
     playHud.menuCamera(rig.camera, now)
+    ruleFx.update(world, floorAt, opts.watch ? 0 : (me?.team ?? 0), rig.camera.position, dt)
+    ruleBar?.update(entrance.active || world.winner >= 0, dt)
     // dev: a fixed camera for screenshots, window.__cam = [x, y, z, lookX, lookY, lookZ]
     const fixed = opts.capture ? (window as unknown as { __cam?: number[] }).__cam : undefined
     if (fixed) {

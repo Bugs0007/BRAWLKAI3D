@@ -272,6 +272,8 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
   for (const q of breathe(got)) {
     if (gone(q.t0, q.t1)) continue
     const { t0, t1, t, ti, who, foe } = q
+    // he fell off the world. In that tick his body is already gone, so the picture stays with the one who is left
+    if (q.ko && !q.last && tp.ev.some(e => e.kind === 'ko' && e.f === who && e.a === 1 && e.t === t)) continue
     if (q.ko) {
       // the last blow and the fall, in one picture that goes with him
       slow(t - 2, t + 12, q.last ? 0.14 : 0.24, 6, 16)

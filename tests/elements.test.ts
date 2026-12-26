@@ -34,7 +34,7 @@ describe('wave against the stone wall', () => {
   it('stands, presses, breaks a normal wall, and never reaches the one behind it', () => {
     const w = mk()
     wall(w, 60)
-    const s = shot(w, 0, 2, -3, 1, { ground: true, shape: SHAPES.indexOf('wave'), pierce: 8, r: 1.7 })
+    const s = shot(w, 0, 2, -3, 1, { ground: true, shape: SHAPES.indexOf('wave'), pierce: 8, r: 1.7, dmg: 43 })
     const hp = w.fighters[1]!.hp
     let held = 0
     const seen = run(w, 100, () => { if (s.hold > 0) held++ })
@@ -47,7 +47,7 @@ describe('wave against the stone wall', () => {
   it('a big wall holds, but it is hurt', () => {
     const w = mk()
     wall(w, 140)
-    shot(w, 0, 2, -3, 1, { ground: true, shape: SHAPES.indexOf('wave'), pierce: 8, r: 1.7 })
+    shot(w, 0, 2, -3, 1, { ground: true, shape: SHAPES.indexOf('wave'), pierce: 8, r: 1.7, dmg: 43 })
     expect(run(w, 100)).toEqual([MIX.PRESS, MIX.HELD])
     const o = w.living.objs.find(q => q.kind === OBJ.STONE_WALL)!
     expect(o.hp).toBeGreaterThan(20)

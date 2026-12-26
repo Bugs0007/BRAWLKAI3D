@@ -6,7 +6,7 @@ import { HERO_DEFS, PLAYABLE } from '../data/heroes'
 import { parseMatch, remix, writeMatch } from '../data/match'
 import { sideName, teamLook, writeTeams } from '../data/teams'
 import { sound } from '../audio/sound'
-import { formDef, formLevel, layerOf, POWER } from '../sim/abilities/forms'
+import { formDef, formLevel, maxForms, POWER } from '../sim/abilities/forms'
 import type { SimEvent } from '../sim/events'
 import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
@@ -145,7 +145,7 @@ export class WatchHud implements MatchHud {
         this.rows.push({ f, root, now: q('.now'), lag: q('.lag'), ko: q('.nn i'), seen: '' })
       }
     })
-    el('div', 'goal', `FIRST ${this.teams.length === this.all.length ? '' : 'TEAM '}TO ${this.w.killLimit}`, this.root)
+    if (this.w.rule.kind === 'ko') el('div', 'goal', `FIRST ${this.teams.length === this.all.length ? '' : 'TEAM '}TO ${this.w.killLimit}`, this.root)
   }
   private total(team: number): number {
     return this.all.reduce((a, f) => a + (f.team === team ? f.kills : 0), 0)
@@ -337,8 +337,7 @@ export class WatchHud implements MatchHud {
         s.root.querySelector('.pt')!.innerHTML = portrait(f.hero, 74)
         s.name.innerHTML = title(HERO_DEFS[f.hero]!.name, 22, { fill: 'url(#bk-pale)' })
       }
-      const hp = Math.max(0, f.hp / f.maxHp), lv = formLevel(f), layer = layerOf(f.hero)
-      const part = lv > 0 ? (f.formHp - (lv - 1) * layer) / layer : 0
+      const hp = Math.max(0, f.hp / f.maxHp), lv = formLevel(f), part = lv / maxForms(f.hero)
       const key = `${hp.toFixed(3)}|${part.toFixed(2)}|${lv}|${(f.power / POWER.max).toFixed(2)}|${(f.mana / 100).toFixed(2)}`
       if (key === s.seen) return
       s.seen = key
@@ -418,7 +417,7 @@ export class WatchHud implements MatchHud {
     const row = el('div', 'row', '', this.end)
     this.button(row, 'WATCH AGAIN', 'The same fight once more, blow for blow', () => this.go({ seed: String(w.seed) })).classList.add('bk-cta')
     this.button(row, 'REMATCH', 'Same teams, a new fight', () => this.go({}))
-    this.button(row, 'MIX THE FIGHTERS', 'Same size, other fighters', () => this.go(this.setup() ? { s: writeMatch({ spots: remix(this.setup()!, PLAYABLE), ko: 1, map: '' }) } : { teams: writeTeams(this.teams.map(t => this.all.filter(f => f.team === t).map(() => PLAYABLE[Math.floor(Math.random() * 4)]!))) }))
+    this.button(row, 'MIX THE FIGHTERS', 'Same size, other fighters', () => this.go(this.setup() ? { s: writeMatch({ spots: remix(this.setup()!, PLAYABLE) }) } : { teams: writeTeams(this.teams.map(t => this.all.filter(f => f.team === t).map(() => PLAYABLE[Math.floor(Math.random() * 4)]!))) }))
     this.button(row, 'MENU', 'Change the match', () => (location.href = location.pathname))
     this.end.hidden = false
     this.root.classList.remove('rest')
@@ -432,7 +431,7 @@ export class WatchHud implements MatchHud {
   }
   private pairs(): Record<string, string> {
     const s = this.setup()
-    return s ? { s: writeMatch({ spots: remix(s, PLAYABLE), ko: 1, map: '' }) } : randomPair()
+    return s ? { s: writeMatch({ spots: remix(s, PLAYABLE) }) } : randomPair()
   }
 
   private arm(on: boolean): void {

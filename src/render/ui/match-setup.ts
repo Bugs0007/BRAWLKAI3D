@@ -3,9 +3,10 @@
 import { sound } from '../../audio/sound'
 import { BOT_LEVELS } from '../../data/bots'
 import { HERO_DEFS, PLAYABLE } from '../../data/heroes'
-import { active, emptySpot, KO_CHOICES, MOST_FORM, problem, SPOTS, watched, type MatchCfg, type Spot } from '../../data/match'
+import { active, emptySpot, KO_CHOICES, MATCH_RULES, MOST_FORM, problem, SPOTS, watched, type MatchCfg, type Spot } from '../../data/match'
 import { TEAMS } from '../../data/teams'
 import { title } from './glyphs'
+import { RULE_NAME, RULE_NOTE } from './rulebar'
 import { portrait } from './portraits'
 import { accentOf, el } from './theme'
 
@@ -39,11 +40,11 @@ const CSS = `
 .bk-ms .me{font-size:12px;font-weight:700;color:#d8cde8}
 .bk-ms .fm{display:flex;gap:4px;align-items:center;justify-content:flex-end}
 .bk-ms .fm button{width:17px;height:30px;border:0;cursor:pointer;background:rgba(255,240,210,.12)}.bk-ms .fm button.f{background:linear-gradient(180deg,#ffe27a,#ff9d2e)}.bk-ms .fm button:hover{filter:brightness(1.5)}
-.bk-ms .side{position:absolute;right:16px;top:76px;width:308px;height:546px;padding:19px 22px 14px;background:var(--panel-tall) 0 0/100% 100% no-repeat;display:flex;flex-direction:column;gap:6px}
-.bk-ms .side .bk-h{font-size:10px;margin-top:4px}
-.bk-ms .side .sg{flex-wrap:wrap;gap:4px}.bk-ms .side .sg button{flex:1;height:29px;white-space:nowrap}
+.bk-ms .side{position:absolute;right:16px;top:64px;width:308px;height:562px;padding:14px 22px 10px;background:var(--panel-tall) 0 0/100% 100% no-repeat;display:flex;flex-direction:column;gap:4px}
+.bk-ms .side .bk-h{font-size:10px;margin-top:3px}
+.bk-ms .side .sg{flex-wrap:wrap;gap:4px}.bk-ms .side .sg button{flex:1;height:25px;white-space:nowrap}
 .bk-ms .side .two button{flex:1 0 44%}
-.bk-ms .side .say{margin-top:5px;font-size:12.5px;line-height:1.3;color:#e3d8f2;border-top:1px solid rgba(233,184,92,.4);padding-top:7px;min-height:42px}
+.bk-ms .side .say{margin-top:4px;font-size:12px;line-height:1.25;color:#e3d8f2;border-top:1px solid rgba(233,184,92,.4);padding-top:5px}
 .bk-ms .go{position:absolute;right:16px;bottom:16px;width:308px;height:74px}.bk-ms .go .bk-cta{width:100%;height:100%}.bk-ms .go .bk-cta:disabled{filter:grayscale(1) brightness(.7);cursor:default}
 `
 let styled = false
@@ -145,6 +146,8 @@ export function matchSetup(host: HTMLElement, cfg: MatchCfg, on: { save(c: Match
       { t: 'I FIGHT', on: !w, act: () => w && play(Math.max(0, S.findIndex(s => s.who !== 'empty'))) },
       { t: 'I WATCH', tip: 'Only bots fight, with the film camera', on: w, act: () => S.forEach(s => s.who === 'you' && (s.who = 'bot')) },
     ])
+    el('div', 'bk-h', 'Rules', side)
+    seg(side, 'sg two', MATCH_RULES.map(k => ({ t: RULE_NAME[k], tip: RULE_NOTE[k], on: cfg.rule === k, act: () => (cfg.rule = k) })))
     el('div', 'bk-h', 'Quick fill', side)
     seg(side, 'sg two', FILLS.map(([t, tip, team, size]) => ({
       t, tip, on: false, act: () => {
@@ -157,12 +160,12 @@ export function matchSetup(host: HTMLElement, cfg: MatchCfg, on: { save(c: Match
     })))
     el('div', 'bk-h', 'All bots', side)
     seg(side, 'sg two', BOT_LEVELS.map(l => ({ t: l.name, tip: l.note, on: S.some(s => s.who === 'bot') && S.every(s => s.who !== 'bot' || s.skill === l.skill), act: () => S.forEach(s => (s.skill = l.skill)) })))
-    el('div', 'bk-h', 'Knock-outs to win', side)
-    seg(side, 'sg', KO_CHOICES.map(k => ({ t: String(k), tip: `First to ${k}`, on: cfg.ko === k, act: () => (cfg.ko = k) })))
+    if (cfg.rule === 'ko') el('div', 'bk-h', 'Knock-outs to win', side)
+    if (cfg.rule === 'ko') seg(side, 'sg', KO_CHOICES.map(k => ({ t: String(k), tip: `First to ${k}`, on: cfg.ko === k, act: () => (cfg.ko = k) })))
     el('div', 'bk-h', 'Map', side)
     seg(side, 'sg', maps.map(([id, name]) => ({ t: name, on: cfg.map === id, act: () => (cfg.map = id) })))
     const sides = new Set(active(cfg).map((s, i) => (s.team > 0 ? `t${s.team}` : `s${i}`))).size
-    el('div', 'say', bad ?? `${n} fighters, ${sides} sides. ${cfg.ko === 1 ? 'The first knock-out wins.' : `The first side with ${cfg.ko} knock-outs wins.`}${n > 6 ? ' Many fighters need a fast computer.' : ''}`, side)
+    el('div', 'say', bad ?? `${n} fighters, ${sides} sides. ${cfg.rule !== 'ko' ? RULE_NOTE[cfg.rule] + '.' : cfg.ko === 1 ? 'The first knock-out wins.' : `The first side with ${cfg.ko} knock-outs wins.`}${n > 6 ? ' Many fighters need a fast computer.' : ''}`, side)
     const go = btn('bk-btn bk-cta', title(w ? 'WATCH' : 'FIGHT', 36, { fill: 'url(#bk-pale)' }), el('div', 'go', '', st), w ? 'Watch the bots' : 'Start the match', () => !problem(cfg) && on.start(cfg))
     go.disabled = bad !== null
   }

@@ -67,7 +67,7 @@ describe('finished hero models', () => {
   it('every skill has its own time line that fits the data, without a jump between its parts', () => {
     for (const hero of ['ember', 'tide', 'gale', 'boulder', 'volt', 'umbra'] as const) {
       const kit = heroDef(hero).kit!
-      const skills = [kit.e, kit.f, kit.ult?.[0], kit.q, kit.a1, kit.a2, kit.d1, kit.d2]
+      const skills = [kit.e, kit.f, kit.ult?.[0], kit.q, kit.a1, kit.a2, kit.a3, kit.a4]
       expect(CASTS[hero].length).toBe(8)
       skills.forEach((ab, slot) => {
         const c = CASTS[hero][slot]!

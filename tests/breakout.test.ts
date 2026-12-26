@@ -34,9 +34,9 @@ const chain = (w: World, n: number, foe: (k: number) => Partial<Intent> = () => 
   return { held: best, out }
 }
 
-it('health is 4 times the hero number', () => {
-  expect(HP_K).toBe(4)
-  for (const f of mk().fighters) expect(f.maxHp).toBe(heroDef(f.hero).stats.hp * 4)
+it('health is 6.6 times the hero number', () => {
+  expect(HP_K).toBe(6.6)
+  for (const f of mk().fighters) expect(f.maxHp).toBe(Math.round(heroDef(f.hero).stats.hp * 6.6))
 })
 
 describe('no endless combos', () => {

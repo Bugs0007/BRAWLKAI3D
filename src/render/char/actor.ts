@@ -519,7 +519,7 @@ export class Actor {
         }
       }
     }
-    this.around = { hp: clamp((f.hp + f.formHp) / f.maxHp, 0, 1), kills: f.kills, far: Math.min(99, Math.sqrt(near2)), danger, foeDown, thrown: f.crit === SKY || f.crit === FLY, form: f.formHp > 0 }
+    this.around = { hp: clamp(f.hp / f.maxHp, 0, 1), kills: f.kills, far: Math.min(99, Math.sqrt(near2)), danger, foeDown, thrown: f.crit === SKY || f.crit === FLY, form: f.formHp > 0 }
     let yaw = 0, pitch = 0
     if (target) {
       const dx = target.x - f.pos.x, dz = target.z - f.pos.z
