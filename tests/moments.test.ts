@@ -58,8 +58,8 @@ describe.each([['WATCH', false], ['REPLAY', true]] as const)('%s', (_n, replay) 
               all.push(g)
             }
             g.n++
-            if (eyes === f.id) g.eyes++
-            else void c
+            // the lens is in his head, not only on its way to it
+            if (eyes === f.id && at(f.id, c).setY(c.y + 1.5).distanceTo(cam.position) < 1) g.eyes++
           }
         }
       })

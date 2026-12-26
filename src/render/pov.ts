@@ -1,7 +1,7 @@
 // Watch mode through the hands of a player: the camera behind one of the two bots, as if you play him (the same rig as in a
 // match), or his own eyes. A bot turns his aim at once; here a calm hand on a mouse follows it. Render only.
 import * as THREE from 'three/webgpu'
-import { SKY } from '../sim/combat/crit'
+import { FLY, LIE, SKY } from '../sim/combat/crit'
 import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
 import type { CameraRig } from './camera'
@@ -24,6 +24,12 @@ export class Pov {
   private pitchV = 0
   private roll = 0
   private over = 0
+  /** he flies and cannot steer: tumble() has the view */
+  private thrown = false
+  private t = 0
+  private readonly skull = new THREE.Quaternion()
+  private readonly view = new THREE.Quaternion()
+  private readonly axis = new THREE.Vector3()
   private who = -1
   private mode: Mode | null = null
   private readonly off = new THREE.Vector3()
@@ -71,13 +77,6 @@ export class Pov {
     const p = o ? seen(o.id, this.from) : null
     const dx = p ? p.x - at.x : 0, dy = p ? p.y - at.y : 0, dz = p ? p.z - at.z : 0, flat = Math.hypot(dx, dz)
     if (f.act === ACT.DEAD) rate = 0
-    else if (f.crit === SKY) {
-      // thrown to another island: he flies backwards and sees who comes after him. As long as nobody comes, the place he was thrown from
-      const c = o && flat < 95
-      yaw = c ? Math.atan2(-dx, -dz) : Math.atan2(f.vel.x, f.vel.z)
-      pitch = c ? Math.max(-0.8, Math.min(0.5, Math.atan2(dy, Math.max(4, flat)))) : -0.25
-      rate = 4
-    }
     else if (o && flat < 30) {
       // very close he would turn wildly when they change sides: slow hand there, and no turn at all in the same place
       rate = this.mode === 'eyes' ? 4.5 + 7 * Math.min(1, flat / 4) : 2.5 + 6 * Math.min(1, flat / 5)
@@ -126,7 +125,116 @@ export class Pov {
       return
     }
 
-    this.look(f, at, dt, cut, clear, floor)
+    if (f.crit === SKY || f.crit === FLY || (f.crit === LIE && this.thrown)) this.tumble(w, f, at, dt, cut, clear, seen, floor)
+    else {
+      this.thrown = false
+      this.look(f, at, dt, cut, clear, floor)
+    }
+  }
+
+  /**
+   * He is thrown and cannot do anything about it. The view is his head as the body throws it about: the horizon leans, the sky and
+   * the ground go past, arms and legs are there when the wind brings them there. His will is only a pull on it: he looks for the
+   * enemy, loses him, and near the end he looks over his shoulder to the place where he will crash.
+   */
+  private tumble(w: World, f: Fighter, at: THREE.Vector3, dt: number, cut: boolean, clear: Clear, seen: (i: number, out: THREE.Vector3) => THREE.Vector3, floor: (x: number, z: number) => number): void {
+    const cam = this.rig.camera, s = this.views.sizeOf(f.id), first = cut || !this.thrown
+    this.thrown = true
+    this.t = first ? 0 : this.t + dt
+    if (!this.views.headOf(f.id, this.head)) this.head.makeRotationY(this.yaw).setPosition(at.x, at.y + 1.5 * s, at.z)
+    // --- the head of the body: the joint has no size while it is hidden, so only its axes count
+    const h = this.head.elements
+    M.makeBasis(X.set(h[0]!, h[1]!, h[2]!).normalize(), Y.set(h[4]!, h[5]!, h[6]!).normalize(), F.set(h[8]!, h[9]!, h[10]!).normalize())
+    // a neck and two eyes take the shiver out of it, not the swing
+    Q.setFromRotationMatrix(M)
+    if (first) this.skull.copy(Q)
+    else this.skull.slerp(Q, near(f.crit === LIE ? 0.26 : 0.24, dt))
+    this.fwd.set(0, 0, -1).applyQuaternion(this.skull)
+    this.up.set(0, 1, 0).applyQuaternion(this.skull)
+    // --- his will
+    const o = this.foe(w, f), k = f.crit === SKY && f.arc.t > 0 ? f.arc.n / f.arc.t : 0
+    let will = 0
+    if (f.crit !== LIE) {
+      const land = Math.max(0, Math.min(1, (k - 0.66) / 0.16))
+      if (o) {
+        seen(o.id, this.dir).sub(at)
+        const far = this.dir.length()
+        // a glance: he has him, he loses him
+        will = Math.max(0, Math.min(1, 0.55 + 0.75 * Math.sin(this.t * 1.6 + 0.6) * Math.sin(this.t * 0.7 + 1.2))) * Math.max(0, Math.min(1, (75 - far) / 30)) * (1 - land)
+        this.turnTo(this.dir.normalize(), will * 0.75)
+      }
+      // the crash: where he goes, a little below
+      if (land > 0 && f.crit === SKY) this.turnTo(this.dir.set(f.vel.x, f.vel.y, f.vel.z).normalize(), land * 0.95)
+    }
+    // --- the picture: level it a little, never upside down
+    const p = Math.asin(Math.max(-1, Math.min(1, this.fwd.y))), pitch = Math.max(-1.2, Math.min(1.2, p)), flat = Math.hypot(this.fwd.x, this.fwd.z)
+    const yaw = flat > 0.12 ? Math.atan2(-this.fwd.x, -this.fwd.z) : this.yaw
+    this.right.set(Math.cos(yaw), 0, -Math.sin(yaw))
+    const lean = -Math.asin(Math.max(-1, Math.min(1, this.up.dot(this.right)))), roll = Math.max(-0.6, Math.min(0.6, lean * 0.7))
+    Q.setFromEuler(E.set(pitch, yaw, roll, 'YXZ'))
+    if (first) this.view.copy(Q)
+    else {
+      // as quick as a head that is thrown about, not quicker. Quick in the blow and in the crash, slow in the long middle
+      const top = f.crit === SKY ? 1.05 + 2.9 * Math.max(0, 1 - this.t / 0.5) + 1.0 * Math.max(0, (k - 0.66) / 0.34) : 2.6
+      const a = this.view.angleTo(Q), go = Math.min(a * near(0.13, dt), top * dt)
+      if (a > 1e-4) this.view.slerp(Q, go / a)
+    }
+    this.yaw = yaw
+    this.pitch = pitch
+    this.yawV = this.pitchV = 0
+    // --- the place: in his head, a hand before the neck
+    this.eye.set(h[12]!, h[13]!, h[14]!).sub(at)
+    if (first) this.off.copy(this.eye)
+    else this.off.lerp(this.eye, near(0.08, dt))
+    this.fwd.set(0, 0, -1).applyQuaternion(this.view)
+    this.eye.copy(at).add(this.off).addScaledVector(this.fwd, 0.10 * s).addScaledVector(this.up.set(0, 1, 0).applyQuaternion(this.view), 0.07 * s)
+    // the chin is on the chest: his own body would fill the picture. The lens rises over it, only as far as it must
+    let shut = 0
+    if (this.views.chestOf(f.id, this.dir)) {
+      this.dir.sub(this.eye)
+      const l = this.dir.length() || 1
+      shut = Math.max(0, Math.min(1, (this.dir.dot(this.fwd) / l - 0.05) / 0.45))
+    }
+    this.over += (shut - this.over) * (first ? 1 : near(shut > this.over ? (f.crit === SKY ? 0.07 : 0.025) : 0.25, dt))
+    this.eye.addScaledVector(this.fwd, 0.10 * this.over * s).addScaledVector(this.up, 0.46 * this.over * s)
+    this.inside(at, clear, floor)
+    this.views.lensAt(f.id, this.eye)
+    cam.position.copy(this.eye)
+    // the wind
+    const n = Math.min(1, Math.hypot(f.vel.x, f.vel.y, f.vel.z) / 60) * (f.crit === LIE ? 0 : 1)
+    cam.quaternion.copy(this.view).multiply(Q.setFromEuler(E.set(0.003 * n * Math.sin(this.t * 31), 0.003 * n * Math.sin(this.t * 24 + 1), 0.005 * n * Math.sin(this.t * 19 + 2), 'YXZ')))
+    cam.near = 0.10
+    cam.fov = FOV + 8 * n
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    this.roll = roll
+    EYE.on = true
+    EYE.x = this.eye.x
+    EYE.y = this.eye.y
+    EYE.z = this.eye.z
+  }
+
+  /** The look (fwd, up) goes towards a direction, as far as a neck can: k = 1 is all the way, at most 65 degrees. */
+  private turnTo(d: THREE.Vector3, k: number): void {
+    const a = this.fwd.angleTo(d)
+    if (a < 1e-3 || k <= 0) return
+    this.axis.crossVectors(this.fwd, d)
+    if (this.axis.lengthSq() < 1e-6) return
+    Q.setFromAxisAngle(this.axis.normalize(), Math.min(a * k, 1.13 * Math.min(1, k * 1.3)))
+    this.fwd.applyQuaternion(Q)
+    this.up.applyQuaternion(Q)
+  }
+
+  /** The eye is never inside a wall or under the floor. */
+  private inside(at: THREE.Vector3, clear: Clear, floor: (x: number, z: number) => number): void {
+    this.from.set(at.x, Math.max(at.y + 0.5, Math.min(this.eye.y, at.y + 1.2)), at.z)
+    const l = this.dir.copy(this.eye).sub(this.from).length()
+    if (l > 0.01) {
+      const room = clear(this.from, this.dir.divideScalar(l), l + BODY) - BODY
+      if (room < l) this.eye.copy(this.from).addScaledVector(this.dir, Math.max(0, room))
+    }
+    const g = floor(this.eye.x, this.eye.z)
+    if (this.eye.y < g + 0.22 && this.eye.y > g - 2) this.eye.y = g + 0.22
   }
 
   /** First person in a match. The rig has done its frame already: its shakes, its lens and the aim stay, only the place is another. */
@@ -164,15 +272,7 @@ export class Pov {
     this.over += (chest - this.over) * (cut ? 1 : near(f.state === 'launched' ? 0.22 : 0.09, dt))
     this.eye.copy(at).add(this.off).addScaledVector(this.fwd, (0.21 + 0.36 * this.over) * s)
     this.eye.y += (0.09 + 0.45 * this.over) * s
-    // never inside a wall or under the floor
-    this.from.set(at.x, Math.max(at.y + 0.5, Math.min(this.eye.y, at.y + 1.2)), at.z)
-    const l = this.dir.copy(this.eye).sub(this.from).length()
-    if (l > 0.01) {
-      const room = clear(this.from, this.dir.divideScalar(l), l + BODY) - BODY
-      if (room < l) this.eye.copy(this.from).addScaledVector(this.dir, Math.max(0, room))
-    }
-    const g = floor(this.eye.x, this.eye.z)
-    if (this.eye.y < g + 0.22 && this.eye.y > g - 2) this.eye.y = g + 0.22
+    this.inside(at, clear, floor)
     cam.position.copy(this.eye)
     cam.quaternion.multiply(this.q.setFromAxisAngle(Z, this.roll))
     // his own collar, neck and coat right before the lens are cut away; walls stay further off than that
@@ -187,3 +287,4 @@ export class Pov {
   }
 }
 const Z = new THREE.Vector3(0, 0, 1)
+const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), F = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler()

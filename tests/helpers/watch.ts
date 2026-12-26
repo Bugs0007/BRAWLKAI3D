@@ -6,6 +6,7 @@ import { Cine } from '../../src/render/cine/cine'
 import { writeScript } from '../../src/render/cine/script'
 import { playTape } from '../../src/render/cine/tape'
 import { Director } from '../../src/render/director'
+import { Dive } from '../../src/render/dive'
 import { Glide } from '../../src/render/glide'
 import { Steady } from '../../src/render/steady'
 import { Keeper } from '../../src/render/vantage'
@@ -28,9 +29,10 @@ export async function watch(setup: WorldSetup, sec: number, replay = false, each
   let r = (setup.seed ?? 1) * 7919
   const rnd = (): number => (r = (r * 16807) % 2147483647) / 2147483647
   const rig = new CameraRig(16 / 9), cam = rig.camera
-  const pov = new Pov(rig, { headless: -1, sizeOf: () => 1, headOf: () => false } as never)
+  const pov = new Pov(rig, { headless: -1, sizeOf: () => 1, headOf: () => false, chestOf: () => false, lensAt: () => {} } as never)
   const d = replay ? await playTape({ setup, hash: '', ticks: 12 * 3600 - 300 }).then(tp => new Cine(tp, writeScript(tp, 'full'))) : new Director(rnd)
   const cine = replay ? (d as Cine) : null
+  const dive = new Dive()
   const glide = new Glide(), keeper = new Keeper(), steady = new Steady(), subj3 = new THREE.Vector3()
   const clear = (o: THREE.Vector3, dir: THREE.Vector3, max: number): number => {
     const t = raycast(w.geo, o, dir, max)
@@ -73,10 +75,19 @@ export async function watch(setup: WorldSetup, sec: number, replay = false, each
     }
     alpha = acc
     d.update(w, at, dt, cam, clear, floor, hard)
-    if (d.pov) {
+    const into = dive.step(d, w), inside = into === 'ready' || into === 'in'
+    if (into === 'ready') {
+      pov.stop()
+      dive.again(cam)
+    } else if (d.pov) {
       pov.update(d.eyes ? 'eyes' : 'play', w, d.who, at(d.who, povAt), dt, clear, at, floor, 0.5)
       d.adopt(cam)
     } else pov.stop()
+    if (into !== 'none') {
+      glide.reset()
+      steady.reset()
+      keeper.reset()
+    }
     if (cine && cine.fade > 0.96) glide.reset()
     const duel = w.fighters.filter(f => f.clone === 0).length === 2
     at(d.shot.a, a)
@@ -89,15 +100,16 @@ export async function watch(setup: WorldSetup, sec: number, replay = false, each
     if (d.patient && d.snap) glide.reset()
     steady.calm = d.patient
     const kp = `${d.cuts} ${d.pov ? (d.eyes ? 'e' : 'p') + d.who : ''}`
-    const key = held ? kp : keeper.before(w, at, d.shot.a, d.shot.b, mine, kp, dt, cam, clear, floor)
-    glide.apply(cam, a, key, dt, hard, floor, keeper.snap)
-    if (held) keeper.reset()
+    const key = held || inside ? kp : keeper.before(w, at, d.shot.a, d.shot.b, mine, kp, dt, cam, clear, floor)
+    if (!inside) glide.apply(cam, a, key, dt, hard, floor, keeper.snap)
+    if (held || inside) keeper.reset()
     else keeper.after(w, at, d.shot.a, d.shot.b, keeper.age < 0 ? mine : -1, keeper.age < 0 ? spot : null, dt, cam, clear, mine < 0 || glide.moving || keeper.age >= 0)
     if (glide.cut) steady.reset()
     at(keeper.age >= 0 ? keeper.who : d.shot.a === mine ? d.shot.b : d.shot.a, subj3).y += 1
     if (spot && keeper.age < 0) subj3.copy(spot)
     else if (keeper.age < 0) d.middle(subj3)
-    if (!process.env.RAW) steady.apply(cam, subj3, mine >= 0 && keeper.age < 0 && !glide.moving, dt, floor)
+    if (!inside) steady.apply(cam, subj3, mine >= 0 && keeper.age < 0 && !glide.moving, dt, floor)
+    dive.keep(cam)
     if (cine && cine.fade > 0.5) {
       still = 0
       continue
@@ -114,7 +126,7 @@ export async function watch(setup: WorldSetup, sec: number, replay = false, each
       dd.copy(nd).sub(pd)
       dp.copy(cam.position).sub(pp)
       ds.set(q.x * cam.aspect, q.y).sub(sub)
-      if (glide.cut || steady.cut) still = 0
+      if (inside || glide.cut || steady.cut) still = 0
       else { s.pan += (nd.angleTo(pd) * 180) / Math.PI; s.race += dp.length(); { const q3 = (s.by[kd] ??= [0, 0, 0]); q3[0]!++; q3[1]! += (nd.angleTo(pd) * 180) / Math.PI; q3[2]! += dp.length(); (s.all[kd] ??= []).push((nd.angleTo(pd) * 180 * 60) / Math.PI); (s.sp[kd] ??= []).push(Math.hypot(w.fighters[d.shot.a]!.vel.x, w.fighters[d.shot.a]!.vel.y, w.fighters[d.shot.a]!.vel.z) * d.time) } if (nd.angleTo(pd) * 57.3 * FPS > 60) s.size++ }
       if (kd !== lastKind) s.runs.push(`${(k / FPS).toFixed(0)}:${kd}`)
       if (process.env.TRACE && k / FPS > +process.env.TRACE && k / FPS < +process.env.TRACE + 0.9) process.stderr.write(`@@T ${(k / FPS).toFixed(2)} ${w.tick} ${kd}${glide.moving ? '~' : ''} yaw ${((Math.atan2(-nd.x, -nd.z) * 180) / Math.PI).toFixed(2)} pit ${((Math.asin(nd.y) * 180) / Math.PI).toFixed(2)} d ${dd.length().toFixed(4)} sub ${q.x.toFixed(2)},${q.y.toFixed(2)} L ${cam.position.distanceTo(at(id, dp.clone())).toFixed(1)} ${w.fighters.map(f => `${f.state}${f.hitstop > 0 ? 'H' : ''} ${f.vel.x.toFixed(0)},${f.vel.y.toFixed(0)},${f.vel.z.toFixed(0)}`).join(' / ')}\n`)
@@ -157,6 +169,8 @@ export async function watch(setup: WorldSetup, sec: number, replay = false, each
     const own = keeper.age < 0 ? mine : -1
     const list = [d.shot.a, d.shot.b].filter((i, n, l) => i !== own && l.indexOf(i) === n)
     let n = list.filter(sees).length
+    // in his flight his own arms and legs are the picture (dive.ts)
+    if (inside) n = Math.max(n, 1)
     if (n === 0 && spot && keeper.age < 0) {
       // two dragons fight: they are the picture
       q.copy(spot).project(cam)

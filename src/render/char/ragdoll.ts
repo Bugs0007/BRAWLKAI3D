@@ -57,6 +57,10 @@ export class Ragdoll {
   /** how often a fast flight is a trail (1 always, 0 never) */
   static chance = 0.6
   private trailOn = false
+  /** somebody looks through his eyes: where the lens is, from the neck. Arms and legs do not come nearer than a hand to it */
+  lens: THREE.Vector3 | null = null
+  /** 0..1: he is awake in the flight, and his arms and legs look for a hold in the air. Only a pull on the loose limbs, no pose */
+  fight = 0
   private sway = 0
   /** 1 when it has just ended and he gets up from the pose where he lay, 0 = no blend (he came back at another place) */
   rise = 0
@@ -77,6 +81,9 @@ export class Ragdoll {
   private readonly dirs = new Map<string, THREE.Vector3>()
   private readonly frame = { pel: new THREE.Quaternion(), che: new THREE.Quaternion(), pel0: new THREE.Quaternion(), che0: new THREE.Quaternion() }
 
+  get neck(): THREE.Vector3 {
+    return this.p[NEC]!
+  }
   get pelvis(): THREE.Vector3 {
     return this.p[PEL]!
   }
@@ -94,11 +101,12 @@ export class Ragdoll {
 
   stop(rise = false): void {
     this.on = false
+    this.lens = null
     this.rise = rise ? 1 : 0
   }
 
   /** bone: the joints as they are drawn now. False: the model is not there yet. */
-  start(bone: (name: string) => THREE.Object3D | undefined, b: RagBody, size: number): boolean {
+  start(bone: (name: string) => THREE.Object3D | undefined, b: RagBody, size: number, chance = Ragdoll.chance): boolean {
     const head = bone('Head') ?? bone('head')
     if (!head) return false
     this.size = size
@@ -129,7 +137,7 @@ export class Ragdoll {
     // back first: only then the front is open for the arms and the legs. Not on a weak throw
     this.axes(true)
     const speed = Math.hypot(v, b.vy)
-    this.trailOn = speed > TRAIL.from && (fz.x * b.vx + fz.z * b.vz) / Math.max(0.1, v) > 0.1 && Math.random() < Ragdoll.chance
+    this.trailOn = speed > TRAIL.from && (fz.x * b.vx + fz.z * b.vz) / Math.max(0.1, v) > 0.1 && Math.random() < chance
     this.trail = 0
     this.sway = Math.random() * 9
     const w = this.trailOn ? 1.2 : Math.min(8, 2.5 + v * 0.2)
@@ -237,6 +245,7 @@ export class Ragdoll {
       }
       for (const [a, c, l] of CROSS) if (p[a]!.distanceToSquared(p[c]!) < (l * this.size) ** 2) this.pull(a, c, l * this.size, 0.6)
       this.hinges()
+      if (this.lens) this.sight(this.lens)
       for (let i = 0; i < N; i++) {
         const q = p[i]!, f = this.floor[i]!
         if (q.y < f) q.y = f
@@ -344,15 +353,39 @@ export class Ragdoll {
       if (n % 2 === 0) this.axes(arm)
       // every limb flaps in the wind in its own time
       const f1 = Math.sin(this.sway * (23 + n * 3.1) + n * 2) * 0.13, f2 = Math.sin(this.sway * (31 + n * 2.3) + n) * 0.2
-      const M = t1.copy(wind).multiplyScalar(1).addScaledVector(fx, s * (arm ? 0.34 : 0.16) + f1).addScaledVector(fy, arm ? 0.3 + f2 : -0.42 + f1).normalize().multiplyScalar(this.len[n * 2]!).add(p[a]!)
+      // awake: slow uneven swings on top, each limb for itself, sometimes strong, sometimes he gives up
+      const w = this.fight * (0.55 + 0.45 * Math.sin(this.sway * (0.9 + n * 0.23) + n * 1.7)), t = this.sway * (arm ? 5.1 + n * 0.7 : 6.2 + n * 0.5) + n * 2.4
+      const g1 = Math.sin(t + 0.8 * Math.sin(this.sway * 1.7 + n)) * w, g2 = Math.cos(t * 0.83 + n) * w
+      const M = t1.copy(wind).multiplyScalar(1).addScaledVector(fx, s * (arm ? 0.34 + 0.45 * w + 0.35 * g2 : 0.16 + 0.12 * g2) + f1).addScaledVector(fy, arm ? 0.3 + f2 + 0.75 * g1 : -0.42 + f1 + 0.38 * g1).normalize().multiplyScalar(this.len[n * 2]!).add(p[a]!)
       go(m, M)
-      const C = t2.copy(wind).addScaledVector(fx, s * 0.12 - f1).addScaledVector(fy, arm ? 0.12 + f1 : -0.3 + f2).normalize().multiplyScalar(this.len[n * 2 + 1]!).add(p[m]!)
+      const C = t2.copy(wind).addScaledVector(fx, s * (0.12 - 0.3 * g2) - f1).addScaledVector(fy, arm ? 0.12 + f1 + 0.55 * g2 : -0.3 + f2 - 0.35 * g2).normalize().multiplyScalar(this.len[n * 2 + 1]!).add(p[m]!)
       go(c, C)
     }
     this.axes(true)
     go(TIP, t1.copy(wind).addScaledVector(fy, 0.5 + 0.12 * Math.sin(this.sway * 27)).normalize().multiplyScalar(p[NEC]!.distanceTo(p[TIP]!)).add(p[NEC]!))
   }
   private lastV = 0
+
+  /** Nothing of him right before the lens: each arm and leg is pushed out of a ball around it. */
+  private sight(lens: THREE.Vector3): void {
+    const p = this.p, eye = t3.copy(p[NEC]!).add(lens)
+    for (let n = 0; n < HINGES.length; n++) {
+      const [a, m, c, arm] = HINGES[n]!
+      for (const [i, j, upper] of [[a, m, true], [m, c, false]] as const) {
+        const A = p[i]!, B = p[j]!, d = t0.subVectors(B, A), l2 = d.lengthSq() || 1
+        let t = Math.max(0, Math.min(1, t1.subVectors(eye, A).dot(d) / l2))
+        // the shoulder is always near the eyes
+        if (upper) t = Math.max(arm ? 0.6 : 0.3, t)
+        const away = t2.copy(A).addScaledVector(d, t).sub(eye), r = (arm ? 0.34 : 0.44) * this.size, l = away.length()
+        if (l >= r) continue
+        if (l < 1e-3) away.set(0, -1, 0)
+        else away.divideScalar(l)
+        const k = (r - l) * 0.6
+        B.addScaledVector(away, k * (upper ? 1 : t))
+        if (!upper) A.addScaledVector(away, k * (1 - t))
+      }
+    }
+  }
 
   /** fx, fy, fz = right, up and back of the chest or of the hips */
   private axes(arm: boolean): void {

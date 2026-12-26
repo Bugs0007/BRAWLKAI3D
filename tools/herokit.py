@@ -71,6 +71,17 @@ class Writer:
         self.accessors.append(a)
         return len(self.accessors) - 1
 
+    def sparse(self, d):
+        """A face shape: points that do not move take no space."""
+        d = np.asarray(d, '<f4')
+        at = np.flatnonzero(np.abs(d).max(1) > 2e-5).astype('<u2')
+        if len(at) * 14 > len(d) * 12:
+            return self.acc(d, 5126, 'VEC3', True)
+        v = d[at]
+        self.accessors.append({'componentType': 5126, 'count': len(d), 'type': 'VEC3', 'min': [float(x) for x in np.minimum(0, v.min(0))], 'max': [float(x) for x in np.maximum(0, v.max(0))],
+                               'sparse': {'count': len(at), 'indices': {'bufferView': self.view(at.tobytes()), 'componentType': 5123}, 'values': {'bufferView': self.view(v.tobytes())}}})
+        return len(self.accessors) - 1
+
     def save(self, path, g):
         g = {'asset': {'version': '2.0', 'generator': 'brawlkai3d tools/make-heroes.py', 'copyright': 'CC0 sources: VRoid sample models (pixiv), Quaternius animations'},
              **g, 'accessors': self.accessors, 'bufferViews': self.views}
@@ -500,8 +511,10 @@ def write_hero(path, mesh, faces, extras):
         at['NORMAL'] = w.acc(f['N'], 5126, 'VEC3')
         at['TEXCOORD_0'] = w.acc(f['UV'], 5126, 'VEC2')
         prim = {'attributes': at, 'indices': index(f['T'])}
-        prim['targets'] = [{'POSITION': w.acc(d, 5126, 'VEC3', True)} for d in f['morphs']]
-        mat = put(f['name'], prim, f['targets'])
+        # only the shapes that move something in this mesh, and of each only the points that move
+        used = [i for i, d in enumerate(f['morphs']) if np.abs(d).max() > 2e-5]
+        prim['targets'] = [{'POSITION': w.sparse(f['morphs'][i])} for i in used]
+        mat = put(f['name'], prim, [f['targets'][i] for i in used])
         buf = io.BytesIO()
         if f['alpha']:
             f['img'].save(buf, 'PNG')

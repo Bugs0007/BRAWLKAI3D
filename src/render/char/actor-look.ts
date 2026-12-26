@@ -91,7 +91,7 @@ const lum = (c: V3): F => dot(c, vec3(0.3, 0.55, 0.15)) as unknown as F
 const tint = (c: V3, to: V4, mid: number): V3 => mix(c, to.rgb.mul(lum(c).div(mid).mul(0.85).add(0.15)), saturate(to.a)) as unknown as V3
 const edge = saturate(float(1).sub(saturate(dot(normalView, positionViewDirection)))) as unknown as F
 
-type Surface = { albedo: V3; light: F; skin: F; hair: F; ice: F; metal: F; wobble: F; flat: boolean }
+type Surface = { albedo: V3; light: F; skin: F; hair: F; ice: F; metal: F; wobble: F; flat: boolean; /** more light in the shade: a face must be readable */ fill?: number }
 
 class CelLighting extends THREE.LightingModel {
   constructor(private s: Surface) {
@@ -147,7 +147,7 @@ class CelLighting extends THREE.LightingModel {
     const deep = flat ? float(1) : smoothstep(0.30, 0.42, light).mul(0.26).add(0.74)
     // light that comes back from the ground
     const up = vec3(0.16, 0.12, 0.08).mul(smoothstep(-0.35, -0.75, normalView.y)).mul(flat ? 0 : 1)
-    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(rich).mul(shade.add(up)).mul(deep).mul(0.56))
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(rich).mul(shade.add(up)).mul(deep).mul(0.56 * (this.s.fill ?? 1)))
   }
 }
 
@@ -215,6 +215,9 @@ function faceMaterial(map: THREE.Texture, flat: boolean): THREE.Material {
     // the brows live in the lower right corner of the picture and go with the hair
     const brow = step(0.5, uv().x).mul(step(0.75, uv().y)) as unknown as F
     albedo = mix(albedo, tint(albedo, FORM.hair, 0.16), brow) as unknown as V3
+    // the white of the eye is skin colour of light, not a lamp
+    const white = step(uv().x, IRIS[0]).mul(step(uv().y, IRIS[1])) as unknown as F
+    albedo = albedo.mul(float(1).sub(white.mul(0.20))) as unknown as V3
     m.emissiveNode = lit.mul(iris).mul(FORM.eye.a).mul(1.6).add(ember()) as never
     m.side = THREE.DoubleSide
   } else {
@@ -224,7 +227,7 @@ function faceMaterial(map: THREE.Texture, flat: boolean): THREE.Material {
   }
   m.colorNode = vec4(albedo as never, t.a)
   // the face reads its baked light from the alpha of the picture (1 = open)
-  m.surface = { albedo, light: (flat ? float(1) : float(0.8)) as unknown as F, skin: float(1) as unknown as F, hair: zero, ice: zero, metal: zero, wobble: zero, flat }
+  m.surface = { albedo, light: (flat ? float(1) : float(0.8)) as unknown as F, skin: float(1) as unknown as F, hair: zero, ice: zero, metal: zero, wobble: zero, flat, fill: flat ? 1 : 1.3 }
   m.outputNode = keepHue() as never
   return fades(m)
 }

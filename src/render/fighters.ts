@@ -183,7 +183,10 @@ export class FighterViews {
     const rag = (v.anim.rag ??= new Ragdoll())
     const p = v.root.position
     const b = { x: p.x, y: p.y, z: p.z, vx: f.vel.x, vy: f.vel.y, vz: f.vel.z, grounded: f.grounded }
-    if (!v.dead) v.dead = rag.start(v.anim.bone, b, v.size * v.heroScale)
+    // to another island he always flies back first, with loose arms and legs that fight for a hold
+    if (!v.dead) v.dead = rag.start(v.anim.bone, b, v.size * v.heroScale, f.crit === SKY ? 1 : Ragdoll.chance)
+    if (f.id !== this.headless) rag.lens = null
+    rag.fight += ((f.crit === SKY ? 1 : 0) - rag.fight) * Math.min(1, dt * 5)
     this.near.hf = world.geo.hf
     this.near.obbs.length = 0
     for (const o of world.geo.obbs) {
@@ -420,6 +423,10 @@ export class FighterViews {
   /** Drawn body size of a fighter (forms and giants grow). */
   /** the fighter whose eyes the camera looks through: his head is not drawn. -1: nobody */
   headless = -1
+  /** headless has changed after the update: every head as it must be in this frame */
+  heads(): void {
+    this.views.forEach((v, i) => this.hideHead(v, i === this.headless))
+  }
   /** before a fight: who shows himself, seconds (entrance.ts) */
   entrance: { id: number; t: number } | null = null
   /** the element of a fighter bursts out for a show */
@@ -430,6 +437,21 @@ export class FighterViews {
 
   private headBone(v: View): THREE.Object3D | undefined {
     return v.anim.bone(v.anim instanceof Actor ? 'Head' : 'head')
+  }
+
+  /** The lens is here, in the head of fighter i: his ragdoll keeps arms and legs away from it. */
+  lensAt(i: number, eye: THREE.Vector3): void {
+    const r = this.views[i]?.anim.rag
+    if (r?.on) (r.lens ??= new THREE.Vector3()).subVectors(eye, r.neck)
+  }
+
+  /** World place of the breastbone. False: the model is not there yet. */
+  chestOf(i: number, out: THREE.Vector3): boolean {
+    const v = this.views[i], b = v && v.anim.bone(v.anim instanceof Actor ? 'spine_03' : 'chest')
+    if (!b) return false
+    b.updateWorldMatrix(true, false)
+    out.setFromMatrixPosition(b.matrixWorld)
+    return true
   }
 
   /** World matrix of the head joint. False: the model is not there yet. */

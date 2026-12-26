@@ -455,3 +455,24 @@ A test robot ran each hero over the island for 24 minutes of game time and logge
 - MATCH SETUP: src/data/match.ts (rules, address) and src/render/ui/match-setup.ts (screen). Ten spots; at most one is the player. Nobody is the player: it is WATCH. Four team colours, or alone. The old addresses (1v1, 2v2, 3v3, ffa, watch, teams) still work. The team editor of WATCH is gone, the new screen does the same and more.
 - More than four sides: no big score in the middle of the screen, the list at the edge has it.
 - The knock-out picture cuts once to a place near him when his body begins to go, if the lens is still far behind (`closeUp` in director.ts). His body counts its time in ticks of the fight now, so camera, slow motion and body agree.
+
+## 2026-12-26 (day, 2): faces, body language, arms and legs in the flight
+- Bhagath (13:27): the expressions of face and body do not look natural. (13:30): the first person flight to another island is flat, because the arms and the legs are not in the picture. In an older version the arms moved in the air for balance.
+- Why the faces looked wrong: six whole-face shapes, both halves always the same, angry brows baked into the rest face, pain with both eyes shut and a quiet mouth (it looked like sleep), eyes that never moved.
+- Now every model has 26 shapes, one per muscle: lids and brows left and right, gaze, small iris, jaw, ten mouths. tools/make-heroes.py (`FACE_SHAPES`) makes them from the same CC0 sources. A shape stores only the points that move (`Writer.sparse`), so a model is less than 0.1 MB larger. The rest face is calm, the brows are thinner, the tongue lies back, the upper teeth show, clenched teeth pull the corners down.
+- src/render/char/face.ts plays them: mood first, then what he does, then what is done to him. Each part is a spring with an own speed. Three faces per kind of blow, never the same one twice. The eyes jump, look at the enemy before the head turns, and blink at uneven times. Every hero has an own rest face, fight face, proud face and end of a fight.
+- src/render/char/life.ts: breath, pain, weakness, fear, pride. Face and body read the same numbers. feel-poses.ts: near his end he is bent and holds his ribs; after a knock-out he stands tall; when the enemy loads a super he makes himself small. Shoulders and chest breathe in all poses.
+- Shade on faces is 30 % lighter and the white of the eyes 20 % darker (actor-look.ts): a face in the shade can be read, the eyes do not shine like lamps.
+- The flight: when somebody looks through his eyes, no ragdoll. `flailPose`: the arms turn to find a hold, one hand reaches out, the legs kick, before the crash he covers his face. The lens stays in his head. Everybody else still sees the ragdoll.
+
+## 2026-12-26 (evening): cut into the eyes, no travel
+- Bhagath (17:15): do not move the camera into the first person view in the flight, cut to it.
+- On his computer the arms did not show. Cause: src/render/glide.ts takes 1.9 s to travel to a head that flies at 70 m/s, so the lens never came near enough and the first person pose never began. The pictures of `?capture` did not show it, because capture mode has no travelling camera. Check camera work in the real game too.
+- src/render/dive.ts: one frame to prepare the model (pose, hidden head), then a cut into his head. No travel, no keeper and no stabilizer until 0.9 s after the crash, then a cut out. The same for a critical throw on one island when the director looks through his eyes. The tests use the same class and measure where the lens really is.
+
+## 2026-12-26 (evening, 2): the flight is physics again
+- Bhagath (18:07): the first person flight looks fake. Fixed arms and legs in the picture, and a look that only follows the enemy. It was better before, when nothing was fixed. The rest of the camera work is good.
+- `flailPose` and the look that is locked on the enemy are gone. The body is the ragdoll again (ragdoll.ts), back first with streaming limbs. `fight`: soft uneven pulls on the loose limbs, so that arms and legs look for a hold. `lens`: limbs do not come nearer than a hand to the lens.
+- `Pov.tumble`: the view is the head of the ragdoll, made slower. The horizon leans. His will is only a pull on it: he glances at the enemy, loses him, and near the end he looks over his shoulder to the place of the crash. After the crash the view rolls with the body.
+- The direct cut (dive.ts) stays.
+- Limit: about 75 degrees per second on average (tests/pov.test.ts). The first try had 256 and was too wild.

@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu'
 import { ACT, type Fighter } from '../../sim/fighter'
 import { currentMove } from '../../sim/combat/moves'
+import { FLY, SKY } from '../../sim/combat/crit'
 import { Machine, type AnimIn, type AnimState } from './machine'
 import { toAnimIn } from './animator'
 import { AT, BI, Body, BONES, Bones, NB, NP, PARENT as RAG_PARENT, qAngles, qInvMul, qMul, qNlerp, type Params } from './actor-rig'
@@ -16,6 +17,9 @@ import { MOVE_KINDS } from '../../data/heroes/moves'
 import { Springs } from './actor-springs'
 import { dressHero, neutralForm, wearForm, type FormLook } from './actor-look'
 import { enterPose } from './enter'
+import { Face } from './face'
+import { feelPose } from './feel-poses'
+import { Life, NOBODY, type Around } from './life'
 import { BEATS, grabPose, gripPose, heldPose, heldTurn } from './grab-poses'
 import { GRAB, HOLD } from '../../sim/combat/grab'
 import { RISE_T, risePose } from './rise'
@@ -50,6 +54,7 @@ export type Play = {
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x))
 /** Exponential approach that gives the same result at any frame rate. */
 const near = (dt: number, rate: number): number => 1 - Math.exp(-dt * rate)
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 
 /** State and motion -> what to play. Pure, so tests can check it. leg: hip to ankle in metres. */
 export function pickPlay(state: AnimState, t: number, i: AnimIn, leg = 0.72): Play {
@@ -219,7 +224,7 @@ function load(url: string): Promise<Template> {
 }
 
 /** Where every hero is, so that heads can turn to the nearest enemy. Written by each Actor, stale entries are ignored. */
-const seen = new Map<number, { x: number; y: number; z: number; team: number; at: number; dead: boolean; hero?: string }>()
+const seen = new Map<number, { x: number; y: number; z: number; team: number; at: number; dead: boolean; loads: boolean; down: boolean; hero?: string }>()
 
 const m4 = new THREE.Matrix4()
 const v3 = new THREE.Vector3()
@@ -277,8 +282,10 @@ export class Actor {
   private twistRest: THREE.Vector3[] = []
   private twistMoved = false
   private clips: ClipBook | null = null
-  /** face meshes: the influences and where each expression is (names from the model file, -1 = the model has none) */
-  private faces: { influence: number[]; at: number[] }[] = []
+  /** what he feels, and the face that shows it */
+  readonly life = new Life()
+  private readonly mien: Face
+  private around: Around = NOBODY
   private readonly tilt = new THREE.Group()
   // the pose: what plays now, the last output, and the pose a fade starts from
   private readonly now = new Bones()
@@ -331,11 +338,6 @@ export class Actor {
   private lastVy = 0
   private headYaw = 0
   private headPitch = 0
-  private blinkT = 2
-  private shout = 0
-  private hurt = 0
-  private grit = 0
-  private smile = 0
   // attacks and casts
   private readonly start: Params = new Float64Array(NP)
   private readonly stretch: AttackOut = { stretch: new Float64Array([1, 1, 1, 1]) }
@@ -362,6 +364,7 @@ export class Actor {
 
   constructor(readonly url: string, readonly root: THREE.Group) {
     this.hero = (Object.keys(ACTORS).find(k => ACTORS[k] === url) ?? 'ember') as HeroId
+    this.mien = new Face(this.hero)
     root.add(this.tilt)
     this.ready = load(url).then(async tpl => {
       const { clone } = await import('three/addons/utils/SkeletonUtils.js')
@@ -370,7 +373,7 @@ export class Actor {
       scene.traverse(o => {
         find.set(o.name, o)
         const mesh = o as THREE.SkinnedMesh
-        if (mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) this.faces.push({ influence: mesh.morphTargetInfluences, at: FACES.map((n, k) => mesh.morphTargetDictionary?.[n] ?? (k < 4 ? k : -1)) })
+        if (mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) this.mien.add(mesh.morphTargetInfluences, mesh.morphTargetDictionary)
       })
       this.bones = BONES.map(b => find.get(b)!)
       this.restPelvis.copy(find.get('pelvis')!.position)
@@ -485,7 +488,7 @@ export class Actor {
     }
     this.lastFacing = f.facing
     const now = performance.now()
-    const me = seen.get(f.id) ?? { x: 0, y: 0, z: 0, team: 0, at: 0, dead: false }
+    const me = seen.get(f.id) ?? { x: 0, y: 0, z: 0, team: 0, at: 0, dead: false, loads: false, down: false }
     me.x = f.pos.x
     me.y = f.pos.y
     me.z = f.pos.z
@@ -493,19 +496,29 @@ export class Actor {
     me.hero = f.hero
     me.dead = f.act === ACT.DEAD
     me.at = now
+    me.loads = (f.act === ACT.CAST && f.castI < 0 && (f.cast === 3 || f.cast === 4 || f.cast === AWAKEN.slot)) || (f.act === ACT.CHARGE && f.charge > 35)
+    me.down = me.dead || f.crit !== 0 || f.downT > 0
     seen.set(f.id, me)
     let target = this.lookAt
-    if (!target) {
+    let near2 = 1e9, danger = false, foeDown = false
+    {
       let best = 144
       for (const o of seen.values()) {
-        if (o.team === f.team || o.dead || now - o.at > 500) continue
+        if (o.team === f.team || now - o.at > 500) continue
         const d = (o.x - f.pos.x) ** 2 + (o.z - f.pos.z) ** 2
+        if (d < near2) {
+          near2 = d
+          foeDown = o.down
+          danger = o.loads
+        }
+        if (this.lookAt || o.dead) continue
         if (d < best && d > 0.2) {
           best = d
           target = o
         }
       }
     }
+    this.around = { hp: clamp((f.hp + f.formHp) / f.maxHp, 0, 1), kills: f.kills, far: Math.min(99, Math.sqrt(near2)), danger, foeDown, thrown: f.crit === SKY || f.crit === FLY, form: f.formHp > 0 }
     let yaw = 0, pitch = 0
     if (target) {
       const dx = target.x - f.pos.x, dz = target.z - f.pos.z
@@ -545,6 +558,8 @@ export class Actor {
       this.lastHs = hs
     }
     this.air += ((i.grounded ? 0 : 1) - this.air) * near(step, 16)
+    this.life.update(state, i, this.around, dt)
+    if (this.enter > 0.4) this.life.pride = 0.8 // he shows himself before the fight
     // --- what plays
     let play = pickPlay(state, this.machine.t, i, body.leg)
     if (this.enter >= 0) play = { pose: 'enter', fade: 0.12, ground: true }
@@ -646,7 +661,7 @@ export class Actor {
       if (e !== 1 || this.twistMoved) this.twists[k]?.position.copy(this.twistRest[k]!).multiplyScalar(e)
     }
     this.twistMoved = this.stretch.stretch[0] !== 1 || this.stretch.stretch[1] !== 1
-    this.face(state, dt, i)
+    this.express(state, dt, i, x)
     // a frozen hero shakes a little
     this.tilt.position.x = stop ? Math.sin(performance.now() * 0.11) * (state === 'stagger' || state === 'knock_fly' ? 0.022 : 0.007) : 0
     this.tilt.updateWorldMatrix(true, false)
@@ -755,7 +770,9 @@ export class Actor {
     const t = this.machine.t
     switch (play.pose) {
       case 'idle':
-        idlePose(o, h, this.clock)
+        // no clockwork: the small motions of the stand run a little faster and slower
+        idlePose(o, h, this.clock + 0.55 * Math.sin(this.clock * 0.61) + 0.3 * Math.sin(this.clock * 0.23))
+        feelPose(o, h, this.life, this.sinceStart, this.clock)
         this.settleFeet(o)
         break
       case 'gait':
@@ -1246,66 +1263,41 @@ export class Actor {
       add(4, this.headPitch * 0.4, this.headYaw * 0.4, 0)
       add(5, this.headPitch * 0.6, this.headYaw * 0.6, 0)
     }
+    // the breath: the chest opens and the shoulders rise with it, the head stays where it was
+    if (!limpState(state)) {
+      const l = this.life, d = l.depth * l.breath
+      add(3, -0.045 * d, 0, 0)
+      add(4, 0.030 * d, 0, 0)
+      add(BI['clavicle_r']!, 0, 0, 0.06 * d)
+      add(BI['clavicle_l']!, 0, 0, -0.06 * d)
+      if (play.pose === 'idle' || walk || play.pose === 'guard') {
+        // the head is never quite still, and it hangs when he is tired
+        const c = this.clock
+        add(4, 0.14 * l.weak * (1 - l.fear) + 0.018 * Math.sin(c * 0.9) + 0.012 * Math.sin(c * 2.3), 0.035 * Math.sin(c * 0.53) + 0.015 * Math.sin(c * 1.9), 0.030 * Math.sin(c * 0.41) + 0.05 * l.weak * Math.sin(c * 0.8))
+        // after a blow the pain sits in the back
+        if (l.pain > 0.05) add(2, 0.10 * l.pain, 0, 0.05 * l.pain * this.whipN)
+      }
+    }
     // a body that falls on its back bounces once
     if (state === 'knocked_down' && this.machine.t < 0.34) o.hips[1]! += 0.15 * Math.sin((this.machine.t / 0.34) * Math.PI) * this.body!.leg
   }
 
-  /** Blinks, angry brows in a fight, a shout on big blows, supers and the transformation, pain on hits, a smile at the win. */
-  private face(state: AnimState, dt: number, i: AnimIn): void {
-    if (!this.faces.length) return
-    this.blinkT -= dt
-    // sometimes he blinks twice
-    if (this.blinkT < -0.14) this.blinkT = Math.random() < 0.2 ? 0.08 : 1.6 + Math.random() * 3.4
-    const blink = this.blinkT < 0 ? Math.sin((-this.blinkT / 0.14) * Math.PI) : 0
-    const attack = state === 'attack' || state === 'attack_b' || state === 'light1' || state === 'light2' || state === 'light3'
-    const u = attack && i.actDur > 0 ? i.actT / i.actDur : 0
-    const blow = attack && u > (i.atkHu ?? 0.35) * 0.8 && u < 0.75
+  /** The face: what he does, what he feels, and where the enemy is, seen from the head as it is turned now. */
+  private express(state: AnimState, dt: number, i: AnimIn, x: { yaw?: number; pitch?: number }): void {
+    if (!this.mien.any) return
+    const q = this.body!.rot, k = BI['Head']! * 4
+    v3.set(0, 0, -1).applyQuaternion(jointQ.set(q[k]!, q[k + 1]!, q[k + 2]!, q[k + 3]!))
     const cast = state === 'cast_wind' || state === 'cast' || state === 'cast_recover'
-    const big = cast && (i.castSlot === 3 || i.castSlot === 4 || i.castSlot === AWAKEN.slot) // R, V and AWAKEN
-    const part = cast ? i.castT / Math.max(0.05, i.castWind) : 0
-    let shout = blow && (i.atkKind ?? 0) > 0 ? 1 : 0
-    let grit = attack && !shout ? 0.85 : 0
-    if (state === 'release' || state === 'pound_fall') shout = 1
-    if (state === 'charge' || state === 'pound_start') grit = 0.7 + 0.3 * i.charge
-    if (state === 'guard' || state === 'guard_in') grit = 0.8
-    if (cast) {
-      if (state === 'cast_wind') {
-        // teeth first; the mouth opens while the power grows
-        grit = 0.9
-        if (big && i.castSlot !== AWAKEN.slot && part > 0.72) shout = 0.6
-      } else if (big || this.castPart === 'next' || state === 'cast') {
-        const held = state === 'cast' && i.castSlot < 3 && i.castT - i.castWind > 0.3
-        if (held) grit = 1
-        else shout = 1
-      } else shout = this.endT < 0.22 ? 0.9 : 0
-    }
-    // after the burst of the transformation he goes on shouting for a moment
-    if (this.awake) shout = this.sinceStart < 0.25 || cast ? (state === 'cast_wind' ? 0 : 1) : shout
-    const ease = near(dt, 26)
-    this.shout += (shout * (0.92 + 0.08 * Math.sin(this.clock * 40)) - this.shout) * ease
-    this.grit += (grit - this.grit) * ease
-    const hit = state === 'stagger' || state === 'knock_fly' || state === 'guard_break' || state === 'ko' || state === 'knocked_down'
-    this.hurt += ((hit ? 1 : 0) - this.hurt) * (hit ? 1 : near(dt, 10))
-    this.smile += ((state === 'victory' && this.machine.t > 0.4 ? 1 : 0) - this.smile) * near(dt, 8)
-    const b = Math.max(blink * (1 - this.hurt), state === 'ko' && this.machine.t > 0.6 ? 1 : 0)
-    const calm = 1 - this.hurt
-    for (const f of this.faces) {
-      const set = (k: number, v: number): void => {
-        const n = f.at[k]!
-        if (n >= 0) f.influence[n] = v
-      }
-      set(0, b)
-      set(1, this.shout * calm)
-      set(2, this.grit * (1 - this.shout) * calm)
-      // without an own smile: the closed happy eyes and the wide mouth of the wince, in part
-      set(3, Math.max(this.hurt * (1 - (state === 'ko' ? b : 0)), f.at[4]! < 0 ? this.smile * 0.62 : 0))
-      set(4, this.smile)
-      set(5, Math.max(this.grit, this.shout) * calm)
-    }
+    const yaw = (x.yaw ?? 0) - Math.atan2(-v3.x, -v3.z), flat = Math.hypot(v3.x, v3.z)
+    this.mien.update({
+      state, t: this.machine.t, i, life: this.life, around: this.around,
+      yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), pitch: -(x.pitch ?? 0) - Math.atan2(v3.y, flat),
+      big: cast && (i.castSlot === 3 || i.castSlot === 4 || i.castSlot === AWAKEN.slot), // R, V and AWAKEN
+      part: cast ? i.castT / Math.max(0.05, i.castWind) : 0, awake: this.awake,
+    }, dt)
   }
 }
-/** Expressions in the model file. smile and angry are used when a model has them. */
-const FACES = ['blink', 'shout', 'grit', 'hurt', 'smile', 'angry']
+const limpState = (s: AnimState): boolean => s === 'ko' || s === 'knocked_down' || s === 'knock_fly' || s === 'getup'
 const IDENTITY = new THREE.Quaternion()
 const scratch = new Bones()
 const jointQ = new THREE.Quaternion()

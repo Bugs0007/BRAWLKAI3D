@@ -185,6 +185,11 @@ def spow(v, p):
     return np.sign(v) * np.abs(v) ** p
 
 
+FACE_SHAPES = ['blinkL', 'blinkR', 'happy', 'wide', 'tightL', 'tightR', 'fierce', 'sad', 'lookX', 'lookY', 'small',
+               'open', 'teeth', 'snarl', 'smile', 'laugh', 'frown', 'round', 'blow', 'roar', 'smirk',
+               'browUpL', 'browUpR', 'browInL', 'browInR', 'browSad']
+
+
 class Hero(Mesh):
     """A body from a table of sizes, and the clothes that fit on it."""
 
@@ -857,6 +862,7 @@ class Hero(Mesh):
     def head(self, eye=(1.2, 1.45), eye_up=0.0, iris=None, white=(250, 246, 242), angry=0.4, tan=(1, 1, 1), brow=None, lash=0x241014, jaw=1.0, marks=None, chin=0.90):
         """The face from the sample model: bigger, with bigger painted eyes, own brows and a few face shapes."""
         src, s = self.src, self.s
+        angry *= 0.45  # the rest face is calm; face.ts makes him angry when he has a reason
         h0, h1, k = src.world['Head'], self.pos('Head'), np.array(s['head'], float)
         ir = src.of('EyeIris')[0]
         cen = np.array([ir['P'][ir['P'][:, 0] < 0].mean(0), ir['P'][ir['P'][:, 0] > 0].mean(0)])
@@ -884,20 +890,69 @@ class Hero(Mesh):
         self.face_warp = warp
         base = {}
         out = []
-        targets = ['blink', 'shout', 'grit', 'hurt', 'smile', 'angry']  # the order is used by actor.ts face(): add new ones at the end
+        # the muscles of the face, one shape each: src/render/char/face.ts plays them together. L and R are his own left and right.
+        # look*: the iris moves (1 = to his left, up; -1 = the other way)
+        targets = FACE_SHAPES
+        lid = src.of('Eyelash')[0]
+        side = {'L': float(np.sign((lid['P'][:, 0] * np.abs(find(lid, 'EYE_Close_L')[:, 1])).sum()))}
+        side['R'] = -side['L']
+        mouth = src.of('Mouth')[0]
+        lip = max(1e-6, float(-find(mouth, 'MTH_A')[:, 1].min()))  # how far the lower lip goes when he opens the mouth
+        ym = float(mouth['P'][:, 1].max())
+        yc = min(float(q['P'][:, 1].min()) for q in src.of('Face_00_SKIN') if q['P'][:, 1].min() > h0[1] - 0.06)
 
         def shapes(p):
-            z = np.zeros_like(p['P'])
-            b = find(p, 'EYE_Angry') * angry + find(p, 'MTH_Up') * 0.35
-            blink = find(p, 'EYE_Close') - find(p, 'EYE_Angry') * angry
-            shout = find(p, 'MTH_A') * 0.9 + find(p, 'EYE_Angry') * (0.8 - angry)
-            grit = find(p, 'MTH_I') * 0.75 + find(p, 'EYE_Angry') * (0.9 - angry)
-            hurt = find(p, 'EYE_Close') * 0.96 + find(p, 'EYE_Angry') * (0.10 - 0.9 * angry) + find(p, 'MTH_I') * 0.85 + find(p, 'MTH_Down') * 0.5 - find(p, 'MTH_Up') * 0.35
-            smile = find(p, 'MTH_Fun') * 1.0 + find(p, 'MTH_Joy') * 0.25 - find(p, 'MTH_Up') * 0.35 - find(p, 'EYE_Angry') * angry * 0.3
-            rage = find(p, 'EYE_Angry') * (1.15 - angry) + find(p, 'MTH_Angry') * 0.8 + find(p, 'EYE_Spread') * 0.3
+            X = p['P'][:, 0]
+            half = {k: smooth(-0.004, 0.004, X * v) for k, v in side.items()}
+            on = lambda n, k: find(p, n) * half[k][:, None]
+            fierce = find(p, 'EYE_Angry') * angry
+            b = fierce + find(p, 'MTH_Up') * 0.35
             p0 = p['P'] + b
             w0 = warp(p0)
-            return w0, [warp(p0 + d) - w0 for d in (blink, shout, grit, hurt, smile, rage)]
+
+            def jaw(a):
+                # the lower jaw turns about a point before the ears: chin and lower lip go down and a little back
+                low = np.clip(-find(p, 'MTH_A')[:, 1] / lip, 0, 1)
+                w = np.maximum(low, smooth(ym - 0.002, yc + 0.010, p0[:, 1])) if 'SKIN' in p['name'] else low
+                hy, hz = ym + 0.034, h0[2] + 0.012
+                y, z = p0[:, 1] - hy, p0[:, 2] - hz
+                c, n = np.cos(a), np.sin(a)
+                return np.stack([np.zeros_like(y), (y * c + z * n - y) * w, (z * c - y * n - z) * w], -1)
+
+            def iris(dx=0.0, dy=0.0, size=1.0):
+                if 'EyeIris' not in p['name']:
+                    return np.zeros_like(p0)
+                d = np.zeros_like(p0)
+                for c in cen:
+                    m = (p0[:, 0] * c[0]) > 0
+                    d[m] = (p0[m] - c) * (size - 1) * [1, 1, 0] + [dx, dy, 0]
+                return d
+            f = lambda n: find(p, n)
+
+            def corners(a):
+                # the ends of the mouth go down: teeth in pain are not a smile
+                near = np.exp(-((p0[:, 1] - ym) / 0.013) ** 2) if 'SKIN' in p['name'] else (1.0 if 'Mouth' in p['name'] else 0.0)
+                x = np.abs(X) / 0.021
+                d = np.zeros_like(p0)
+                d[:, 1] = -a * (np.minimum(x, 1.25) ** 2 - 0.30) * near * smooth(2.4, 1.2, x)
+                return d
+            soft = 1 - 0.35 * half['R']  # nobody has two equal halves
+            S = {
+                'blinkL': on('EYE_Close', 'L') - fierce * half['L'][:, None], 'blinkR': on('EYE_Close', 'R') - fierce * half['R'][:, None],
+                'happy': f('EYE_Joy') - fierce, 'wide': f('EYE_Surprised') * [1, 1, 1] - fierce * 0.6, 'tightL': on('EYE_Joy', 'L') * 0.34 + on('EYE_Close', 'L') * 0.10, 'tightR': on('EYE_Joy', 'R') * 0.34 + on('EYE_Close', 'R') * 0.10, 'fierce': f('EYE_Angry') * (1.9 - angry), 'sad': f('EYE_Sorrow') * 0.9 - fierce,
+                'lookX': iris(dx=0.0062 * side['L']), 'lookY': iris(dy=0.0050), 'small': iris(size=0.70),
+                'open': f('MTH_A') * 0.95 + jaw(0.10), 'teeth': f('MTH_I') * 1.0 + f('MTH_E') * 0.70 + f('MTH_Down') * 0.35 + f('MTH_A') * 0.16 + jaw(0.02) + corners(0.0095), 'snarl': f('MTH_Angry') * 0.8 + f('MTH_I') * 0.6 + f('MTH_E') * 0.35 + f('MTH_Down') * 0.45 + f('MTH_A') * 0.18 + jaw(0.03) + corners(0.0075), 'smile': f('MTH_Fun') - f('MTH_Up') * 0.2, 'laugh': f('MTH_Joy') * 0.95 + jaw(0.07),
+                'frown': f('MTH_Down') * 0.7 + f('MTH_Sorrow') * 0.2 - f('MTH_Up') * 0.35, 'round': f('MTH_O') * 0.72 + jaw(0.05), 'blow': f('MTH_U') * 0.8,
+                'roar': f('MTH_A') * 0.85 + f('MTH_Surprised') * 0.5 + f('MTH_E') * 0.6 + jaw(0.20), 'smirk': f('MTH_Fun') * 1.25 * half['R'][:, None] + f('MTH_Down') * 0.12 * half['L'][:, None],
+            }
+            S['snarl'] = S['snarl'] * soft[:, None]
+            if 'Mouth' in p['name']:
+                # inside the mouth, by the place in the picture: the upper teeth show, the tongue lies low and far back, nothing pokes through the chin
+                u, v = p['UV'][:, 0], p['UV'][:, 1]
+                up, down, tongue = (u < 0.4) & (v < 0.25), (u < 0.4) & (v >= 0.25) & (v < 0.5), (u > 0.5) & (v < 0.5)
+                for n, k in (('teeth', 0.85), ('open', 0.75), ('roar', 1.3), ('laugh', 0.9), ('round', 0.6), ('snarl', 0.7)):
+                    S[n] = S[n] + up[:, None] * V(0, -0.0045 * k, 0) + down[:, None] * V(0, -0.0005, -0.0035 * k) + tongue[:, None] * V(0, -0.0070 * k, -0.0075 * k)
+            return w0, [warp(p0 + S[n]) - w0 if n in S else np.zeros_like(w0) for n in targets]
 
         def normals(P, I):
             n = np.zeros_like(P)
@@ -964,7 +1019,10 @@ class Hero(Mesh):
             q = Image.new('RGBA', im.size, ink + (0,))
             q.putalpha(al.filter(ImageFilter.GaussianBlur(1)))
             tile(key, q, (0, y, 1024, 256))
-        tile('Mouth', src.of('Mouth')[0]['img'], (0, 768, 256, 256))
+        mo = np.asarray(src.of('Mouth')[0]['img'].convert('RGB').resize((256, 256), Image.LANCZOS), float)
+        yy, xx = np.mgrid[0:256, 0:256] / 256
+        mo = np.where((yy > 0.5)[..., None], mo * [0.62, 0.45, 0.48], np.where((xx > 0.5)[..., None], mo * [0.80, 0.62, 0.66], mo * [1.0, 0.975, 0.95]))
+        tile('Mouth', Image.fromarray(mo.astype(np.uint8)).convert('RGBA'), (0, 768, 256, 256))
         ps, rs = [], []
         for key, name in (('EyeWhite', 'white'), ('EyeIris', 'iris'), ('Eyeline', 'Eyeline'), ('Eyelash', 'Eyelash'), ('Mouth', 'Mouth')):
             for p in src.of(key):
@@ -972,6 +1030,7 @@ class Hero(Mesh):
                 rs.append(rects[name])
         out.append({**join(ps, rs), 'name': 'hero_eyes', 'img': A, 'alpha': True})
         self.faces = out
+        self.left_side = side['L']
         self.face_T, self.face_P = f['T'], f['P']
         # back of the head
         sc = [p for p in src.of('_Body_00') if p['P'][:, 1].min() > h0[1] - 0.02][0]
@@ -1115,21 +1174,29 @@ class Hero(Mesh):
 
     def brows(self, p, warp, find, angry, colour, thick, tilt, lift=0.0, length=1.0):
         """Thick wedge brows. tilt > 0: inner ends down (fierce)."""
+        thick, tilt = thick * 0.80, tilt * 0.55
         q = warp(p['P'])
         f = self.faces[1]  # the eyes: same picture, same shapes
         k = self.s['head'][1] / 1.4
-        # per face shape: inner end up, outer end up, inner ends together (metres)
-        moves = {'blink': (-.0015, -.0015, 0), 'shout': (-.003, .009, .001), 'grit': (-.007, .004, .0015), 'hurt': (.011, -.010, .002), 'smile': (.007, .005, -.001), 'angry': (-.010, .007, .002)}
+        # per face shape: inner end up, outer end up, inner ends together, more bow (metres), and which side
+        moves = {'browUp': (.010, .011, 0, .003), 'browIn': (-.015, .006, .0035, -.003), 'browSad': (.013, -.008, .002, -.001), 'blink': (-.0014, -.0014, 0, 0), 'wide': (.002, .002, 0, 0), 'happy': (.002, .002, 0, .001), 'tight': (-.002, -.0015, 0, 0), 'fierce': (-.003, .001, .001, 0)}
+        left = self.left_side
+
+        def move(name, sg):
+            k = name[:-1] if name[-1] in 'LR' else name
+            if k not in moves or (name[-1] in 'LR' and sg != (left if name[-1] == 'L' else -left)):
+                return None
+            return moves[k]
         for sg in (-1, 1):
             m = q[q[:, 0] * sg > 0]
             x0, x1 = np.abs(m[:, 0]).min(), np.abs(m[:, 0]).max()
             yc = m[:, 1].mean() + lift
             u = np.linspace(0, 1, 9)
 
-            def shape(up_in=0.0, up_out=0.0, pinch=0.0):
+            def shape(up_in=0.0, up_out=0.0, pinch=0.0, bow=0.0):
                 x = x0 + 0.001 + (x1 - x0) * length * u - pinch * k * (1 - u)
-                y = yc + tilt * (u - 0.42) + 0.010 * np.sin(u * np.pi) - 0.012 * u ** 3 + k * (up_in * (1 - u) ** 1.3 + up_out * u)
-                half = thick * curve([0, .17, .5, .83, 1], [0.78, 1.0, 0.92, 0.50, 0.08], u) / 2
+                y = yc + tilt * (u - 0.42) + (0.010 + bow * k) * np.sin(u * np.pi) - 0.012 * u ** 3 + k * (up_in * (1 - u) ** 1.3 + up_out * u)
+                half = thick * curve([0, .17, .5, .83, 1], [0.46, 0.96, 0.95, 0.55, 0.08], u) / 2
                 lo, n0 = self.ray(sg * x, y - half)
                 hi, n1 = self.ray(sg * x, y + half)
                 n = unit(n0 + n1)
@@ -1148,7 +1215,8 @@ class Hero(Mesh):
             f['T'] = np.vstack([f['T'], np.array(T) + off])
             f['W'] = np.vstack([f['W'], self.W(len(G), ('Head', 1.0))])
             for i, name in enumerate(f['targets']):
-                f['morphs'][i] = np.vstack([f['morphs'][i], shape(*moves[name]) - G])
+                mv = move(name, sg)
+                f['morphs'][i] = np.vstack([f['morphs'][i], shape(*mv) - G if mv else np.zeros_like(G)])
         ImageDraw.Draw(f['img']).rectangle([512, 768, 1023, 1023], fill=tuple(int(c * 255) for c in rgb(colour)) + (255,))
 
     def face_line(self, pts, width, colour, cls=GLOW, lift=0.002, taper=False):

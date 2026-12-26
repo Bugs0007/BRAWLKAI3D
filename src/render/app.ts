@@ -15,6 +15,7 @@ import { GameMaster, MasterBar } from './master'
 import { ANNOUNCER, loadVoices } from '../audio/voice'
 import { soundHint } from './ui/soundhint'
 import { Beat } from './clock'
+import { Dive } from './dive'
 import { Glide } from './glide'
 import { Steady } from './steady'
 import { Keeper } from './vantage'
@@ -231,6 +232,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const announced = (ANNOUNCER || director !== null) && !cine && !opts.capture && !opts.script && !lab && !opts.train && !opts.tutorial
   const masterBar = announced ? new MasterBar(document.body, new GameMaster(director ? -1 : 0), director !== null) : null
   // the film camera travels between two shots (glide.ts)
+  const dive = new Dive()
   const glide = new Glide(), keeper = new Keeper(), glideA = new THREE.Vector3(), glideB = new THREE.Vector3(), headM = new THREE.Matrix4()
   let eyesOf = -1
   // every fighter shows himself before the fight. &intro=0: dev
@@ -626,6 +628,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (entrance.active) {
       // nobody's eyes: a replay may have begun behind the eyes of the first fighter, and then he had no head here
       pov.stop()
+      dive.stop()
       views.headless = eyesOf = -1
       EYE.on = false
       if (!playHud.paused || !director) entrance.update(dt, rig.camera, clear, floorAt)
@@ -639,14 +642,29 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       director.shakeK = inputSettings.shake * 0.45 // a film: calmer than in the hands of a player
       const cdt = opts.capture ? fxdt : dt
       director.update(world, drawnAt, cdt, rig.camera, clear, floorAt, hard)
-      if (director.pov) {
+      // thrown to another island, or far: a cut into his eyes (dive.ts)
+      const into = dive.step(director, world)
+      if (into === 'ready') {
+        pov.stop()
+        dive.again(rig.camera)
+        views.headless = eyesOf = director.who
+      } else if (director.pov) {
         pov.update(director.eyes ? 'eyes' : 'play', world, director.who, drawnAt(director.who, povAt), cdt, clear, drawnAt, floorAt, 0)
         director.adopt(rig.camera)
         eyesOf = director.eyes ? director.who : -1
       } else pov.stop()
+      if (into !== 'none') {
+        glide.reset()
+        steady.reset()
+        keeper.reset()
+        if (into === 'out') {
+          if (!director.eyes) eyesOf = -1
+          views.heads()
+        }
+      }
       // the lens travels from picture to picture. Black screen or another place: a cut that nobody sees
       if (cine ? cine.fade > 0.96 : false) glide.reset()
-      if (!opts.capture && director.mode !== 'free') {
+      if (!opts.capture && director.mode !== 'free' && into !== 'ready' && into !== 'in') {
         const n = world.fighters.filter(q => q.clone === 0).length
         const a = drawnAt(director.shot.a, glideA), b = drawnAt(Math.min(n - 1, Math.max(0, director.shot.b)), glideB)
         if (n === 2) drawnAt(0, a).add(drawnAt(1, b)).multiplyScalar(0.5)
@@ -684,6 +702,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
           if (!inside && !director.eyes) eyesOf = -1
         }
       }
+      dive.keep(rig.camera)
       target.copy(director.focus)
     } else if (me) {
       const p = prev[0]!
