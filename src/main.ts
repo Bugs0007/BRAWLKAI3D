@@ -177,6 +177,13 @@ async function trailer(): Promise<void> {
   const { Crew, nextJob, shoot, record, drive } = await import('./dev/trailer/crew')
   const job = nextJob()
   if (!job) return
+  if (params.has('hud')) {
+    // only the screen of the player, tick by tick (tools/trailer): the picture itself is made on another run
+    const take = job.take, world = createWorld(take.setup)
+    ME.id = take.me ?? 0
+    Object.assign(window, { __world: world })
+    return startApp({ world, lab: 'none', tier: 'low', autoTier: false, forceWebGL: true, capture: true, script: (_t, i) => (i === 0 ? (keysNow = drive(take, world)) : keysNow)[i] ?? NO_INPUT }, probe)
+  }
   const [w, h] = job.size, crew = new Crew(job.take, record(job.take), h > w), world = createWorld(job.take.setup)
   await startApp({ world, lab: 'none', tier: 'high', autoTier: false, forceWebGL: params.has('webgl'), capture: false, cine: { crew, make: true, name: job.take.name, size: job.size, shoot: (frame, picture) => shoot(job, crew, frame, picture) }, script: (_t, i) => (i === 0 ? (keysNow = drive(job.take, world)) : keysNow)[i] ?? NO_INPUT }, probe)
 }

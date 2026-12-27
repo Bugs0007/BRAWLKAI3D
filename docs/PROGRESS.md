@@ -112,3 +112,8 @@
 - 2026-12-26 (night, 3): aim assist for all attacks, skills that land and hurt, forms only go up, twelve new skills on keys 3 and 4, AIR CANNON for Gale, modes battle royale, deathmatch, hill and survival. Golden hash changed on purpose.
 - 2026-12-27: play with friends: room with a code or a link, list of open games, list of games on the same Wi-Fi, laptop server for a Wi-Fi without internet, all modes, 2 to 8 players, bots fill up, come back after a break. New tests: tests/net.test.ts, e2e/friends.spec.ts.
 - 2026-12-27 (2): trailer in 1920x1080 and 1080x1920, filmed by the game itself (src/dev/trailer, dev server only). Multiplayer checked on Bhagath's computer over the real internet boards: game seen after 1.3 s, 1 ms, 118 frames per second. Not checked: two real devices, two homes, phone hotspot, iPhone.
+- 2026-12-27 (3): multiplayer live. Fix in src/net/play.ts: the match keeps the real time. Before, uneven pictures made it up to 13 % slow, and a covered window of the host much slower. tests/netclock.test.ts.
+- 2026-12-27 (4): trailer, second version (62 seconds, 66 cuts, wide and tall). It starts with play in third person and in first person, with the real HUD. New song under CC-BY 4.0, not in this repo (see DECISIONS).
+- 2026-12-27 (5): trailer, third version: camera of the player, all six fighters and all six transformations in one split screen each, 16 shots in place of 66.
+- 2026-12-27 (6): trailer in 4K, wide and tall, with the song Bhagath chose. Three thumbnails in both sizes.
+- 2026-12-27 (7): on a phone, the tip about the power bar does not lie below the buttons any more (src/render/hud.ts).

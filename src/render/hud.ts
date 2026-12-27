@@ -614,7 +614,8 @@ export class PlayHud {
     })
     if (full && !this.wasFull && !document.body.classList.contains('bk-menu')) {
       sound.powerReady()
-      if (!seenHint()) {
+      // on a phone the text would lie below the buttons, and there the AWAKEN button says it
+      if (device.current !== 'touch' && !seenHint()) {
         this.hint.classList.add('on')
         this.hintT = now + 7000
       }

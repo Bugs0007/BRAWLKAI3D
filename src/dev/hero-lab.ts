@@ -10,7 +10,7 @@ import { heroDef } from '../data/heroes'
 import { heroCombat } from '../sim/combat/tuning'
 import { listMoves } from '../data/heroes/moves'
 
-type Cell = { hero: string; pose?: string; yaw?: number; at?: [number, number, number]; dist?: number; fov?: number; pitch?: number; t?: number; bone?: string; look?: [number, number] }
+type Cell = { hero: string; pose?: string; yaw?: number; at?: [number, number, number]; dist?: number; fov?: number; pitch?: number; t?: number; bone?: string; look?: [number, number]; /** no floor, and this colour behind him: two pictures (black, white) give a clean cut-out. keep: the same moment as the cell before */ bg?: number; keep?: boolean }
 type Probe = { ready: boolean; backend: string; frames: number; error?: string; shoot?: (cells: Cell[], cols: number, w: number, h: number) => Promise<string>; actors?: Map<string, Actor> }
 
 const BASE: AnimIn = {
@@ -150,8 +150,10 @@ export async function startHeroLab(probe: Probe, forceWebGL: boolean): Promise<v
     const g = cv.getContext('2d')!
     for (const [k, c] of cells.entries()) {
       for (const [id, r] of roots) r.visible = id === c.hero
-      play(c.hero, c.pose ?? 'idle', c.t, c.look)
+      if (!c.keep) play(c.hero, c.pose ?? 'idle', c.t, c.look)
       aim(c.hero, c)
+      floor.visible = c.bg === undefined
+      ;(scene.background as THREE.Color).set(c.bg ?? 0x9aa3b4)
       await new Promise(r => requestAnimationFrame(r))
       renderer.render(scene, camera)
       g.drawImage(renderer.domElement, (k % cols) * w, Math.floor(k / cols) * h)

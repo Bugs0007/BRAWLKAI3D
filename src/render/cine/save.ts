@@ -21,7 +21,7 @@ const breathe = (): Promise<void> => new Promise(r => {
 })
 
 async function pickVideo(w: number, h: number, rate = 18e6): Promise<VideoEncoderConfig | null> {
-  for (const codec of ['avc1.64002a', 'avc1.640033', 'avc1.4d002a', 'avc1.42002a', 'vp09.00.41.08']) {
+  for (const codec of ['avc1.64002a', 'avc1.640033', 'avc1.640034', 'avc1.4d002a', 'avc1.42002a', 'vp09.00.41.08']) {
     for (const hardwareAcceleration of ['prefer-hardware', 'no-preference'] as const) {
       const c: VideoEncoderConfig = { codec, width: w, height: h, bitrate: Math.round(rate * ((w * h) / (W * H))), framerate: FPS, latencyMode: 'quality', hardwareAcceleration, ...(codec.startsWith('avc1') ? { avc: { format: 'avc' as const } } : {}) }
       try {

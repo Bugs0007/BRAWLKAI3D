@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu'
 import { sound } from '../../audio/sound'
 import { loadVoices } from '../../audio/voice'
+import { CameraRig } from '../../render/camera'
 import { Cine } from '../../render/cine/cine'
 import { saveFilm } from '../../render/cine/save'
 import type { Cut, Script } from '../../render/cine/script'
@@ -33,10 +34,13 @@ function along(pts: number[][], k: number): number[] {
 
 export class Crew extends Cine {
   /** the lens is ours to the last step (app.ts) */
-  override readonly bare = true
+  override readonly bare: boolean
   private readonly sp: Float32Array
   private readonly tall: boolean
   private n = -1
+  private course = 0
+  private heading = 0
+  private fresh = true
   private jol = 0
   private t = 0
   private readonly squeeze = [1]
@@ -44,12 +48,19 @@ export class Crew extends Cine {
   private floor: (x: number, z: number) => number = () => -99
   private now = 0
   private base = 0
+  /** the camera of a match, and where the player looks */
+  private readonly match = new CameraRig(16 / 9)
+  private handOn = -1
+  private yaw = 0
+  private pitch = -0.1
+  private readonly him = V()
   /** the last tick is over */
   over = false
 
   constructor(readonly plan: Take, tape: Tape, tall: boolean) {
     super(tape, { cuts: [], speed: new Float32Array(1), skips: [], from: plan.from, to: plan.to, seconds: 1, moments: [] } satisfies Script)
     this.sp = speeds(plan)
+    this.bare = !plan.bars
     this.tall = tall
     this.fade = 0
   }
@@ -62,10 +73,10 @@ export class Crew extends Cine {
   }
   override get cut(): Cut | undefined {
     const s = this.shotNow
-    return s ? { t0: s.t0, t1: s.t1, kind: s.k === 'eyes' ? 'eyes' : 'side', who: s.on?.[0] ?? 0, foe: s.on?.[1] ?? 1, side: 1, flight: s.k === 'eyes' } : undefined
+    return s ? { t0: s.t0, t1: s.t1, kind: s.k === 'eyes' || s.k === 'play' ? s.k : 'side', who: s.on?.[0] ?? 0, foe: s.on?.[1] ?? 1, side: 1, flight: s.k === 'eyes' || s.k === 'play' } : undefined
   }
   override get held(): boolean {
-    return this.shotNow?.k === 'eyes'
+    return this.shotNow?.k === 'eyes' || this.shotNow?.k === 'play'
   }
   override pace(tick: number, dt: number): void {
     this.film += dt
@@ -79,6 +90,7 @@ export class Crew extends Cine {
   override onEvents(events: readonly SimEvent[], w: World): void {
     if (this.skip > 0) return
     this.weigh(events, w)
+    if (this.shotNow?.k === 'cam') this.feelHand(events)
     for (const e of events) {
       const near = Math.max(0, 1 - this.stood.distanceTo(this.tv.set(e.x, e.y, e.z)) / 40)
       const k = e.kind === 'hitfx' ? 0.12 + Math.min(0.4, e.a / 120) : e.kind === 'smash' || e.kind === 'throw' || e.kind === 'crit' ? 0.6 : e.kind === 'through' || e.kind === 'splat' || e.kind === 'crash' || e.kind === 'demolish' || e.kind === 'transform' ? 0.85 : e.kind === 'pound' || e.kind === 'dragon' || e.kind === 'blast' ? 0.45 : 0
@@ -90,6 +102,46 @@ export class Crew extends Cine {
   }
   override quake(k: number, x: number, y: number, z: number): void {
     this.jol = Math.min(1.3, this.jol + k * Math.max(0, 1 - this.stood.distanceTo(this.tv.set(x, y, z)) / 80))
+  }
+  /** what the match does to its camera (app.ts): his own hits, blasts, flights, landings */
+  private feelHand(events: readonly SimEvent[]): void {
+    const my = this.handOn, h = this.match
+    for (const e of events) {
+      const near = Math.max(0, 1 - h.camera.position.distanceTo(this.tv.set(e.x, e.y, e.z)) / 45)
+      if (e.kind === 'hitfx' && (e.src === my || e.f === my)) {
+        const a = Math.min(1, e.a / 90)
+        h.shake(0.2 + 0.4 * a)
+        if (e.a > 6) h.strike(1.5 + 4 * a, 0.3 + 0.9 * a)
+      } else if (e.kind === 'land' && e.f === my) h.land(e.a)
+      else if ((e.kind === 'pad' || e.kind === 'sky') && e.f === my) h.punch(9)
+      else if (e.kind === 'blast' || e.kind === 'boom') h.shake(Math.min(0.7, 0.12 + e.a * 0.07) * near)
+      else if (e.kind === 'demolish' || e.kind === 'crash') {
+        h.shake(0.85 * near)
+        h.quake(0.5 * near)
+      } else if (e.f === my && (e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) h.punch(9)
+    }
+  }
+  /** The camera of a match. The enemy is locked: the same turn as in input/lock.ts. */
+  private holdHand(w: World, who: number, foe: number, dt: number, clear: Clear): void {
+    const me = this.feet[0]!, him = this.him.copy(this.feet[1]!), f = w.fighters[who]!
+    const dx = him.x - me.x, dy = him.y - me.y, dz = him.z - me.z, d = Math.hypot(dx, dz)
+    const want = Math.atan2(-dx, -dz), up = Math.max(-0.75, Math.min(0.7, Math.atan2(dy, Math.max(d, 3)) - 0.1))
+    if (this.handOn !== who || this.fresh) {
+      this.handOn = who
+      this.yaw = want
+      this.pitch = up
+      this.match.cut()
+      this.match.feel = 0.4
+      this.match.camera.aspect = this.tall ? 9 / 16 : 16 / 9
+    } else if (d >= 0.7) {
+      const k = 1 - Math.exp(-9 * Math.min(1, d / 2.5) * dt), cap = 7 * dt, lim = (v: number): number => Math.max(-cap, Math.min(cap, v))
+      this.yaw += lim(Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * k)
+      this.pitch += lim((up - this.pitch) * k * 0.7)
+    }
+    void foe
+    const prof = w.profiles[f.hero]!.base
+    this.match.update(me, this.yaw, this.pitch, Math.hypot(f.vel.x, f.vel.z), prof.run_speed, prof.sprint_speed, dt, clear, null, f.vel.x * Math.cos(this.yaw) - f.vel.z * Math.sin(this.yaw))
+    this.fresh = false
   }
   private readonly stood = V()
   private readonly tv = V()
@@ -114,6 +166,7 @@ export class Crew extends Cine {
     while (i + 1 < S.length && T >= S[i + 1]!.t0) i++
     if (i !== this.n) {
       this.n = i
+      this.fresh = true
       this.squeeze[0] = -1
       this.cuts++
       this.jol *= 0.4
@@ -136,16 +189,28 @@ export class Crew extends Cine {
     void span
     this.shot = { ...this.shot, kind: 'side', a, b: Math.min(b, w.fighters.length - 1) }
     this.who = a
-    this.mode = s.k === 'eyes' ? 'eyes' : 'director'
+    this.mode = s.k === 'eyes' || s.k === 'play' ? s.k : 'director'
     this.focus.copy(this.feet[0]!).setY(this.feet[0]!.y + 1.1)
     this.t += dt
+    if (s.k === 'cam') this.holdHand(w, a, b, dt, clear)
   }
 
   /** The last word (app.ts): the lens stands here. */
   override finish(cam: THREE.PerspectiveCamera): void {
     const s = this.shotNow
     if (!s) return
-    if (s.k === 'eyes') {
+    if (s.k === 'cam') {
+      const h = this.match.camera
+      cam.position.copy(h.position)
+      cam.quaternion.copy(h.quaternion)
+      cam.near = h.near
+      cam.fov = this.tall ? Math.min(92, h.fov * 1.2) : h.fov
+      cam.updateProjectionMatrix()
+      cam.updateMatrixWorld()
+      this.stood.copy(h.position)
+      return
+    }
+    if (s.k === 'eyes' || s.k === 'play') {
       if (this.tall) {
         cam.fov = Math.min(100, cam.fov * 1.25)
         cam.updateProjectionMatrix()
@@ -167,8 +232,9 @@ export class Crew extends Cine {
       const lag = s.lag ?? 12, on = s.on ?? [0], when = T + (s.lead ?? 0)
       if (s.at) l.set(...s.at)
       else {
-        for (const i of on) l.add(this.where(i, when, lag, V()))
-        l.multiplyScalar(1 / on.length)
+        const who = s.ref === 'chase' ? on.slice(0, 1) : on
+        for (const i of who) l.add(this.where(i, when, lag, V()))
+        l.multiplyScalar(1 / who.length)
       }
       const a = this.where(on[0]!, s.t0, 0, V())
       let ref = 0
@@ -176,6 +242,13 @@ export class Crew extends Cine {
       else if (s.ref === 'way') {
         const e = this.where(on[0]!, s.t1, 0, V()).sub(a)
         ref = Math.atan2(-e.x, -e.z)
+      } else if (s.ref === 'chase') {
+        const e = this.where(on[1] ?? (on[0] === 0 ? 1 : 0), T + 4, 26, V()).sub(this.where(on[0]!, T + 4, 26, V()))
+        if (Math.hypot(e.x, e.z) > 0.8) this.course = Math.atan2(-e.x, -e.z)
+        // it never turns at once
+        const by = Math.atan2(Math.sin(this.course - this.heading), Math.cos(this.course - this.heading))
+        this.heading = this.fresh ? this.course : this.heading + by * 0.09
+        ref = this.heading
       } else if (s.ref === 'axis') {
         const e = this.where(on[1] ?? (on[0] === 0 ? 1 : 0), s.t0, 0, V()).sub(a)
         ref = Math.atan2(-e.x, -e.z)
@@ -210,6 +283,7 @@ export class Crew extends Cine {
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     this.stood.copy(p)
+    this.fresh = false
   }
 }
 type Pair = [number, number]
@@ -248,7 +322,7 @@ export async function shoot(job: Job, crew: Crew, frame: (dt: number) => boolean
         return frame(dt)
       },
       compose: (g, w, h) => g.drawImage(picture, 0, 0, w, h),
-      seconds: crew.length, progress: k => say({ name: take.name, k: Math.round(k * 100) }), stopped: () => false, size, rate: 45e6,
+      seconds: crew.length, progress: k => say({ name: take.name, k: Math.round(k * 100) }), stopped: () => false, size, rate: size[0] * size[1] > 3e6 ? 28e6 : 45e6,
     })
     if (!b) throw new Error('stopped')
     const name = `${take.name}-${size[0]}x${size[1]}.mp4`

@@ -26,16 +26,24 @@ export class NetPlay {
   private acc = 0
   private inAcc = 0
   private last = performance.now()
+  /** seconds that the smooth clock of the picture has lost against the real one */
+  private debt = 0
+  /** the worker keeps the time now: the browser gives this page no pictures */
+  private shadow = false
+  private own: Intent = NO_INPUT
   /** for the tests */
   private readonly log: Record<number, string> = {}
 
   constructor(readonly m: Match, private readonly w: World, private readonly run: (all: Intent[]) => void) {
     ;(window as unknown as { __bkNet: unknown }).__bkNet = { log: this.log, me: m.seat, play: this }
     if (m.late) this.going = true
-    // a hidden page draws nothing, but the fight of the others goes on: a worker keeps the time
+    // a page that is hidden or covered draws nothing or once in a second, but the fight of the others goes on: a worker keeps the time
     const beat = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' })))
     beat.onmessage = () => {
-      if (document.hidden || performance.now() - this.last > 400) this.frame((performance.now() - this.last) / 1000, () => NO_INPUT)
+      const gap = performance.now() - this.last
+      if (!document.hidden && gap < (this.shadow ? 14 : 120)) return
+      this.shadow = true
+      this.step(Math.min(gap / 1000, 0.5), () => (document.hidden ? NO_INPUT : this.own), () => {})
     }
   }
 
@@ -54,16 +62,33 @@ export class NetPlay {
 
   /** Returns where the picture is between the last two ticks, 0..1. */
   frame(dt: number, sample: () => Intent, used: () => void = () => {}): number {
+    const real = Math.min(0.5, (performance.now() - this.last) / 1000)
+    // dt is smooth, for the picture. The fight must also be on time, else the match of everybody runs slow: pay the difference back
+    // softly. After the worker had the clock only the real time counts
+    if (this.shadow) {
+      dt = real
+      this.debt = 0
+      this.shadow = false
+    } else {
+      dt = Math.min(dt, 0.5)
+      this.debt = Math.max(-0.25, Math.min(0.25, this.debt + real - dt))
+      const pay = Math.max(-dt * 0.4, Math.min(dt * 0.4, this.debt * 0.12))
+      this.debt -= pay
+      dt += pay
+    }
+    return this.step(dt, () => (this.own = sample()), used)
+  }
+
+  private step(dt: number, sample: () => Intent, used: () => void): number {
     this.last = performance.now()
     if (!this.going) return 1
-    dt = Math.min(dt, 0.5)
     const { host, guest } = this.m
     this.acc += dt * (guest ? guest.pace() : 1)
     if (host) {
       if (this.acc < DT) return this.acc / DT
       const own = sample()
       // a slow device: not more than a tenth of a second at once, else it never catches up
-      if (this.acc > 0.1 && !document.hidden) this.acc = 0.1
+      if (this.acc > 0.1 && !this.shadow) this.acc = 0.1
       for (; this.acc >= DT; this.acc -= DT) this.play(host.tick(own))
       used()
     } else if (guest) {

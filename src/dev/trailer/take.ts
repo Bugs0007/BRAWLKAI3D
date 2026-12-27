@@ -10,11 +10,13 @@ export type Shot = {
   /** ticks */
   t0: number
   t1: number
-  /** rig: the lens goes round somebody. fly: along points of the world. eyes: his own eyes */
-  k: 'rig' | 'fly' | 'eyes'
+  /** rig: the lens goes round somebody. fly: along points of the world. eyes: his own eyes. play: behind him, as you play him.
+   *  cam: the camera of a match itself (camera.ts), with the enemy locked: what the player has on his screen */
+  k: 'rig' | 'fly' | 'eyes' | 'play' | 'cam'
   on?: number[]
-  /** from where `az` is counted. face: his front. axis: from the first to the second. way: the way he flies. A number: degrees in the world */
-  ref?: 'face' | 'axis' | 'way' | number
+  /** from where `az` is counted. face: his front. axis: from the first to the second. way: the way he flies. chase: to the enemy, and it turns
+   *  with them, like the camera of a match with the enemy locked. A number: degrees in the world */
+  ref?: 'face' | 'axis' | 'way' | 'chase' | number
   /** degrees, at the start and at the end */
   az?: Pair
   el?: Pair
@@ -54,8 +56,10 @@ export type Take = {
   poke?: [number, number, Record<string, unknown>][]
   /** [from, to, fighter, keys, more]. Keys: names of BTN with + */
   act?: [number, number, number, string, { mx?: number; mz?: number; pitch?: number }?][]
-  /** no lens blur of the distance */
-  clean?: boolean
+  /** health over the fighters, as in a match (the seconds that show how it plays) */
+  bars?: boolean
+  /** the fighter of the player: only for the pictures of the HUD (?trailer&hud) */
+  me?: number
 }
 
 export const makeWorld = (t: Take): World => createWorld(t.setup)
