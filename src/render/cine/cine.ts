@@ -48,6 +48,10 @@ export class Cine extends Director {
   private since = 0
   private punch = 0
 
+  /** the trailer (src/dev/trailer): no bars, no health, and its camera has the last word */
+  readonly bare: boolean = false
+  finish?(cam: THREE.PerspectiveCamera): void
+
   constructor(readonly tape: Tape, readonly script: Script) {
     super(() => 0.5)
     this.slowMo = true

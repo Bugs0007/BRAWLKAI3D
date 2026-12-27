@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "lan": "vite build && node tools/lan-server.mjs",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
@@ -17,14 +18,17 @@
     "gates": "npm run typecheck && npm test && npm run build && npm run check:size && npm run test:e2e && npm run check:frames"
   },
   "dependencies": {
+    "@noble/secp256k1": "3.2.0",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@types/node": "^22.10.0",
     "@types/three": "0.187.0",
+    "@types/ws": "8.18.2",
     "typescript": "6.0.3",
     "vite": "8.4.1",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "ws": "8.23.4"
   }
 }

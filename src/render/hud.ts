@@ -1,6 +1,8 @@
 // Play HUD: hero plate (health, forms, guard), ability wheels, match score,
 // kill feed, reticle, damage numbers, KO, intro, pause and victory. Reads sim
 // state and events only. DOM is built once and updated by diffing values.
+import { ME, NAMES } from '../me'
+import type { NetPlay } from '../net/play'
 import { canBreak, canSlip } from '../sim/combat/breakout'
 import * as THREE from 'three/webgpu'
 import { heroDef } from '../data/heroes'
@@ -387,6 +389,36 @@ export class PlayHud {
     this.intro.shows = true
   }
 
+  /** A match with friends: ready, wait for the others, 3 2 1 together. */
+  friends(net: NetPlay): void {
+    const m = net.m, ways = { back: () => m.back(), leave: () => m.leave(), hosts: !!m.host }
+    this.pause.net = this.victory.net = ways
+    const waits = (): void => {
+      if (net.going || gone) return
+      this.intro.wait(m.host && m.waits() > 0 ? `WAITING FOR ${m.waits()} ${m.waits() === 1 ? 'PLAYER' : 'PLAYERS'}` : 'WAITING FOR THE OTHERS')
+      window.setTimeout(waits, 500)
+    }
+    let gone = false, then: (() => void) | null = null
+    m.onGo = () => {
+      gone = true
+      // somebody who did not click yet gets the count too
+      const start = then ?? (() => this.intro.start())
+      start()
+      window.setTimeout(() => (net.going = true), m.host ? 2040 : 1500)
+    }
+    if (m.late) {
+      m.ready()
+      return
+    }
+    this.onReady(go => {
+      then = go
+      if (gone) return
+      m.ready()
+      waits()
+    })
+    this.intro.gate(`${RULE_NAME[m.setup.rule?.kind ?? 'ko']}<div style="font-size:13px;letter-spacing:.06em;margin-top:9px;color:#d9cbe8">${RULE_NOTE[m.setup.rule?.kind ?? 'ko']}</div>`, () => this.lock())
+  }
+
   setCamera(c: THREE.Camera): void {
     this.camera = c
   }
@@ -397,7 +429,7 @@ export class PlayHud {
 
   private startGate(): void {
     const mode = this.params.get('mode')
-    if (!this.isMatch || !mode) return
+    if (!this.isMatch || !mode || mode === 'net') return
     const rule = this.params.get('rule') ?? mode
     if (rule in RULE_NAME && rule !== 'ko') return this.intro.gate(`${RULE_NAME[rule as RuleKind]}<div style="font-size:13px;letter-spacing:.06em;margin-top:9px;color:#d9cbe8">${RULE_NOTE[rule as RuleKind]}</div>`, () => this.lock())
     const label = mode === 'ffa' ? `FREE FOR ALL · ${this.params.get('n') ?? 4} FIGHTERS` : `${mode.replace('v', ' VS ')} · FIRST TO ${mode === '1v1' ? 5 : 10}`
@@ -484,10 +516,10 @@ export class PlayHud {
       const f = w.fighters[e.f]
       switch (e.kind) {
         case 'shift_denied':
-          if (e.f === 0) this.denied(now)
+          if (e.f === ME.id) this.denied(now)
           break
         case 'denied':
-          if (e.f === 0) {
+          if (e.f === ME.id) {
             const s = this.slots.find(o => o.k === e.a)
             if (s) s.noT = now + 320
             if (f && f.mana < manaCost(e.a)) this.mana.no = now + 320
@@ -499,10 +531,10 @@ export class PlayHud {
           const by = f.lastHitBy
           const guard = e.kind === 'block'
           if (e.a > 0 && by >= 0) this.damage[by] = (this.damage[by] ?? 0) + e.a
-          if (e.f === 0 && e.a > 0) {
+          if (e.f === ME.id && e.a > 0) {
             this.vig.animate([{ opacity: Math.min(1, 0.35 + e.a / 30) }, { opacity: 0 }], { duration: 480, easing: 'ease-out' })
             this.number(e, e.a, guard ? '#c9c2d8' : '#ff6a55')
-          } else if (by === 0 && e.f !== 0) {
+          } else if (by === ME.id && e.f !== ME.id) {
             this.number(e, e.a, guard ? '#c9e8ff' : e.a >= 14 ? 'url(#bk-gold)' : 'url(#bk-pale)')
             this.mark.animate([{ opacity: 1, transform: 'scale(1.35)' }, { opacity: 1, transform: 'scale(1)', offset: 0.4 }, { opacity: 0, transform: 'scale(1)' }], { duration: 320 })
             this.mark.style.transformOrigin = '32px 32px'
@@ -510,7 +542,7 @@ export class PlayHud {
           break
         }
         case 'swing':
-          if (e.f === 0) {
+          if (e.f === ME.id) {
             this.ret.classList.add('swing')
             window.setTimeout(() => this.ret.classList.remove('swing'), 130)
           }
@@ -545,7 +577,7 @@ export class PlayHud {
   private awakened(w: World, f: Fighter, lv: number): void {
     const c = this.formColors(f.hero, lv)
     const name = formAt(f.hero, lv)?.name ?? `FORM ${lv}`
-    if (f.id !== 0) return // the game master says it
+    if (f.id !== ME.id) return // the game master says it
     this.card.innerHTML = `<div class="in">${title(name, 50, { fill: c.light, weight: 2.9 })}${this.pips(f.hero, lv)}</div>`
     this.card.animate([{ opacity: 0, scale: 1.7 }, { opacity: 1, scale: 0.97, offset: 0.1 }, { opacity: 1, scale: 1, offset: 0.16 }, { opacity: 1, scale: 1.02, offset: 0.82 }, { opacity: 0, scale: 1.1 }], { duration: 1200, easing: 'ease-out' })
     // what is new on the keys: the super, and the attack skills that changed with this level
@@ -608,16 +640,16 @@ export class PlayHud {
 
   private color(w: World, team: number): string {
     const teams = new Set(w.fighters.map(o => o.team))
-    if (teams.size === 2) return team === w.fighters[0]!.team ? ALLY : ENEMY
-    return team === w.fighters[0]!.team ? FFA[0]! : FFA[1 + (team % (FFA.length - 1))]!
+    if (teams.size === 2) return team === w.fighters[ME.id]!.team ? ALLY : ENEMY
+    return team === w.fighters[ME.id]!.team ? FFA[0]! : FFA[1 + (team % (FFA.length - 1))]!
   }
 
   private kill(w: World, e: SimEvent): void {
     const v = w.fighters[e.f]
     if (!v) return
     const k = v.lastHitBy >= 0 && v.lastHitT > 0 ? w.fighters[v.lastHitBy] : undefined
-    const who = (f: Fighter): string => `${portrait(f.hero, 26, this.color(w, f.team))}<span style="color:${f.id === 0 ? '#ffe3a3' : '#fff'}">${f.id === 0 ? 'YOU' : heroDef(f.hero).name}</span>`
-    const row = el('div', `bk-kill${k?.id === 0 || v.id === 0 ? ' mine' : ''}`, `${k && k !== v ? who(k) : ''}${icon(k && k !== v ? 'slash' : 'blink', 18)}${who(v)}${e.a ? '<small style="opacity:.7">RING OUT</small>' : ''}`, this.feed)
+    const who = (f: Fighter): string => `${portrait(f.hero, 26, this.color(w, f.team))}<span style="color:${f.id === ME.id ? '#ffe3a3' : '#fff'}">${f.id === ME.id ? 'YOU' : NAMES[f.id] || heroDef(f.hero).name}</span>`
+    const row = el('div', `bk-kill${k?.id === ME.id || v.id === ME.id ? ' mine' : ''}`, `${k && k !== v ? who(k) : ''}${icon(k && k !== v ? 'slash' : 'blink', 18)}${who(v)}${e.a ? '<small style="opacity:.7">RING OUT</small>' : ''}`, this.feed)
     while (this.feed.children.length > 4) this.feed.firstElementChild!.remove()
     window.setTimeout(() => (row.style.opacity = '0'), 4200)
     window.setTimeout(() => row.remove(), 4700)
@@ -626,14 +658,14 @@ export class PlayHud {
   private end(w: World, team: number): void {
     if (this.won || this.params.has('lab')) return
     this.won = true
-    const mine = w.fighters[0]!.team === team
-    const me = w.fighters[0]!, all = w.fighters.filter(f => f.owner < 0), place = all.length - w.rule.out.indexOf(me.id)
+    const mine = w.fighters[ME.id]!.team === team
+    const me = w.fighters[ME.id]!, all = w.fighters.filter(f => f.owner < 0), place = all.length - w.rule.out.indexOf(me.id)
     const head = w.rule.kind === 'waves' ? { text: `WAVE ${w.rule.wave}`, sub: bestWave(w.rule.wave) } : w.rule.kind === 'royale' && !mine ? { text: `PLACE ${place}`, sub: `of ${all.length} fighters` } : undefined
     window.setTimeout(() => {
       this.pause.hide()
       this.victory.show(
         mine,
-        w.fighters.filter(f => f.owner < 0).map(f => ({ hero: f.hero, team: f.team, kills: f.kills, deaths: f.deaths, damage: this.damage[f.id] ?? 0, me: f.id === 0, ...(w.rule.kind === 'hill' ? { points: Math.floor((w.rule.score[f.team] ?? 0) / 60) } : {}) })),
+        w.fighters.filter(f => f.owner < 0).map(f => ({ hero: f.hero, team: f.team, kills: f.kills, deaths: f.deaths, damage: this.damage[f.id] ?? 0, me: f.id === ME.id, name: NAMES[f.id], ...(w.rule.kind === 'hill' ? { points: Math.floor((w.rule.score[f.team] ?? 0) / 60) } : {}) })),
         t => this.color(w, t),
         head,
       )
@@ -851,7 +883,7 @@ export class PlayHud {
     const list = fs.filter(f => f.owner < 0 && !f.clone && !(w.rule.kind === 'waves' && f.team !== 0))
     const teams = [...new Set(list.map(f => f.team))]
     const row = (o: Fighter): string =>
-      `<div class="${o.id === 0 ? 'me' : ''}" style="--team:${this.color(w, o.team)}">${portrait(o.hero, 20, this.color(w, o.team))}<span class="nm">${heroDef(o.hero).name}</span><span>${o.kills} / ${o.deaths}</span></div>`
+      `<div class="${o.id === ME.id ? 'me' : ''}" style="--team:${this.color(w, o.team)}">${portrait(o.hero, 20, this.color(w, o.team))}<span class="nm">${NAMES[o.id] || heroDef(o.hero).name}</span><span>${o.kills} / ${o.deaths}</span></div>`
     this.score.innerHTML = [...list].sort((a, b) => b.kills - a.kills || a.id - b.id).map(row).join('')
     this.score.style.display = list.length > 2 ? '' : 'none'
 
@@ -859,7 +891,7 @@ export class PlayHud {
       this.match.style.display = 'none'
       return
     }
-    const chip = (o: Fighter): string => `<div class="bk-chip${o.act === ACT.DEAD ? ' dead' : ''}" style="--team:${this.color(w, o.team)}">${portrait(o.hero, 42, this.color(w, o.team))}<b>${o.id === 0 ? 'YOU' : o.kills}</b></div>`
+    const chip = (o: Fighter): string => `<div class="bk-chip${o.act === ACT.DEAD ? ' dead' : ''}" style="--team:${this.color(w, o.team)}">${portrait(o.hero, 42, this.color(w, o.team))}<b>${o.id === ME.id ? 'YOU' : o.kills}</b></div>`
     const total = (t: number): number => fs.reduce((n, f) => n + (f.team === t ? f.kills : 0), 0)
     let left: Fighter[]
     let right: Fighter[]
@@ -874,7 +906,7 @@ export class PlayHud {
       rs = total(other)
     } else {
       // free for all: you against the best of the rest
-      const rest = list.filter(f => f.id !== 0).sort((a, b) => b.kills - a.kills || a.id - b.id)
+      const rest = list.filter(f => f.id !== ME.id).sort((a, b) => b.kills - a.kills || a.id - b.id)
       left = [fs[0]!]
       right = rest.slice(0, 3)
       ls = fs[0]!.kills

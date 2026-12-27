@@ -8,7 +8,7 @@ body.bk-phone #startmenu .stage{width:1240px;height:572px;margin:-286px 0 0 -620
 body.bk-phone #startmenu .logo{top:0;transform:scale(.72);transform-origin:left top;animation:none}
 body.bk-phone #startmenu .top{top:10px;right:16px}
 body.bk-phone.bk-canfull #startmenu .top{right:88px}
-body.bk-phone #startmenu .top .bk-btn{font-size:17px;padding:13px 20px}
+body.bk-phone #startmenu .top{gap:5px}body.bk-phone #startmenu .top .bk-btn{font-size:15px;letter-spacing:.05em;padding:14px 13px}
 body.bk-phone #startmenu .heroes{top:84px}
 body.bk-phone #startmenu .tabs .bk-btn{font-size:16px;padding:11px 18px}
 body.bk-phone #startmenu .cards,body.bk-phone #startmenu .grid{height:272px}

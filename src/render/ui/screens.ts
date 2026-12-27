@@ -179,6 +179,8 @@ function fit(sheet: HTMLElement): void {
 }
 
 export class PauseScreen {
+  /** a match with friends: it does not stop, and the way out goes to the room */
+  net: { back(): void; leave(): void; hosts: boolean } | null = null
   readonly root: HTMLDivElement
   openedAt = 0
   onResume: () => void = () => {}
@@ -195,7 +197,7 @@ export class PauseScreen {
     if (this.open) return
     this.openedAt = performance.now()
     this.root.innerHTML = ''
-    const s = el('div', 'bk-sheet', title('PAUSED', 46), this.root)
+    const s = el('div', 'bk-sheet', title(this.net ? 'MENU' : 'PAUSED', 46), this.root)
     const resume = el('button', 'bk-btn bk-cta', title('RESUME', 20, { fill: 'url(#bk-pale)' }), s)
     resume.setAttribute('aria-label', 'Click to resume')
     resume.onclick = () => this.onResume()
@@ -206,8 +208,12 @@ export class PauseScreen {
     a.style.width = '590px'
     const b = el('div', '', '<div class="bk-h" style="margin-bottom:10px">Settings</div>', row)
     b.appendChild(settingsBlock())
-    const menu = el('button', 'bk-btn', 'BACK TO MENU', s)
-    menu.onclick = goMenu
+    const ways = el('div', 'bk-row', '', s)
+    if (this.net) {
+      el('div', '', 'The match goes on while this menu is open.', s).style.cssText = 'font-size:13px;color:#d9cbe8;order:-1'
+      el('button', 'bk-btn', this.net.hosts ? 'END THE MATCH FOR ALL' : 'BACK TO THE ROOM', ways).onclick = () => this.net!.back()
+    }
+    el('button', 'bk-btn', this.net ? 'LEAVE THE ROOM' : 'BACK TO MENU', ways).onclick = this.net ? () => this.net!.leave() : goMenu
     this.root.hidden = false
     fit(s)
     resume.focus()
@@ -218,9 +224,10 @@ export class PauseScreen {
   }
 }
 
-export type ResultRow = { hero: string; team: number; kills: number; deaths: number; damage: number; me: boolean; /** seconds on the hill */ points?: number }
+export type ResultRow = { hero: string; team: number; kills: number; deaths: number; damage: number; me: boolean; /** a player in a match with friends */ name?: string; /** seconds on the hill */ points?: number }
 
 export class VictoryScreen {
+  net: { back(): void; leave(): void } | null = null
   readonly root: HTMLDivElement
 
   constructor(host: HTMLElement) {
@@ -244,15 +251,15 @@ export class VictoryScreen {
       'bk-table',
       `<tr><th></th>${hill ? '<th>HILL</th>' : ''}<th>KOs</th><th>FALLS</th><th>DAMAGE</th></tr>` +
         sorted
-          .map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="animation:bk-in .3s ${0.15 + i * 0.07}s both"><td style="--team:${teamColor(r.team)}">${portrait(r.hero, 38, teamColor(r.team))}<span>${heroDef(r.hero).name}${r.me ? ' <small style="color:#ffd879">YOU</small>' : ''}</span></td><td>${r.kills}</td><td>${r.deaths}</td><td>${Math.round(r.damage)}</td></tr>`)
+          .map((r, i) => `<tr class="${r.me ? 'me' : ''}" style="animation:bk-in .3s ${0.15 + i * 0.07}s both"><td style="--team:${teamColor(r.team)}">${portrait(r.hero, 38, teamColor(r.team))}<span>${r.name || heroDef(r.hero).name}${r.me ? ' <small style="color:#ffd879">YOU</small>' : ''}</span></td><td>${r.kills}</td><td>${r.deaths}</td><td>${Math.round(r.damage)}</td></tr>`)
           .join(''),
       s,
     )
     const row = el('div', 'bk-row', '', s)
-    const again = el('button', 'bk-btn bk-cta', title('REMATCH', 20, { fill: 'url(#bk-pale)' }), row)
+    const again = el('button', 'bk-btn bk-cta', title(this.net ? 'BACK TO THE ROOM' : 'REMATCH', 20, { fill: 'url(#bk-pale)' }), row)
     again.id = 'bk-rematch'
-    again.setAttribute('aria-label', 'REMATCH')
-    again.onclick = () => location.reload()
+    again.setAttribute('aria-label', this.net ? 'BACK TO THE ROOM' : 'REMATCH')
+    again.onclick = () => (this.net ? this.net.back() : location.reload())
     const id = this.replay()
     if (id) {
       const film = el('button', 'bk-btn', 'CINEMATIC REPLAY', row)
@@ -262,7 +269,7 @@ export class VictoryScreen {
     }
     const menu = el('button', 'bk-btn', 'MENU', row)
     menu.style.cssText = 'padding:12px 28px;font-size:18px'
-    menu.onclick = goMenu
+    menu.onclick = this.net ? () => this.net!.leave() : goMenu
     this.root.hidden = false
     fit(s)
     again.focus()
@@ -301,6 +308,19 @@ export class Intro {
       })
       if (this.shows) this.root.hidden = true
     }
+  }
+
+  /** what the screen says while the others are not there yet */
+  wait(text: string): void {
+    this.root.hidden = false
+    this.root.innerHTML = `<div class="bk-pulse" style="font-size:20px;font-weight:800;letter-spacing:.2em;background:var(--panel-soft) 0 0/100% 100% no-repeat;padding:20px 60px">${text}</div>`
+  }
+
+  start(): void {
+    this.root.onclick = null
+    this.root.style.pointerEvents = 'none'
+    this.root.hidden = false
+    this.count()
   }
 
   private count(): void {

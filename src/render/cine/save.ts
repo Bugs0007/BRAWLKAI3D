@@ -20,10 +20,10 @@ const breathe = (): Promise<void> => new Promise(r => {
   c.port2.postMessage(0)
 })
 
-async function pickVideo(w: number, h: number): Promise<VideoEncoderConfig | null> {
+async function pickVideo(w: number, h: number, rate = 18e6): Promise<VideoEncoderConfig | null> {
   for (const codec of ['avc1.64002a', 'avc1.640033', 'avc1.4d002a', 'avc1.42002a', 'vp09.00.41.08']) {
     for (const hardwareAcceleration of ['prefer-hardware', 'no-preference'] as const) {
-      const c: VideoEncoderConfig = { codec, width: w, height: h, bitrate: Math.round(18e6 * ((w * h) / (W * H))), framerate: FPS, latencyMode: 'quality', hardwareAcceleration, ...(codec.startsWith('avc1') ? { avc: { format: 'avc' as const } } : {}) }
+      const c: VideoEncoderConfig = { codec, width: w, height: h, bitrate: Math.round(rate * ((w * h) / (W * H))), framerate: FPS, latencyMode: 'quality', hardwareAcceleration, ...(codec.startsWith('avc1') ? { avc: { format: 'avc' as const } } : {}) }
       try {
         if ((await VideoEncoder.isConfigSupported(c)).supported) return c
       } catch {
@@ -44,12 +44,14 @@ export type Making = {
   progress: (k: number, left: number) => void
   stopped: () => boolean
   size?: [number, number]
+  /** bits a second at 1080p */
+  rate?: number
 }
 
 /** Makes the file. Null: it was stopped. */
 export async function saveFilm(m: Making): Promise<Blob | null> {
   const [w, h] = m.size ?? [W, H]
-  const cfg = await pickVideo(w, h)
+  const cfg = await pickVideo(w, h, m.rate)
   if (!cfg) throw new Error('This browser has no video encoder for this. Use Chrome, Edge or Brave.')
   const canvas = document.createElement('canvas')
   canvas.width = w

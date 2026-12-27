@@ -36,6 +36,8 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | `/?mode=death` | Deathmatch: most knock-outs in 3 minutes |
 | `/?mode=hill` | Hold the ring of light |
 | `/?mode=waves` | Survival: waves of enemies, a boss every fifth wave |
+| `/?room` | Play with friends: make a game, join with a code, games on your Wi-Fi |
+| `/?room=ABCD` | Go into the game with this code |
 | `&rule=royale` (with `mode=match`) | Rules of a match from MATCH SETUP |
 | `/?lab=move&hero=tide` | Movement lab with tuning sliders |
 | `/?lab=anim` | Animation lab: every state and clip |
@@ -88,3 +90,8 @@ npm run gates         # everything, plus build, bundle size and frame times
 ## Licence note
 
 This is a non-commercial fan project. Anime character names and designs belong to their owners. Keep the repo private. Third-party code and assets are listed in `THIRD-PARTY-NOTICES.md`.
+
+## Play on one Wi-Fi without internet
+
+A laptop can be the server: `npm run lan`. It shows an address like `http://192.168.1.5:8080/?room`. Open it on every phone and computer
+on the same Wi-Fi (or on the hotspot of the laptop). On the first start Windows asks about the firewall: allow Node on private networks.

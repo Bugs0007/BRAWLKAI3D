@@ -1,3 +1,4 @@
+import { ME } from '../../me'
 import { inputSettings } from '../../input/device'
 import { ClashFx } from './clashfx'
 import { layerOf } from '../../sim/abilities/forms'
@@ -841,7 +842,7 @@ export class FighterFx {
     if (s.lagWait > 0) s.lagWait -= dt
     else s.lag += (hp - s.lag) * (1 - Math.exp(-dt * 7))
     if (alive && !film.hide && !(f.born > 1)) {
-      const mine = !film.teams && i === 0, col: RGB = film.teams ? TEAMS[f.team % TEAMS.length]!.rgb : f.team === world.fighters[0]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
+      const mine = !film.teams && i === ME.id, col: RGB = film.teams ? TEAMS[f.team % TEAMS.length]!.rgb : f.team === world.fighters[ME.id]!.team ? [0.13, 0.78, 0.28] : [0.95, 0.1, 0.08]
       // his own health is big in the corner of the screen: no bar in front of his aim
       if (inputSettings.headHealth && !mine) h.bars.now(x, y + 2.12 * p.scale, z, f.clone > 0 ? 0.5 : 0.95, hp, s.lag, clamp01(f.formHp / layerOf(f.hero) / 4), col)
       if (inputSettings.glow && f.clone === 0) {

@@ -193,6 +193,8 @@ export function showMenu(host: HTMLElement): void {
       setup = null
     }
   })
+  const together = button('bk-btn bk-cta', 'PLAY WITH FRIENDS', top, () => (location.search = '?room'))
+  together.title = 'Online, or on the same Wi-Fi'
   button('bk-btn', 'REPLAYS', top, () => openPop('REPLAYS', shelfList()))
   button('bk-btn', 'CONTROLS', top, () => openPop('CONTROLS', el('div', '', controlsHtml())))
   button('bk-btn', 'SETTINGS', top, () => openPop('SETTINGS', settingsBlock()))

@@ -513,3 +513,22 @@ Bhagath: most damage comes from hand to hand combat, element attacks do not land
 - Buffs: Ember health 186 -> 230, damage 3.95 -> 4.8, FIRE RING 19 -> 23, form damage. Tide health 194 -> 228, damage 4.95 -> 5.2. Volt health 178 -> 188. Gale health 198 -> 212, damage 5.9 -> 6.4. Boulder health 190 -> 204, damage 4.5 -> 5, armour 40 -> 66, so that it still holds one light blow. No nerf.
 - Bug found by the tests: a fighter who came back could dive past the edge of an island and die at once. He looks for firm ground now, and `rescue()` puts him on it.
 - Phone: in the modes with a map the list of fighters is hidden, the map stands under the hero plate and the bar is short. Duels with the new rules have a film too (tests/replay.test.ts). Survival and matches with more than two fighters have none, as before.
+
+## 2026-12-27: play with friends, online and on one Wi-Fi
+Bhagath: people shall join and play together. Two devices on the same Wi-Fi shall make a game that only that Wi-Fi sees, like Mini Militia.
+- Way: the players send only their inputs, and every device runs the same fight (the sim is deterministic: tests/net.test.ts, and the golden hash in all browsers). One player is the host. He writes the input of everybody into each tick and sends the ticks (`src/net/sync.ts`). Nobody waits for a slow player. Costs: about 60 small packets in a second for each guest.
+- No own server and no money. The lines are direct (WebRTC, `src/net/link.ts`). The first contact goes over free public Nostr boards, encrypted with a key made from the code of the room (`src/net/mail.ts`). The match never goes there.
+- Same Wi-Fi: `api/net.ts` gives all devices behind one router the same name (a hash that changes every day). A game shows in "Games on your Wi-Fi" only after a direct line without any outside server stands, so only devices on that network see it.
+- Wi-Fi without internet: `npm run lan` on a laptop. It serves the game and carries the messages (`tools/lan-server.mjs`).
+- Looked at and not taken: rooms on Vercel WebSockets (two players can land on different instances, so it needs Redis, and a function ends after some minutes); Cloudflare Durable Objects (100,000 requests a day free, needs an account); the library Trystero (works the same way, but much bigger, and every guest is connected with every other).
+- Some networks (many mobile networks) allow no direct line. A relay helps: `api/ice.ts` takes a free Cloudflare TURN key from the project settings (TURN_KEY_ID, TURN_KEY_TOKEN). Without it these players see a message.
+- The match runs in a frame inside the page of the room (`src/render/ui/rooms.ts`), so the lines stay open from one match to the next.
+- A player who leaves or is silent for five seconds: a bot plays for him. He can come back into the same fight. The host leaves: the match is over for all.
+- In a match with friends there is no slow motion and no pause: the clock belongs to all.
+- `src/me.ts`: which fighter is mine. The render, sound and input code must use `ME.id`, never fighter 0.
+
+## 2026-12-27 (2): the trailer
+- Bhagath: BRAWLKAI 3D becomes the main game of the channel. A trailer in a wide and a tall version: destruction, transformations, dragons, islands, attacks.
+- `src/dev/trailer/`: a take is a fight (hand-made or a seed), the seconds that are filmed and the pictures of them. `?trailer&make=1` (dev server only) films all takes that wait in the session, 1080p in both sizes, about 60 pictures a second, and the dev server writes them to test-results/trailer/. Without `make=1` the files have no sound.
+- `tools/trailer/find.ts` and `casts.ts` play 300 bot fights without pictures and list the best moments. `music.mjs` lets the score of the game play a fixed plan of bars. The cuts are on the beat (144 beats a minute, one bar = 100 pictures).
+- Only the six fighters that can be played are shown. Every picture is the real game: no drawn scenes. The seconds of PLAY WITH FRIENDS show one fight from two cameras in a drawn laptop and phone.

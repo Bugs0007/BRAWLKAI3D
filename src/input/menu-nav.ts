@@ -46,7 +46,7 @@ export class MenuNav {
 
   /** The screen on top that has the input, or null in a fight. */
   scope(): HTMLElement | null {
-    for (const q of ['#bk-victory', '#bk-pause', '#startmenu .pop', '#startmenu']) {
+    for (const q of ['#bk-victory', '#bk-pause', '#bk-rooms', '#startmenu .pop', '#startmenu']) {
       const e = document.querySelector(q)
       if (shown(e)) return e
     }

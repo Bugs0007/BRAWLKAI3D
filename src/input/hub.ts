@@ -1,5 +1,6 @@
 // All input sources merged into one Intent: keyboard and mouse, gamepad, touch.
 // They share one camera (yaw, pitch). `device.current` says which one was used last.
+import { ME } from '../me'
 import { quantAxis, quantPitch, quantYaw, type Intent } from '../sim/input'
 import type { SimEvent } from '../sim/events'
 import type { World } from '../sim/world'
@@ -116,7 +117,7 @@ export class InputHub {
     this.lockOn(dt, w)
     if (this.lock.id >= 0) return
     if (!inputSettings.aimHelp || device.current === 'kbm') return
-    const me = w.fighters[0]
+    const me = w.fighters[ME.id]
     this.attackT = (this.pad.buttons | this.touch.buttons) & ATTACKS ? 0 : this.attackT + dt
     if (!me || this.attackT > 0.35 || me.hp <= 0 || me.state === 'wallrun') return
     const look = Math.max(this.pad.look, this.touch.lookT > 0 ? 1 : 0)
@@ -125,7 +126,7 @@ export class InputHub {
   }
 
   private lockOn(dt: number, w: World): void {
-    const me = w.fighters[0]
+    const me = w.fighters[ME.id]
     const moved = this.lastYaw === null ? 0 : wrap(this.yaw - this.lastYaw)
     if (me) {
       if (this.wantLock) this.lock.toggle(this.yaw, me, w.fighters)
@@ -159,7 +160,7 @@ export class InputHub {
 
   /** Rumble from the events of one sim tick. */
   onEvents(events: readonly SimEvent[], w: World): void {
-    const me = w.fighters[0]
+    const me = w.fighters[ME.id]
     if (!me || device.current === 'kbm' || document.body.classList.contains('bk-menu')) return
     const r = rumbleOf(events, me.pos)
     if (!r) return

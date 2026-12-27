@@ -20,3 +20,5 @@ graphify-out/
 tools/model-cache/
 __pycache__/
 tools/voice/model-cache/
+# finished films, too big for the repo
+/trailer/

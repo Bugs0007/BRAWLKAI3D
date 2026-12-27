@@ -2,6 +2,7 @@
 // everything holds its breath, then a pillar of light, a shock ring and the form is there.
 // Bigger with every level. It only uses the pooled effect systems of the hub, so a
 // transformation compiles no shader and makes no mesh during play. Reads the sim.
+import { ME } from '../../me'
 import type { Vector3 } from 'three/webgpu'
 import { formLevel, maxForms } from '../../sim/abilities/forms'
 import { heroDef } from '../../data/heroes'
@@ -438,7 +439,7 @@ export class PowerMoment {
       if (e.kind !== 'transform' || f?.cast !== AWAKEN_CAST) continue
       const near = this.near(w, f)
       this.hit = Math.max(this.hit, near * (0.55 + e.a * 0.1))
-      if (e.f === 0) {
+      if (e.f === ME.id) {
         this.burst = e.a
         this.slowT = this.slowMax = 0.24 + e.a * 0.03
       }
@@ -446,7 +447,7 @@ export class PowerMoment {
   }
 
   private near(w: World, f: Fighter): number {
-    const m = w.fighters[0]
+    const m = w.fighters[ME.id]
     return !m || m === f ? 1 : clamp01(1.25 - Math.hypot(f.pos.x - m.pos.x, f.pos.y - m.pos.y, f.pos.z - m.pos.z) / 26)
   }
 
@@ -462,7 +463,7 @@ export class PowerMoment {
     let want = 0
     for (const f of w.fighters) {
       if (f.act !== ACT.CAST || f.cast !== AWAKEN_CAST || f.castI !== -1) continue
-      const own = f.id === 0
+      const own = f.id === ME.id
       const u = clamp01((f.castT + alpha - 1) / WINDUP)
       const k = this.near(w, f) * (own ? 0.95 : 0.5) * (0.6 * smooth(0, 0.5, u) + 0.4 * smooth(HUSH - 0.1, HUSH + 0.06, u))
       if (k > want) {
@@ -477,7 +478,7 @@ export class PowerMoment {
     if (this.dim < 0.004) this.dim = 0
 
     // the own camera: round to the front, hold, and home again with the burst
-    const me = w.fighters[0]
+    const me = w.fighters[ME.id]
     const on = me !== undefined && me.act === ACT.CAST && me.cast === AWAKEN_CAST && me.castI === -1
     if (on && this.since < 0) {
       this.since = w.tick - me.castT
@@ -505,7 +506,7 @@ export class PowerMoment {
     return (o, d, max) => {
       let t = clear(o, d, max)
       for (const f of w.fighters) {
-        if (f.id === 0 || f.act === ACT.DEAD || Math.abs(f.pos.y - o.y) > 3) continue
+        if (f.id === ME.id || f.act === ACT.DEAD || Math.abs(f.pos.y - o.y) > 3) continue
         const x = f.pos.x - o.x, z = f.pos.z - o.z
         const along = x * d.x + z * d.z
         if (along > 0 && along < t + 0.5 && Math.abs(x * d.z - z * d.x) < 0.7) t = Math.max(0, along - 0.6)

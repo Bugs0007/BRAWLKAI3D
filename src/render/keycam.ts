@@ -1,6 +1,7 @@
 // The camera of the two big moments in a match (lifepace.ts): the enemy turns into his element, and he comes back out of it. The lens
 // leaves the shoulder of the player, goes to him, and is back before he strikes. Time is slow, so nothing happens behind the player's
 // back. Also the place for the same pictures in WATCH and in replays (skyView). Render only.
+import { ME } from '../me'
 import * as THREE from 'three/webgpu'
 import { ACT, type Fighter } from '../sim/fighter'
 import type { World } from '../sim/world'
@@ -53,7 +54,7 @@ export class KeyCam {
 
   /** Whose moment is it? Nobody may be near who could hit the player meanwhile. */
   private pick(w: World, life: LifePace): Fighter | null {
-    const me = w.fighters[0]!
+    const me = w.fighters[ME.id]!
     const all = w.fighters.filter(f => f.clone === 0)
     let best: Fighter | null = null
     for (const f of all) {

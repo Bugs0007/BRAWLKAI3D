@@ -110,3 +110,5 @@
 - 2026-12-26 (night): scared island flight (panic.ts, shouts, setting), new wings, hair and shoulder plates for the power-up forms (form-wing.ts, form-hair.ts). Seen live on Bhagath's computer.
 - 2026-12-26 (late evening): health bars on by default, see-through props and debris in a match, enemy pointer, own keys for keyboard, mouse and gamepad.
 - 2026-12-26 (night, 3): aim assist for all attacks, skills that land and hurt, forms only go up, twelve new skills on keys 3 and 4, AIR CANNON for Gale, modes battle royale, deathmatch, hill and survival. Golden hash changed on purpose.
+- 2026-12-27: play with friends: room with a code or a link, list of open games, list of games on the same Wi-Fi, laptop server for a Wi-Fi without internet, all modes, 2 to 8 players, bots fill up, come back after a break. New tests: tests/net.test.ts, e2e/friends.spec.ts.
+- 2026-12-27 (2): trailer in 1920x1080 and 1080x1920, filmed by the game itself (src/dev/trailer, dev server only). Multiplayer checked on Bhagath's computer over the real internet boards: game seen after 1.3 s, 1 ms, 118 frames per second. Not checked: two real devices, two homes, phone hotspot, iPhone.

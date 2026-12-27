@@ -1,4 +1,5 @@
 // Which events the player feels in the pad (or as a short buzz on a phone).
+import { ME } from '../me'
 import type { SimEvent } from '../sim/events'
 
 export type Rumble = { strong: number; weak: number; ms: number }
@@ -13,13 +14,13 @@ export function rumbleOf(events: readonly SimEvent[], me: { x: number; y: number
     r.ms = Math.max(r.ms, ms)
   }
   for (const e of events) {
-    const mine = e.f === 0
+    const mine = e.f === ME.id
     const near = Math.max(0, 1 - Math.hypot(e.x - me.x, e.y - me.y, e.z - me.z) / 26)
     const a = Math.min(1, e.a / 14)
     switch (e.kind) {
       case 'hitfx':
         if (mine) add(0.35 + 0.65 * a, 0.5, 130 + 130 * a)
-        else if (e.src === 0) add(0.45 * a, 0.35 + 0.4 * a, 70 + 60 * a)
+        else if (e.src === ME.id) add(0.45 * a, 0.35 + 0.4 * a, 70 + 60 * a)
         break
       case 'hit':
         if (mine) add(0.3 + 0.5 * a, 0.3, 120)
@@ -28,7 +29,7 @@ export function rumbleOf(events: readonly SimEvent[], me: { x: number; y: number
         if (mine) add(0.1, 0.45, 80)
         break
       case 'crit':
-        if (mine || e.src === 0) add(1, 0.9, 420)
+        if (mine || e.src === ME.id) add(1, 0.9, 420)
         break
       case 'crash':
         if (mine) add(0.9, 0.5, 260)

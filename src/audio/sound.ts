@@ -1,6 +1,7 @@
 // The one sound engine: master volume, compressor, spatial sfx from sim events,
 // ambient wind and birds, generative music. Starts only after a user gesture.
 // Reads sim state only.
+import { ME } from '../me'
 import type { SimEvent } from '../sim/events'
 import type { World } from '../sim/world'
 import { heroDef } from '../data/heroes'
@@ -335,7 +336,7 @@ class Sound {
       if (lv > 0) list.push(f)
     }
     if (this.music) this.music.fury += (wild - this.music.fury) * (1 - Math.exp(-dt * (wild > this.music.fury ? 3 : 0.9)))
-    const far = (f: Fighter): number => (f.id === 0 ? -1 : (f.pos.x - this.lx) ** 2 + (f.pos.z - this.lz) ** 2)
+    const far = (f: Fighter): number => (f.id === ME.id ? -1 : (f.pos.x - this.lx) ** 2 + (f.pos.z - this.lz) ** 2)
     if (list.length > 3) list.sort((a, b) => far(a) - far(b))
     for (let i = 0; i < 3; i++) {
       const f = list[i]
@@ -343,13 +344,13 @@ class Sound {
       this.hum(this.hums[i]!, f ? f.pos : null, f ? 0.028 + lv * 0.014 : 0, w && f ? this.element(w, f.id) : 'spark', 50 - lv * 3, 170 + lv * 55, 0.8 + lv * 0.35)
     }
     // hold E or F: a rumble that climbs with the size
-    const me = w?.fighters[0]
+    const me = w?.fighters[ME.id]
     const g = me && me.act === ACT.CAST ? me.growK : 1
     if (g > this.grown + 0.001) this.growAt = c.currentTime
     this.grown = g
     const on = me !== undefined && g > 1.01 && c.currentTime - this.growAt < 0.12
     const k = Math.min(1.6, g - 1)
-    this.hum(this.hums[3]!, me ? me.pos : null, on ? 0.16 + k * 0.2 : 0, w && me ? this.element(w, 0) : 'spark', 44 + k * 38, 240 + k * 620, 7 + k * 9)
+    this.hum(this.hums[3]!, me ? me.pos : null, on ? 0.16 + k * 0.2 : 0, w && me ? this.element(w, ME.id) : 'spark', 44 + k * 38, 240 + k * 620, 7 + k * 9)
   }
 
   /** BOULDER: every stone that leaves the floor, and every stone that he sends. Once per tick. */
@@ -667,7 +668,7 @@ class Sound {
     let booms = 0
     let hits = 0
     for (const e of events) {
-      const mine = !this.watch && (e.f === 0 || e.src === 0)
+      const mine = !this.watch && (e.f === ME.id || e.src === ME.id)
       const o = this.at(e.x, e.y, e.z)
       if (!o) continue
       switch (e.kind) {
@@ -785,7 +786,7 @@ class Sound {
           if (e.a === S_POWER) {
             const f = w.fighters[e.f]
             sfx.charge(s, o, this.element(w, e.f), f ? Math.min(maxForms(f.hero), formLevel(f) + 1) : 1)
-            if (e.f === 0) this.breath(0.8, 0.13, 0.06)
+            if (e.f === ME.id) this.breath(0.8, 0.13, 0.06)
           } else if (e.a !== 2 && e.a !== 3 && (w.fighters[e.f] ? (abilityOf(w.fighters[e.f]!, e.a)?.windup ?? 0) : 0) > 0.24) sfx.cast(s, o, this.element(w, e.f), 0.3) // it gathers: the blow is heard when it leaves
           else if (e.a >= 4) sfx.skill(s, o, this.element(w, e.f), e.a)
           else sfx.cast(s, o, this.element(w, e.f), e.a === 2 ? 1 : 0.4)
@@ -837,7 +838,7 @@ class Sound {
           break
         case 'warded':
           // your own defence is always heard clearly
-          sfx.warded(s, e.f === 0 ? this.ui : o, e.a)
+          sfx.warded(s, e.f === ME.id ? this.ui : o, e.a)
           break
         case 'blast':
           if (debris++ < 3) sfx.explosion(s, o, Math.min(1, e.a / 9))
@@ -848,12 +849,12 @@ class Sound {
         case 'transform':
           if (w.fighters[e.f]?.cast === S_POWER + 1) {
             // open the silence exactly now, also when a hit stop moved the moment
-            if (e.f === 0) {
+            if (e.f === ME.id) {
               const t = s.ctx.currentTime
               this.hush.gain.cancelScheduledValues(t)
               this.hush.gain.setValueAtTime(1, t)
             }
-            sfx.awaken(s, e.f === 0 ? this.fx : o, this.element(w, e.f), Math.max(1, e.a))
+            sfx.awaken(s, e.f === ME.id ? this.fx : o, this.element(w, e.f), Math.max(1, e.a))
           } else sfx.power(s, o)
           break
         case 'summon':
@@ -952,7 +953,7 @@ class Sound {
           break
         case 'denied':
         case 'shift_denied':
-          if (e.f === 0 && !this.watch) sfx.denied(s, this.ui)
+          if (e.f === ME.id && !this.watch) sfx.denied(s, this.ui)
           break
         default:
           break

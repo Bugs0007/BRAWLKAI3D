@@ -13,6 +13,7 @@
 //   ?mode=1v1|2v2|3v3|ffa           match mode (default 1v1; ffa uses ?n=3..8 fighters, default 4)
 //   ?mode=replay&id=x               the film of a finished duel (src/render/cine); &cut=best one minute, &make=1 write the
 //                                   video file; without id: &hero=a&foe=b&seed=n films a new bot fight
+//   ?room, ?room=ABCD               play with friends: the lobby (src/render/ui/rooms.ts), the match runs in a frame with ?mode=net
 //   ?mode=tutorial                  17 short lessons with a sparring partner (src/render/tutorial.ts)
 //   ?quality=high|medium|low        force a tier (else auto-detect, remembered)
 //   ?webgl                          force the WebGL2 backend
@@ -21,6 +22,8 @@
 //   ?golden                         also compute the golden hash into __brawlkai.golden
 //   ?body=code                      old code-built bodies instead of the MakeHuman bodies
 import { botLevel } from './data/bots'
+import { ME, NAMES } from './me'
+import { roomMatch } from './net/play'
 import { CRIT } from './sim/combat/crit'
 import { startApp, type Probe } from './render/app'
 import { showMenu } from './render/menu'
@@ -169,6 +172,16 @@ async function replay(): Promise<void> {
   wait.done()
 }
 
+/** dev: ?trailer films the takes that wait (src/dev/trailer). */
+async function trailer(): Promise<void> {
+  const { Crew, nextJob, shoot, record, drive } = await import('./dev/trailer/crew')
+  const job = nextJob()
+  if (!job) return
+  const [w, h] = job.size, crew = new Crew(job.take, record(job.take), h > w), world = createWorld(job.take.setup)
+  await startApp({ world, lab: 'none', tier: 'high', autoTier: false, forceWebGL: params.has('webgl'), capture: false, cine: { crew, make: true, name: job.take.name, size: job.size, shoot: (frame, picture) => shoot(job, crew, frame, picture) }, script: (_t, i) => (i === 0 ? (keysNow = drive(job.take, world)) : keysNow)[i] ?? NO_INPUT }, probe)
+}
+let keysNow: ReturnType<typeof goldenIntent>[] = []
+
 async function main(): Promise<void> {
   if (params.has('golden')) probe.golden = goldenHash()
   // MakeHuman bodies (render only). ?body=code keeps the old code-built bodies, for comparison.
@@ -189,15 +202,31 @@ async function main(): Promise<void> {
     return startFormLab(probe, params.has('webgl'))
   }
   if (params.get('mode') === 'replay') return replay()
+  if (params.has('trailer') && import.meta.env.DEV) return trailer()
+  if (params.has('room')) {
+    const { showRooms } = await import('./render/ui/rooms')
+    return showRooms(document.body, probe)
+  }
+  // the match of a room: this page is a frame inside the page of the room
+  const net = params.get('mode') === 'net' ? roomMatch() : null
+  if (params.get('mode') === 'net' && !net) {
+    location.search = '?room'
+    return
+  }
   const labRaw = params.get('lab')
   const lab = labRaw === 'move' || labRaw === 'terrain' || labRaw === 'fx' ? labRaw : 'none'
   const { tier, auto } = initialTier(params)
   if (location.search === '') showMenu(document.body)
-  const start = setup()
+  if (net) {
+    ME.id = net.seats[net.seat]!
+    NAMES.push(...net.names)
+  }
+  const start = net ? net.setup : setup()
   await startApp(
     {
       world: createWorld(start),
-      setup: start,
+      setup: net ? undefined : start,
+      net: net ?? undefined,
       lab,
       tier,
       autoTier: auto,

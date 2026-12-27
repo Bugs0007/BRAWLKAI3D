@@ -154,3 +154,9 @@ URL flags (full list at the top of `src/main.ts`): `?hero=`, `?mode=`, `?map=`, 
 
 ## Body proportions (M6)
 - `src/render/char/rig.ts` BUILDS: about 7.2 heads tall. Torso shapes and look data are authored in old units; `torsoK`, `OLD_ARMS` and `HEAD_FIT` map them to the new body (see `addPart` in look.ts). Look data of a hero is checked with `node tools/body-sheets.mjs <url> <hero,...>`.
+
+## Play with friends (src/net)
+
+wire.ts packs the inputs, sync.ts is the clock of the host and the guests (no browser API), link.ts is a line between two devices, mail.ts the
+first contact, room.ts the room, play.ts the part inside the game loop. The page of the room is src/render/ui/rooms.ts; the match is the same
+app in a frame with `?mode=net`. Anything in src/sim that is not deterministic breaks this: see "The one rule".

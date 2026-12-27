@@ -1,5 +1,6 @@
 // The effect hub: owns every effect system. FighterViews opens the frame, LivingView closes it.
 // Nothing is created during play: all systems are pooled and drawn once at load.
+import { ME } from '../../me'
 import * as THREE from 'three/webgpu'
 import type { World } from '../../sim/world'
 import { groundProbe } from '../../sim/physics/controller'
@@ -130,7 +131,7 @@ export class Hub {
 
   /** Real floor under a point (boxes too). Slower: use it once per event. */
   floorUnder(x: number, y: number, z: number, max = 4): number | null {
-    const prof = this.world.profiles[this.world.fighters[0]?.hero ?? 'ember']
+    const prof = this.world.profiles[this.world.fighters[ME.id]?.hero ?? 'ember']
     if (!prof) return null
     return groundProbe(this.world.geo, { x, y: y + 0.4, z }, ctrlParams(prof), max)?.y ?? null
   }

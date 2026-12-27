@@ -1,12 +1,13 @@
 // A replay is not a film: it is the start of the fight (seed, heroes) and, if a person played, the keys he pressed. The sim is
 // deterministic, so the same start gives the same fight. The tape plays that fight once without pictures and writes down where
 // everybody is at every tick and what happens. The film crew (script.ts) then knows the whole fight before the first picture.
+import { SIM_VERSION } from './version'
 import type { SimEvent } from '../../sim/events'
 import { NO_INPUT, type Intent } from '../../sim/input'
 import { createWorld, snapshotHash, step, type WorldSetup } from '../../sim/world'
 
 /** Goes up when the rules of the fight change: an old replay would show another fight. The golden test guards it. */
-export const SIM_VERSION = '599dd326'
+export { SIM_VERSION }
 
 export type Recipe = {
   id: string
