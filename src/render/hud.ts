@@ -4,6 +4,7 @@
 import { ME, NAMES } from '../me'
 import type { NetPlay } from '../net/play'
 import { canBreak, canSlip } from '../sim/combat/breakout'
+import { canRecover } from '../sim/combat/crit'
 import * as THREE from 'three/webgpu'
 import { heroDef } from '../data/heroes'
 import { ACT, type Fighter } from '../sim/fighter'
@@ -325,7 +326,7 @@ export class PlayHud {
     const q = (s: string): HTMLElement => plate.querySelector(s)!
     this.me = { plate, emblem: q('.emblem'), name: q('.nm'), form: q('.form-name'), hp: q('.bk-hp'), fill: q('.fill'), trail: q('.trail'), seg: q('.seg'), text: q('#chtext'), guard: q('.bk-guard i'), charms: q('.bk-charms'), elem: q('.elem') }
 
-    this.brk.innerHTML = `<span class="p">${kbd('LMB')} PUSH!</span><span class="b">${kbd('CAPS')} BREAK FREE</span><span class="s"> ${kbd('SHIFT')} SLIP</span>`
+    this.brk.innerHTML = `<span class="p">${kbd('LMB')} PUSH!</span><span class="b">${kbd('CAPS')} BREAK FREE</span><span class="s"> ${kbd('SHIFT')} SLIP</span><span class="r">${kbd('SPACE')} GET UP</span>`
     this.root.appendChild(this.brk)
     this.mana = { root: q('.bk-mana'), bar: q('.bk-mana i'), num: q('.bk-mana em'), no: 0 }
     this.pow = { root: q('.bk-pow'), bar: q('.bk-pow .tr i'), call: q('.bk-call'), line: q('.bk-call small'), name: q('.bk-call b') }
@@ -432,6 +433,8 @@ export class PlayHud {
     if (!this.isMatch || !mode || mode === 'net') return
     const rule = this.params.get('rule') ?? mode
     if (rule in RULE_NAME && rule !== 'ko') return this.intro.gate(`${RULE_NAME[rule as RuleKind]}<div style="font-size:13px;letter-spacing:.06em;margin-top:9px;color:#d9cbe8">${RULE_NOTE[rule as RuleKind]}</div>`, () => this.lock())
+    if (mode === 'tutorial') return this.intro.gate('THE BASICS', () => this.lock())
+    if (mode === 'learn') return this.intro.gate(`HOW TO FIGHT WITH ${(this.params.get('hero') ?? 'ember').toUpperCase()}`, () => this.lock())
     const label = mode === 'ffa' ? `FREE FOR ALL · ${this.params.get('n') ?? 4} FIGHTERS` : `${mode.replace('v', ' VS ')} · FIRST TO ${mode === '1v1' ? 5 : 10}`
     const n = this.params.get('s')?.split('-').length ?? 0
     this.intro.gate(mode === 'match' ? `${n} FIGHTERS · FIRST TO ${this.params.get('ko') ?? 5}` : label, () => this.lock())
@@ -780,9 +783,10 @@ export class PlayHud {
       this.me.hp.classList.toggle('low', Number(v) < 0.3)
     })
     this.put('low', String(f.act !== ACT.DEAD && hp < 0.3), v => this.vig.classList.toggle('low', v === 'true'))
-    this.put('brk', `${canBreak(f)}|${canSlip(f)}|${f.duel > 0}`, v => {
-      const [b, s, p] = v.split('|').map(q => q === 'true')
-      this.brk.classList.toggle('on', !!b || !!s || !!p)
+    this.put('brk', `${canBreak(f)}|${canSlip(f)}|${f.duel > 0}|${f.crit > 0 && canRecover(w, f)}`, v => {
+      const [b, s, p, r] = v.split('|').map(q => q === 'true')
+      this.brk.classList.toggle('on', !!b || !!s || !!p || !!r)
+      ;(this.brk.querySelector('.r') as HTMLElement).style.display = r ? '' : 'none'
       ;(this.brk.querySelector('.p') as HTMLElement).style.display = p ? '' : 'none'
       ;(this.brk.querySelector('.b') as HTMLElement).style.display = b ? '' : 'none'
       ;(this.brk.querySelector('.s') as HTMLElement).style.display = s ? '' : 'none'

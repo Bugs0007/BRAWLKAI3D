@@ -14,7 +14,8 @@
 //   ?mode=replay&id=x               the film of a finished duel (src/render/cine); &cut=best one minute, &make=1 write the
 //                                   video file; without id: &hero=a&foe=b&seed=n films a new bot fight
 //   ?room, ?room=ABCD               play with friends: the lobby (src/render/ui/rooms.ts), the match runs in a frame with ?mode=net
-//   ?mode=tutorial                  17 short lessons with a sparring partner (src/render/tutorial.ts)
+//   ?mode=tutorial                  the basics: short lessons with a sparring partner (src/render/tutorial.ts)
+//   ?mode=learn&hero=ember          the course of one fighter: every skill, two combos, dragon, super (src/render/lessons.ts)
 //   ?quality=high|medium|low        force a tier (else auto-detect, remembered)
 //   ?webgl                          force the WebGL2 backend
 //   ?capture                        manual clock: window.__brawlkai.advance(n, intent)
@@ -124,13 +125,13 @@ function setup(): WorldSetup {
   } else if (mode === 'ffa') {
     const n = Math.min(8, Math.max(3, Number(params.get('n') ?? 4) | 0))
     for (let k = 1; k < n; k++) fighters.push({ hero: pick(k), bot, team: k, spawn: k })
-  } else if (mode === 'tutorial') {
-    fighters.push({ hero: 'tide', bot: 0, team: 1, spawn: 4 })
+  } else if (mode === 'tutorial' || mode === 'learn') {
+    fighters.push({ hero: hero === 'tide' ? 'boulder' : 'tide', bot: 0, team: 1, spawn: 4 })
   } else if (mode === 'train') {
     const foe = params.get('foe')
     fighters.push({ hero: open.includes(foe as HeroId) ? (foe as HeroId) : pick(1), bot: 0, team: 1, spawn: 4 })
   } else if (skill > 0) fighters.push({ hero: pick(1), bot, team: 1, spawn: 4 })
-  return { crit: labRaw || mode === 'tutorial' ? 0 : critChance, killLimit: labRaw || mode === 'train' || mode === 'tutorial' ? 0 : fighters.length === 2 ? 5 : 10, // 1v1: health is 3.5 times, so five knock-outs are a full match
+  return { crit: labRaw || mode === 'tutorial' || mode === 'learn' ? 0 : critChance, killLimit: labRaw || mode === 'train' || mode === 'tutorial' || mode === 'learn' ? 0 : fighters.length === 2 ? 5 : 10, // 1v1: health is 3.5 times, so five knock-outs are a full match
      seed: Number(params.get('seed') ?? 1) | 0, map: params.get('map') ?? (labRaw ? 'greybox' : 'sky-temple'), fighters }
 }
 
@@ -241,7 +242,8 @@ async function main(): Promise<void> {
       capture: params.has('capture'),
       train: params.get('mode') === 'train',
       watch: params.get('mode') === 'watch' || (params.get('mode') === 'match' && start.fighters.every(f => f.bot)),
-      tutorial: params.get('mode') === 'tutorial',
+      tutorial: params.get('mode') === 'tutorial' || params.get('mode') === 'learn',
+      learn: params.get('mode') === 'learn' ? start.fighters[0]!.hero : undefined,
       script: params.get('script') === 'golden' ? goldenIntent : undefined,
     },
     probe,

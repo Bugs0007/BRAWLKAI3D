@@ -9,6 +9,7 @@ import { createPhys, type Phys } from './physics/phys'
 import { addBox, newStruct, stepPhys } from './physics/chunks'
 import { stepBodies } from './physics/bodies'
 import { botIntent } from './ai/wander'
+import { breathe } from './combat/breath'
 import { explodeEnv } from './level/living'
 import { restoreSolids, stepSolids } from './level/landmarks'
 import { stepRocks, type Rock } from './abilities/rocks'
@@ -163,6 +164,7 @@ export function step(w: World, intents: readonly Intent[]): void {
   w.events.length = 0
   for (let i = 0; i < w.fighters.length; i++) {
     const f = w.fighters[i]!
+    breathe(w, f)
     const raw = f.bot > 0 ? botIntent(w, f) : (intents[i] ?? NO_INPUT)
     pushClash(w, f, raw)
     if (f.act === ACT.DEAD) {

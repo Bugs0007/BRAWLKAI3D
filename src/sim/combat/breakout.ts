@@ -6,6 +6,7 @@
 import { ACT, type Fighter } from '../fighter'
 import { BTN } from '../input'
 import type { World } from '../world'
+import { BREATH } from './breath'
 import { launchFighter } from '../physics/launch'
 
 export const BREAK = {
@@ -64,6 +65,8 @@ export function comboTick(w: World, f: Fighter, pressed: number, dx = 0, dz = 0)
     breakFree(w, f, 0)
   } else if (pressed & BTN.SHIFT && canSlip(f)) slip(w, f, dx, dz)
   else if (f.cmbT >= BREAK.max) breakFree(w, f, 1)
+  // a player in the hands of a bot: earlier. A player against a player keeps his whole air combo
+  else if (f.bot === 0 && (w.fighters[f.lastHitBy]?.bot ?? 0) > 0 && (f.cmbT >= BREATH.most || f.hlpT >= BREATH.all)) breakFree(w, f, 1)
 }
 
 /** Out of the hands of the enemy: to the side of the keys, or straight away from him. */

@@ -8,7 +8,7 @@ import { packIntents, playTape, SIM_VERSION, unpackIntents } from '../src/render
 import { BTN, NO_INPUT, type Intent } from '../src/sim/input'
 import { createWorld, step, type WorldSetup } from '../src/sim/world'
 
-const bots: WorldSetup = { killLimit: 1, seed: 12, map: 'sky-temple', fighters: [{ hero: 'gale', bot: 90, team: 0, spawn: 0 }, { hero: 'tide', bot: 90, team: 1, spawn: 4 }] }
+const bots: WorldSetup = { killLimit: 1, seed: 7, map: 'sky-temple', fighters: [{ hero: 'gale', bot: 90, team: 0, spawn: 0 }, { hero: 'tide', bot: 90, team: 1, spawn: 4 }] }
 
 describe('replay', () => {
   it('the version of the sim is the golden hash: change both together, old replays then say that they are old', () => {

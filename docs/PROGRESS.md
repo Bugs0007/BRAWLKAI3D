@@ -117,3 +117,5 @@
 - 2026-12-27 (5): trailer, third version: camera of the player, all six fighters and all six transformations in one split screen each, 16 shots in place of 66.
 - 2026-12-27 (6): trailer in 4K, wide and tall, with the song Bhagath chose. Three thumbnails in both sizes.
 - 2026-12-27 (7): on a phone, the tip about the power bar does not lie below the buttons any more (src/render/hud.ts).
+- 2026-12-28: clicks run to the enemy and hit, a safe moment after a beating, calmer bots below MASTER, thumb buttons do not leave the page, Ember stronger, a course for each of the six fighters. Golden hash 0e47efdc, changed on purpose. New tests: tests/playable.test.ts, tests/lessons.test.ts. New tool: tools/human-survey.survey.ts.
+  Open: in one test fight (ember against gale, seed 8) the raw WATCH camera was under the floor for 47 of 5400 pictures.

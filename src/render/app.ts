@@ -34,7 +34,9 @@ import { RuleFx } from './rulefx'
 import { RuleBar } from './ui/rulebar'
 import { FoeMarks } from './ui/foemark'
 import { NameTags } from './ui/nametags'
+import type { HeroId } from '../sim/movement/tuning'
 import { Tutorial } from './tutorial'
+import { heroLessons } from './lessons'
 import { LockMark } from './ui/lockmark'
 import { TouchUi } from './ui/touch-ui'
 import { NO_INPUT, quantYaw as quantYawOf, type Intent } from '../sim/input'
@@ -81,6 +83,8 @@ export type AppOptions = {
   watch?: boolean
   /** the tutorial: lessons with a sparring partner */
   tutorial?: boolean
+  /** the course of this fighter instead of the basics */
+  learn?: HeroId
   /** a match with friends (src/net) */
   net?: Match
   /** how this world was made: with it the fight can go on the replay shelf */
@@ -196,7 +200,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
   km.yaw = world.fighters[ME.id]?.facing ?? 0
 
-  const tut = opts.tutorial ? new Tutorial(document.body, world, () => km.lock.id >= 0) : null
+  const tut = opts.tutorial ? new Tutorial(document.body, world, () => km.lock.id >= 0, opts.learn ? heroLessons(opts.learn) : undefined, opts.learn ?? '', (yaw, pitch) => {
+    km.yaw = yaw
+    km.pitch = pitch
+  }) : null
 
   const lab = opts.lab === 'move' ? new MoveLab(world) : null
   const ghostMat = [new THREE.LineBasicMaterial({ color: 0xffe14d }), new THREE.LineBasicMaterial({ color: 0x4dd2ff })]
@@ -415,6 +422,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         rig.punch(e.a === 0 ? 12 : 5)
         rig.shake(0.25)
       } else if (e.f === my && (e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) rig.punch(9)
+      else if (e.kind === 'lunge' && e.f === my) rig.punch(5)
       else if (e.kind === 'impact' && e.a > 15000) holdT = 0.07 // short hit stop on big impacts
     }
   }
@@ -422,7 +430,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const tickOnce = (player: Intent, all?: Intent[]): void => {
     savePrev()
     if (all) all.forEach((q, i) => (intents[i] = q))
-    else for (let i = 0; i < intents.length; i++) intents[i] = opts.script ? opts.script(world.tick, i) : i === 0 ? player : tp && i === 1 ? tp.dummyIntent() : tut && i === 1 ? tut.partner() : NO_INPUT
+    else for (let i = 0; i < intents.length; i++) intents[i] = opts.script ? opts.script(world.tick, i) : i === 0 ? (tut ? tut.player(player) : player) : tp && i === 1 ? tp.dummyIntent() : tut && i === 1 ? tut.partner() : NO_INPUT
     step(world, intents)
     recorder?.tick(world, intents[0]!)
     if (cine && cine.skip > 0) {

@@ -169,7 +169,7 @@ export function tactics(w: World, f: Fighter, t: Fighter, dist: number, skill: n
     return { ...NO_INPUT, yaw, pitch, buttons: press(f, SLOT_KEYS[slot]!) }
   }
   // out of a string that hits: the fourth blow becomes a skill, while he still cannot act
-  if (f.act === ACT.ATTACK && f.atkConn && f.strN >= 2 && f.mana > 24 && r < 0.02 + 0.2 * skill * skill) {
+  if (f.act === ACT.ATTACK && f.aiS === 0 && f.atkConn && f.strN >= 2 && f.mana > 24 && r < 0.02 + 0.2 * skill * skill) {
     const c = best(w, f, t, dist, true)
     if (c && c.value > 44 + 10 * x) return go(c.slot)
   }
@@ -187,7 +187,7 @@ export function tactics(w: World, f: Fighter, t: Fighter, dist: number, skill: n
       return { ...NO_INPUT, yaw: face(f, o.x, o.z), mz: 40, buttons: press(f, BTN.LIGHT) }
     }
   }
-  if (dist > 24) return null
+  if (dist > 24 || f.aiS > 0) return null
   // how often he thinks about a skill
   if (r > 0.02 + 0.1 * skill + 0.12 * x) return null
   const c = best(w, f, t, dist)

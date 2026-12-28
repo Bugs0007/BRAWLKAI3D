@@ -53,6 +53,11 @@ export function botIntent(w: World, f: Fighter): Intent {
   // he leaps after the enemy
   if (f.arc.n > 0) return { ...NO_INPUT, yaw: quantYaw(f.facing) }
   const skill = f.bot / 100
+  // below a master he does not press all the time: a pause after each skill and grab, and room for somebody who just got free
+  const calm = Math.max(0, 0.95 - skill)
+  if (f.aiS > 0) f.aiS -= 1
+  if (f.aiR > 0) f.aiR -= 1
+  if (calm > 0 && ((f.act === ACT.CAST && f.castT <= 1 && f.castI === -1) || (f.act === ACT.GRAB && f.actT <= 1))) f.aiS = Math.round(520 * calm)
   const wp = WAYPOINTS[targetOf(w, f)]!
   let tx = wp[0]
   let tz = wp[1]
@@ -159,8 +164,15 @@ export function botIntent(w: World, f: Fighter): Intent {
   if (lost && f.aiB % 26 < 3) buttons |= BTN.JUMP
   const r = next(w.rng), x = expert(skill)
   // a low level takes a breath between two actions: he walks around the enemy and only blocks sometimes
-  const rest = skill < 0.6 && foe !== null && dist < 7 && f.act === ACT.NONE && foe.act !== ACT.STAGGER && (w.tick + f.id * 67) % 150 < (0.6 - skill) * 190
+  const rest = skill < 0.7 && foe !== null && dist < 7 && f.act === ACT.NONE && foe.act !== ACT.STAGGER && (w.tick + f.id * 67) % 150 < (0.7 - skill) * 170
   if (rest) return { ...NO_INPUT, yaw, mx: (f.id + Math.floor(w.tick / 150)) % 2 ? 70 : -70, mz: dist < 3 ? -40 : 15, buttons: foe!.act === ACT.ATTACK && dist < 3 && r < 0.05 ? BTN.GUARD : 0 }
+  if (foe && foe.brT > 0 && calm > 0) f.aiR = Math.max(f.aiR, foe.brT + Math.round(170 * calm))
+  if (foe && f.aiR > 0 && f.act === ACT.NONE && dist < 12 && !must) {
+    // around him, a little further away, with the guard ready
+    const near = dist < 4.5, side = (f.id + Math.floor(w.tick / 110)) % 2 ? 80 : -80
+    const guard = dist < 3.2 && foe.act === ACT.ATTACK && r < 0.03 + 0.05 * skill
+    return { ...NO_INPUT, yaw, mx: guard ? 0 : side, mz: guard ? 0 : near ? -90 : dist > 7 ? 70 : 0, buttons: guard ? BTN.GUARD : 0 }
+  }
   // caught in a combo: break free, not always and not at once
   if (canSlip(f) && f.cmbT > 30 && r < 0.01 + 0.022 * skill + 0.05 * x && !(f.prevButtons & BTN.SHIFT)) return { ...NO_INPUT, yaw, mx: plan % 2 ? 127 : -127, buttons: BTN.SHIFT }
   if (canBreak(f) && f.cmbT > 75 - 40 * x && r < 0.012 + 0.05 * x && !(f.prevButtons & BTN.GUARD)) return { ...NO_INPUT, yaw, buttons: BTN.GUARD }
@@ -191,7 +203,7 @@ export function botIntent(w: World, f: Fighter): Intent {
   }
   // near enough to take hold of him: against a block it is the best answer, and it is a fast way into a fight. In the air he takes
   // him down into the ground. Out of his own string: after the first hits he goes over into a grab
-  if (foe && f.clone === 0 && foe.clone === 0 && foe.held === 0 && foe.noHold <= 0 && foe.crit === 0 && foe.invuln <= 0 && foe.act !== ACT.DEAD && Math.abs(foe.pos.y - f.pos.y) < 1.3 && (f.prevButtons & BTN.GRAB) === 0) {
+  if (foe && f.clone === 0 && foe.clone === 0 && f.aiS === 0 && foe.held === 0 && foe.noHold <= 0 && foe.crit === 0 && foe.invuln <= 0 && foe.act !== ACT.DEAD && Math.abs(foe.pos.y - f.pos.y) < 1.3 && (f.prevButtons & BTN.GRAB) === 0) {
     const same = f.grounded === foe.grounded
     if (f.act === ACT.NONE && same && dist < (foe.act === ACT.GUARD ? 3.8 : 3.5) && r < (foe.act === ACT.GUARD ? 0.6 : f.grounded ? 0.55 : 0.1) * skill) return { ...NO_INPUT, yaw, buttons: BTN.GRAB }
     if (f.act === ACT.ATTACK && f.atkConn && f.grounded && f.strN >= 1 && f.strN <= 3 && dist < 2.8 && r < 0.2 * skill) return { ...NO_INPUT, yaw, buttons: BTN.GRAB }
@@ -269,7 +281,7 @@ export function botIntent(w: World, f: Fighter): Intent {
     if (((Math.floor((w.tick + f.id * 13) / 14) * 7919 + f.id * 104729) % 1000) / 1000 > 0.55 + 0.45 * skill) buttons &= ~(BTN.LIGHT | BTN.HEAVY)
     if (f.act === ACT.GUARD && foe!.act === ACT.LIGHT) buttons |= BTN.GUARD
     // abilities: try one slot now and then when it is ready
-    if (f.act === ACT.NONE && dist > 1.5 && dist < 22 && f.mana > 34 + plan * 12 && r < 0.05 * (1 - skill) + (skill < 0.6 ? 0.02 : 0)) {
+    if (f.act === ACT.NONE && f.aiS === 0 && dist > 1.5 && dist < 22 && f.mana > 34 + plan * 12 && r < 0.05 * (1 - skill) + (skill < 0.6 ? 0.02 : 0)) {
       const s0 = Math.floor(next(w.rng) * SLOTS) % SLOTS
       for (let k = 0; k < SLOTS; k++) {
         const s = (s0 + k) % SLOTS

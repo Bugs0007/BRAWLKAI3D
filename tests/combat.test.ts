@@ -67,7 +67,7 @@ describe('combat: light string', () => {
     expect(hits).toBeGreaterThanOrEqual(3)
   })
   it('out of reach does nothing', () => {
-    const w = duel('ember', 'tide', 5)
+    const w = duel('ember', 'tide', 14)
     tap(w, BTN.LIGHT)
     run(w, 40)
     expect(w.fighters[1]!.hp).toBe(w.fighters[1]!.maxHp)
@@ -110,7 +110,7 @@ describe('combat: heavy', () => {
       run(w, 60)
       return w.fighters[1]!.maxHp - w.fighters[1]!.hp
     }
-    const lo = dmg(12) // a tap under 7 ticks is the melee heavy (M4)
+    const lo = dmg(17) // a tap under 13 ticks is the melee heavy (M4)
     const hi = dmg(70)
     expect(lo).toBeGreaterThan(8)
     expect(hi).toBeGreaterThan(lo + 6)
@@ -130,7 +130,7 @@ describe('combat: heavy', () => {
   it('bolts turn toward the aim', () => {
     const w = duel('ember', 'tide', 30)
     place(w, 1, -20, -20) // off to the side
-    run(w, 12, press(BTN.HEAVY))
+    run(w, 17, press(BTN.HEAVY))
     run(w, 12)
     const p = w.projs[0]!
     expect(p).toBeDefined()

@@ -18,6 +18,7 @@ import { gather, plunge, REBIRTH, rescue } from './rebirth'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
 import { coiled } from '../abilities/dragon'
 import { SHIFT_STATES } from '../movement/flow'
+import { spend } from './breath'
 import { comboDmg, comboStun, comboTick } from './breakout'
 import { THROW, WEIGHT, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/throw'
 import { knockedOut, ROYALE } from '../rules'
@@ -384,7 +385,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     dmg *= CRIT.damage
     heavy = true // no armour holds this
   }
-  const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE || t.act === ACT.ATTACK) && !heavy
+  const armoured = t.poise >= dmg && (t.act === ACT.LIGHT || t.act === ACT.CHARGE || t.act === ACT.RELEASE || t.act === ACT.ATTACK) && !heavy || (t.rushA > 0 && t.act === ACT.ATTACK && !heavy && !crit && up < LAUNCH.upMin)
   // light blows and skills do not stop an attack that he builds up: they hurt, but his skill comes. What stops it: heavy blows,
   // what throws him up, a grab, a critical hit
   const steady = !crit && (art ? up < LAUNCH.upMin : !heavy) && t.act === ACT.CAST && (t.castI === -1 || t.leapT > 0) && t.steadyN < (t.leapT > 0 ? STEADY * 3 : STEADY)
@@ -393,7 +394,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     kb *= 0.2
     up = 0
   } else if (armoured) {
-    t.poise -= dmg // armour wears off; a hit bigger than what is left staggers
+    t.poise = Math.max(0, t.poise - dmg) // armour wears off; a hit bigger than what is left staggers
     kb *= 0.3
     up = 0
   } else {
@@ -427,6 +428,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
   const gx2 = t.pos.x - a.pos.x, gz2 = t.pos.z - a.pos.z
   if (gx2 * gx2 + gz2 * gz2 < 20) a.hitstop = Math.max(a.hitstop, hitstop)
   t.hitstop = Math.max(t.hitstop, hitstop + (heavy && hitstop > 7 ? WEIGHT.late : 0))
+  spend(a)
   applyDamage(w, a, t, dmg)
   emit(w, 'hit', t, dmg)
   if (crit && alive(t)) {

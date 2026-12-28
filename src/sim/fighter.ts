@@ -183,6 +183,14 @@ export type Fighter = {
   /** a flight over the void to another island: start, end, ticks so far (0 = none; below 0: he waits to leap after the other one), length */
   arc: { x: number; y: number; z: number; tx: number; ty: number; tz: number; n: number; t: number }
   critW: number // tick from which the next hit on him has a chance to be critical
+  atkV: number // the enemy that the running blow means (id + 1), 0 = none
+  rushN: number // ticks left in which he still runs to that enemy; the blow waits for it
+  rushA: number // 1: light blows do not stop this attack before it lands
+  hlpT: number // ticks in which he could do nothing, small breaks included (combat/breath.ts)
+  hlpF: number // ticks of freedom since then
+  brT: number // ticks left of the safe moment after that
+  aiR: number // bots: ticks in which he gives the other one room
+  aiS: number // bots: ticks until the next skill
   wakeT: number // ticks of get-up invulnerability
   reactDir: number // last hit: 0 front 1 right 2 back 3 left (relative to facing)
   reactH: number // last hit height: 0 low 1 mid 2 high
@@ -415,6 +423,14 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     critH: 0,
     arc: { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, n: 0, t: 0 },
     critW: 0,
+    atkV: 0,
+    rushN: 0,
+    rushA: 0,
+    hlpT: 0,
+    hlpF: 0,
+    brT: 0,
+    aiR: 0,
+    aiS: 0,
     wakeT: 0,
     reactDir: 0,
     reactH: 1,

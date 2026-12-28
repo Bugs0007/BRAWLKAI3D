@@ -46,7 +46,9 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     }
   }
   const step = C.light[Math.min(2, Math.max(0, f.combo))]!
-  const mvv = currentMove(f)
+  // on the way to the enemy he runs; the blow starts when he is there
+  const going = f.act === ACT.ATTACK && f.rushN > 0
+  const mvv = going ? null : currentMove(f)
   const hc = heroCombat(f.hero)
   let atk: Partial<AnimIn> = {}
   if (mvv) {
@@ -82,7 +84,7 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     vz: wall ? -wsp : f.vel.z,
     facing: wall ? 0 : f.facing,
     yawRate,
-    act: f.act,
+    act: going ? ACT.NONE : f.act,
     actT: f.actT / 60,
     actDur: mvv ? mvv.dur / hc.attack_speed : step.startup + step.active + step.recovery,
     combo: f.combo,

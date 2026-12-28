@@ -44,6 +44,8 @@ export type EventKind =
   | 'grabbreak' // f is out of the hands of src
   | 'heave' // the throw begins: a = 0 round and away, 1 over the head
   | 'breakout' // out of a combo with a shock wave. a = 0 paid with power, 1 by himself
+  | 'breath' // free again after a beating: a = ticks in which nobody can hit him
+  | 'lunge' // he runs to the enemy that his blow means
   | 'slip' // out of a combo with Shift: a fast step to the side
   | 'gust' // the pulse of a tornado drags at a fighter who can act: a = element
   | 'charge'

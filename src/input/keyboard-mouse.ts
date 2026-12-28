@@ -70,6 +70,13 @@ export class KeyboardMouse {
     canvas.addEventListener('wheel', e => this.onZoom(e.deltaY), { passive: true })
   }
 
+  /** A button that the browser only tells us about when it is over (nav-guard.ts): it stays down for a moment, so a block blocks. */
+  virtual(code: string, ms = 420): void {
+    this.keys.add(code)
+    this.press(code)
+    window.setTimeout(() => this.keys.delete(code), ms)
+  }
+
   private press(code: string): void {
     this.taps.add(code)
     const a = binds.actOf(code)

@@ -10,7 +10,7 @@ import type { Ability } from '../data/heroes/types'
 import { heroHp } from '../sim/combat/tuning'
 import { sound } from '../audio/sound'
 import { shiftName } from './hud'
-import { tutorialDone } from './tutorial'
+import { LESSONS, tutorialDone } from './tutorial'
 import { accentOf, el, injectTheme } from './ui/theme'
 import { logo, title } from './ui/glyphs'
 import { abilityIcon, heroIcon, icon, shiftIcon } from './ui/icons'
@@ -31,7 +31,8 @@ const ROLE: Record<string, { role: string; line: string; diff: number }> = {
 }
 const DIFF = ['', 'EASY', 'MEDIUM', 'HARD']
 const MODES: [string, string, string, string][] = [
-  ['tutorial', 'TUTORIAL', 'Learn it all, 5 minutes', 'mode=tutorial'],
+  ['tutorial', 'BASICS', 'Move, hit, block, 5 minutes', 'mode=tutorial'],
+  ['learn', 'FIGHTER TUTORIAL', 'Every skill of your fighter', 'mode=learn'],
   ['train', 'TRAINING', 'Dummy and all toggles', 'mode=train'],
   ['1v1', 'QUICK FIGHT', 'You against one bot', 'mode=1v1'],
   ['match', 'MATCH SETUP', '2 to 10 fighters, any teams', ''],
@@ -208,10 +209,10 @@ export function showMenu(host: HTMLElement): void {
   let hint: HTMLDivElement | null = null
   function paintGo(): void {
     if (!fight || !hint) return
-    const label = mode === 'tutorial' ? 'LEARN' : mode === 'train' ? 'TRAIN' : mode === 'match' ? 'SET UP' : 'FIGHT'
+    const label = mode === 'tutorial' || mode === 'learn' ? 'LEARN' : mode === 'train' ? 'TRAIN' : mode === 'match' ? 'SET UP' : 'FIGHT'
     fight.innerHTML = title(label, 40, { fill: 'url(#bk-pale)' })
     fight.setAttribute('aria-label', label)
-    hint.textContent = mode === 'tutorial' ? 'EMBER · 17 short lessons' : mode === 'match' ? `${active(match).length} FIGHTERS` : `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
+    hint.textContent = mode === 'tutorial' ? `EMBER · ${LESSONS.length} short lessons` : mode === 'learn' ? `${HERO_DEFS[hero]!.name} · all skills, two combos, one fight` : mode === 'match' ? `${active(match).length} FIGHTERS` : `${HERO_DEFS[hero]!.name} · ${MODES.find(m => m[0] === mode)![1]}`
   }
 
   // --- heroes ---

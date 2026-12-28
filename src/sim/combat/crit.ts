@@ -12,6 +12,7 @@ import { throwFar, THROW, type Throw } from '../physics/throw'
 import { cos, sin, TWO_PI } from '../dmath'
 import { startDive } from '../movement/flow'
 import { rollAway } from './breakout'
+import { BREATH } from './breath'
 import { ACT, type Fighter } from '../fighter'
 import { next } from '../rng'
 import type { World } from '../world'
@@ -183,7 +184,7 @@ export function blowAway(w: World, a: Fighter, t: Fighter, dx: number, dz: numbe
   if (l > 0.05) throwFar(w, t, dx / l, dz / l, p)
   else throwFar(w, t, 1, 0, p)
   t.crit = FLY
-  t.critW = Math.max(t.critW, w.tick + CRIT.rest)
+  t.critW = Math.max(t.critW, w.tick + (t.bot > 0 ? CRIT.rest : BREATH.critRest))
   t.arc.n = 0
   t.critT = t.critD = t.critH = 0
   t.follow = 0
@@ -251,6 +252,20 @@ export function critTick(w: World, f: Fighter, i: Intent = NO_INPUT): void {
     hurtWorld(w, f.pos.x, f.pos.y + 0.6, f.pos.z, 3.2, 60, 0)
     w.events.push({ kind: 'crash', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: 2 })
   }
+  // a player does not have to wait: a key turns him over in the air, or gets him up from the floor at once
+  if (f.bot === 0 && f.clone === 0 && canRecover(w, f) && (i.buttons & ~f.prevButtons & (BTN.JUMP | BTN.SHIFT | BTN.GUARD)) !== 0) {
+    const mx = i.mx / 127, mz = i.mz / 127, yaw = (i.yaw / 65536) * TWO_PI
+    free(f)
+    const x = mx * cos(yaw) - mz * sin(yaw), z = -mx * sin(yaw) - mz * cos(yaw)
+    if (mx !== 0 || mz !== 0) rollAway(w, f, x, z)
+    else {
+      f.vel.x *= 0.25
+      f.vel.z *= 0.25
+      if (!f.grounded) f.vel.y = Math.max(f.vel.y, 3)
+      w.events.push({ kind: 'slip', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: 0 })
+    }
+    return
+  }
   if (f.crit === FLY) {
     if (f.critD > 0) f.critD += 1
     if (f.grounded && f.critD === 0 && f.critT > 6) {
@@ -305,6 +320,10 @@ export function critTick(w: World, f: Fighter, i: Intent = NO_INPUT): void {
   } else if (f.crit === RISE && f.critT >= CRIT.rise) free(f)
   else if (f.critT > CRIT.most) free(f)
 }
+
+/** He can get up or turn over in the air now. Not over the void: there the throw carries him to firm ground. */
+export const canRecover = (w: World, f: Fighter): boolean =>
+  f.crit === LIE || f.crit === RISE || (f.crit === FLY && f.critT >= BREATH.recover && (f.grounded || !w.level.nav || footing(w, f.pos.x, f.pos.y, f.pos.z)))
 
 function free(f: Fighter): void {
   f.crit = f.critT = 0

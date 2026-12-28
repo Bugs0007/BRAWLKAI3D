@@ -416,6 +416,14 @@ export class FighterFx {
           v.pieces(e.x, e.y + 0.3, e.z, 0.6, pal, 0, 0.6, 0)
           h.punch = Math.max(h.punch, 0.35)
           break
+        case 'breath':
+          v.shell(e.x, e.y + 1, e.z, 1.7, pal, 0.35)
+          h.flash(e.x, e.y + 1, e.z, pal.light, 40, 8, 0.3)
+          break
+        case 'lunge':
+          v.dust(e.x, e.y, e.z, 0.6)
+          h.cards.ring.add(e.x, e.y + 0.9, e.z, { life: 0.22, w0: 0.4, w1: 2.2, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: f ? -Math.sin(f.facing) : 0, ay: 0.001, az: f ? -Math.cos(f.facing) : 1, add: 0.5 })
+          break
         case 'slip':
           // out of the hands of the enemy: the element flashes where he was
           v.shell(e.x, e.y + 1, e.z, 1.3, pal, 0.22)
@@ -881,7 +889,10 @@ export class FighterFx {
     // guard: every hero in his own way (guards.ts)
     s.flash = Math.max(0, s.flash - dt * 4)
     s.guard += ((f.act === ACT.GUARD ? 1 : 0) - s.guard) * (1 - Math.exp(-dt * 18))
-    if (s.guard > 0.03) this.guards.now(f, x, y, z, s.guard, s.flash, s.seed, pal, p.scale, dt)
+    // the safe moment after a beating: the same shield, thin. It blinks out at the end
+    const safe = f.brT > 0 && f.act !== ACT.DEAD ? 0.42 * Math.min(1, f.brT / 14) : 0
+    if (Math.max(s.guard, safe) > 0.03) this.guards.now(f, x, y, z, Math.max(s.guard, safe), s.flash, s.seed, pal, p.scale, dt)
+    if (f.rushN > 0) this.trail(s, pal, 0.26, [[0.22, 0.5], [-0.22, 0.8], [0, 1.4]], 0.9)
 
     // charge: energy flows to the hand and grows
     if (f.act === ACT.CHARGE && f.charge > 7) this.charge(f, s, pal, clamp01(f.charge / (C.heavy.charge_max * 60)), x + fx * 0.45 + -fz * 0.62, y + 1.3, z + fz * 0.45 + fx * 0.62, dt)

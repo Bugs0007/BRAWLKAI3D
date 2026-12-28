@@ -27,13 +27,13 @@ export const AIM = {
 } as const
 
 /** The enemy that an attack in this direction means, or null. */
-export function meant(w: World, f: Fighter, yaw: number, range: number, cone: number = AIM.cone, nearCone: number = AIM.nearCone, near: number = AIM.near): Fighter | null {
+export function meant(w: World, f: Fighter, yaw: number, range: number, cone: number = AIM.cone, nearCone: number = AIM.nearCone, near: number = AIM.near, /** metres up or down */ tall = 1e9): Fighter | null {
   const fx = -sin(yaw), fz = -cos(yaw)
   let best: Fighter | null = null, score = 1e9
   for (const t of w.fighters) {
     if (t === f || t.team === f.team || t.act === ACT.DEAD || t.id === f.owner) continue
     const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z, d = Math.sqrt(dx * dx + dz * dz)
-    if (d > range) continue
+    if (d > range || Math.abs(t.pos.y - f.pos.y) > tall) continue
     const c = d < 0.4 ? 1 : (dx * fx + dz * fz) / d
     if (c < cos(d < near ? Math.max(cone, nearCone) : cone)) continue
     // 1 in the middle of the view, more to the sides

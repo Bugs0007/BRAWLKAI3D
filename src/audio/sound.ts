@@ -728,6 +728,9 @@ class Sound {
           sfx.block(s, o)
           sfx.whoosh(s, o, 0.8)
           break
+        case 'lunge':
+          sfx.whoosh(s, o, 0.75)
+          break
         case 'breakout':
         case 'guardbreak':
           sfx.shatter(s, o, 1)

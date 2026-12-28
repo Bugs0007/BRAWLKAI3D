@@ -2,6 +2,7 @@
 // If the new key is in use, the two actions change places, and a line says so.
 import { binds, codeName, KEYS, PADS, refused, SLOTS, type Act } from '../../input/binds'
 import { padCatch } from '../../input/hub'
+import { CATCH, guard } from '../../input/nav-guard'
 import { sound } from '../../audio/sound'
 import { kbd, padGlyph, padNames } from './prompts'
 import { el } from './theme'
@@ -89,7 +90,7 @@ export function stopWait(): void {
   wait.button.classList.remove('wait')
   const box = wait.box
   wait = null
-  padCatch.on = null
+  padCatch.on = CATCH.on = null
   if (box.isConnected) paint(box)
 }
 
@@ -102,6 +103,11 @@ function begin(b: HTMLElement): void {
   button.classList.add('wait')
   button.textContent = '...'
   say(box, kind === 'keys' ? `${textOf(act)}: press a key, or click here with a mouse button. Esc: cancel.` : `${textOf(act)}: press a button on the gamepad. Esc: cancel.`, true)
+  if (kind === 'keys') {
+    // the thumb buttons of some mice only come as 'go back' and 'go forward'
+    guard?.arm()
+    CATCH.on = code => wait && (wait.box.isConnected ? take(code) : stopWait())
+  }
   if (kind === 'pad') {
     padCatch.on = (pressed, skill) => {
       // the screen was closed with the mouse
@@ -117,7 +123,7 @@ function begin(b: HTMLElement): void {
 function done(other: Act | null, box: HTMLElement): void {
   const act = wait!.act
   wait = null
-  padCatch.on = null
+  padCatch.on = CATCH.on = null
   sound.uiClick()
   paint(box, other ? `${textOf(act)} and ${textOf(other)} changed places.` : 'Saved.')
 }

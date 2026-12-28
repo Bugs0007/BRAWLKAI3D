@@ -26,7 +26,15 @@ import { stopTicks, THROW, throwFar } from '../physics/throw'
 
 export const MOVES = {
   buffer: 8, // ticks a press waits for a cancel window
-  tap: 7, // heavy key released inside this many ticks = melee heavy, else the charged bolt
+  tap: 13, // heavy key released inside this many ticks = melee heavy, else the charged bolt. A normal click is 6 to 10 ticks long
+  // a player who attacks from further away runs to his enemy first: no blow into the air in front of him
+  hunt: 9.5, // metres
+  huntCone: 1.35, huntNear: 5, // rad; nearer than this he finds him nearly all around
+  huntUp: 6.5, // metres up or down
+  rush: 26, // ticks at most
+  rushSpeed: 25, // m/s
+  rushEnd: 1.55, // metres: here the blow starts
+  sure: 0.45, // metres: the blow reaches this much further to the enemy it means
   dashSpeed: 8, // m/s: a light press at this ground speed is the dash attack
   launcherPitch: 0.35, // rad of aim up that makes a heavy tap a launcher
   assistRange: 3.6,
@@ -148,6 +156,35 @@ const emitFx = (w: World, t: Fighter, a: Fighter, x: number, y: number, z: numbe
   w.events.push({ kind: 'hitfx', f: t.id, x, y, z, a: dmg, src: a.id })
 }
 
+/** The run to the enemy is for players. A bot walks to him and picks his moment. */
+const hunts = (f: Fighter): boolean => f.bot === 0 && f.clone === 0
+
+/** One tick of the run to the enemy. false: he is there, or it takes too long. The blow starts now. */
+function rush(w: World, f: Fighter): boolean {
+  const t = f.atkV > 0 ? w.fighters[f.atkV - 1] : undefined
+  f.rushN -= 1
+  if (!t || !alive(t) || f.rushN <= 0) return false
+  const dx = t.pos.x - f.pos.x, dy = t.pos.y - f.pos.y, dz = t.pos.z - f.pos.z, d = Math.sqrt(dx * dx + dz * dz)
+  if (d > 0.05) f.facing = atan2(-dx, -dz)
+  if (d <= MOVES.rushEnd && Math.abs(dy) < 1.1) return false
+  const v = Math.min(MOVES.rushSpeed, Math.max(0, d - MOVES.gap) * 60)
+  f.kbX = d > 0.05 ? (dx / d) * v : 0
+  f.kbZ = d > 0.05 ? (dz / d) * v : 0
+  f.kbT = 2
+  // he is in the air, or higher up: up to him
+  if (!f.grounded || (dy > 1.1 && !t.grounded)) {
+    if (f.grounded) {
+      f.state = 'air'
+      f.st = 0
+      f.grounded = false
+      f.airTopY = f.pos.y
+    }
+    const y = f.pos.y + Math.max(-0.42, Math.min(0.42, dy))
+    hangUp(f, 3, y)
+  }
+  return true
+}
+
 /** Start a move. `pre` ticks of the timeline have already run (a heavy tap). */
 export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw: number, pre = 0): void {
   const ms = movesOf(f)!
@@ -166,7 +203,12 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
   f.charge = 0
   // aim assist: turn to a near target in front
   const big = kind !== 'airLight' && !(kind === 'light' && idx < ms.light.length - 1)
-  const t = meant(w, f, yaw, big ? MOVES.closeHeavy : MOVES.closeLight, MOVES.cone, MOVES.nearCone, MOVES.near)
+  const own = hunts(f)
+  const t = own
+    ? meant(w, f, yaw, MOVES.hunt, MOVES.huntCone, MOVES.nearCone, MOVES.huntNear, MOVES.huntUp)
+    : meant(w, f, yaw, big ? MOVES.closeHeavy : MOVES.closeLight, MOVES.cone, MOVES.nearCone, MOVES.near)
+  f.atkV = t ? t.id + 1 : 0
+  f.rushN = f.rushA = 0
   if (t) {
     const dx = t.pos.x - f.pos.x
     const dz = t.pos.z - f.pos.z
@@ -184,6 +226,13 @@ export function startMove(w: World, f: Fighter, kind: MoveKind, idx: number, yaw
     let k = 0
     for (let i = 0, q = 1; i < n; i++, q *= 0.94) k += q / 60
     const v = need <= 0 ? 0 : Math.min(MOVES.closeSpeed, need / k)
+    // too far for the build-up, or he is up there: run to him first
+    if (own && (need > k * MOVES.closeSpeed * 0.8 || Math.abs(t.pos.y - f.pos.y) > 1.3) && kind !== 'slam') {
+      f.rushN = MOVES.rush
+      w.events.push({ kind: 'lunge', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: need, src: t.id })
+    }
+    // who goes in is not stopped by a jab: light blows hurt him, but his attack comes
+    if (own && (kind !== 'light' || f.atkI === 0) && kind !== 'airLight') f.rushA = 1
     f.kbX = fx * v
     f.kbZ = fz * v
     f.kbT = n
@@ -283,9 +332,19 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
     startGrab(w, f, yaw)
     return { mv: 0.3, free: 0 }
   }
+  // --- the run to the enemy: the clock of the blow stands still
+  if (f.rushN > 0) {
+    if (rush(w, f)) return { mv: 0, free: 0 }
+    // he stands in front of the enemy, he does not slide through him
+    f.rushN = 0
+    f.kbX = f.kbZ = f.kbT = 0
+    f.vel.x = f.vel.z = 0
+  }
+  if (f.rushA > 0 && (m.hits.length === 0 || ts >= m.hits[0]!.t1)) f.rushA = 0
   // --- before the hit: keep the target in front, and do not run through it
   if (m.hits.length > 0 && ts < m.hits[0]!.t0 && kind !== 'counter') {
-    const t = lockOn(w, f, f.facing, MOVES.assistRange, 1.1)
+    const q = f.atkV > 0 && hunts(f) ? w.fighters[f.atkV - 1] : undefined
+    const t = q && alive(q) ? q : lockOn(w, f, f.facing, MOVES.assistRange, 1.1)
     if (t) {
       const dx = t.pos.x - f.pos.x
       const dz = t.pos.z - f.pos.z
@@ -411,7 +470,7 @@ function sweepHit(w: World, f: Fighter, m: Move, h: Hit, ts: number): void {
     if (t === f || t.team === f.team || !alive(t) || t.invuln > 0 || f.hitMask & (1 << t.id)) continue
     const ta = bodyA(t)
     const tb = bodyB(t)
-    const rr = h.r + C.target_radius * 0.8
+    const rr = h.r + C.target_radius * 0.8 + (f.atkV === t.id + 1 && hunts(f) ? MOVES.sure : 0)
     let hit = false
     let cx = 0, cy = 0, cz = 0
     for (const c of caps) {
@@ -470,7 +529,7 @@ function landHit(w: World, f: Fighter, t: Fighter, m: Move, h: Hit, cx: number, 
   const before = t.hp
   // inside a string the blows are quick and the freeze is short; it grows from hit to hit until the last one, which is heavy
   const chain = (m.kind === 'light' || m.kind === 'airLight') && !h.heavy
-  const stop = chain ? Math.min(6, (hc.attack_speed < 1 ? 5 : 3) + (f.atkI >> 1)) : stopTicks(tk(h.stop ?? 0.06))
+  const stop = chain ? Math.min(7, (hc.attack_speed < 1 || f.bot === 0 ? 5 : 3) + (f.atkI >> 1)) : stopTicks(tk(h.stop ?? 0.06))
   deal(w, f, t, dmg, kx, kz, kb, up, tk(h.stun ?? 0.3), stop, !!h.heavy)
   tally.on?.(f.id, t.id, FROM.fist, before - Math.max(0, t.hp))
   if (t.act === ACT.DEAD) {
@@ -577,6 +636,7 @@ export function juggleTick(f: Fighter): void {
 
 /** Cancel an attack because the fighter was hit. */
 export function breakAttack(f: Fighter): void {
+  f.rushN = f.rushA = f.atkV = 0
   f.bufL = f.bufH = f.bufJ = 0
   f.atkConn = false
   f.atkHi = -1

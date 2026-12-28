@@ -37,7 +37,7 @@ describe('moves: engine', () => {
     expect(w.events.length >= 0).toBe(true)
   })
   it('a target out of reach is not hit', () => {
-    const w = duel('zoro', 'ember', 6)
+    const w = duel('zoro', 'ember', 14)
     tap(w, BTN.LIGHT)
     run(w, 40)
     expect(w.fighters[1]!.hp).toBe(w.fighters[1]!.maxHp)

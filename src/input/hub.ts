@@ -8,6 +8,7 @@ import { aimHelp, ATTACKS, wrap } from './aim-help'
 import { device, inputSettings } from './device'
 import { PadInput } from './gamepad'
 import { KeyboardMouse } from './keyboard-mouse'
+import { guard } from './nav-guard'
 import { LockOn } from './lock'
 import { MenuNav } from './menu-nav'
 import { rumbleOf } from './rumble'
@@ -50,6 +51,11 @@ export class InputHub {
 
   constructor(canvas: HTMLElement) {
     this.km = new KeyboardMouse(canvas)
+    if (guard) guard.press = code => {
+      if (device.current === 'touch') pauseGame(true) // the back key of a phone
+      else if (this.km.locked) this.km.virtual(code)
+    }
+    canvas.addEventListener('pointerup', e => e.pointerType === 'touch' && guard?.hold())
     this.pad.onZoom = () => {
       const n = this.zoomStep++ % (ZOOMS.length + 2)
       if (n < ZOOMS.length) this.km.onZoom(ZOOMS[n]! * 2)

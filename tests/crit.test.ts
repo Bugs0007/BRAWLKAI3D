@@ -42,7 +42,7 @@ describe('critical hits', () => {
     }
   })
 
-  it('he flies, crashes, lies, gets up; no key helps him on the way and no blow hits him', () => {
+  it('he flies, crashes, lies, gets up; no attack key helps him on the way and no blow hits him', () => {
     const w = world(1)
     settle(w)
     const t = w.fighters[1]!, from = { ...t.pos }
@@ -51,7 +51,7 @@ describe('critical hits', () => {
     expect(t.crit).toBe(FLY)
     expect(w.events.some(e => e.kind === 'crit' && e.f === 1 && e.src === 0)).toBe(true)
     const seen: number[] = []
-    const mash = [BTN.SHIFT, BTN.GUARD, BTN.JUMP, BTN.LIGHT, BTN.SKILL1, BTN.POWER, BTN.WARD1]
+    const mash = [BTN.LIGHT, BTN.SKILL1, BTN.POWER, BTN.WARD1]
     let crash = 0, hp = t.hp, n = 0
     while (t.crit > 0 && n++ < 600) {
       expect(canBreak(t) || canSlip(t)).toBe(false)
