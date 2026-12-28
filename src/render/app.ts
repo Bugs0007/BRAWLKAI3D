@@ -29,7 +29,7 @@ import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
 import { binds, nameOf } from '../input/binds'
 import { inputSettings } from '../input/device'
-import { aimPlay, aimSee, fadeProps } from './see'
+import { aimPlay, aimSee, allSolid, fadeProps } from './see'
 import { RuleFx } from './rulefx'
 import { RuleBar } from './ui/rulebar'
 import { FoeMarks } from './ui/foemark'
@@ -244,7 +244,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const skip = new Set<THREE.Object3D>([world3d.ground.terrain, world3d.group.children[2]!])
     fadeProps(world3d.group, skip)
     fadeProps(lview.group, skip)
-    fadeProps(cview.group, skip)
+    fadeProps(cview.group, skip, true)
   }
   const asEyes = new URLSearchParams(location.search).get('view') === 'eyes' // pictures (?capture)
   let wasShot = '', wasScene = false
@@ -943,6 +943,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     keeper.pass(dt)
     if (director) aimSee(rig.camera.position, world, director.shot.a, director.shot.b, director.feet, clear, p => keeper.crash(p), director.mode === 'free' || (director.eyes && keeper.age < 0) ? 0 : 1, dt)
     else aimPlay(rig.camera, world, ME.id, km.lock.id, drawnAt, p => keeper.crash(p), dt)
+    if (stage.on) allSolid()
     post.render(dt)
     if (opts.capture) {
       const r = renderer.info.render as unknown as { drawCalls: number; triangles: number }

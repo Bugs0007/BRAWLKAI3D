@@ -24,12 +24,19 @@ export const ROW = 15
 /** a hit: id, how hard (m/s) */
 export type Result = { rows: Float32Array; hits: Float32Array }
 
+/** A fighter in a heap makes room: no part stays nearer to his body than this, metres. So he is to see, and he has weight too */
+const ROOM = 1.25
+/** seconds that one part gives way to a fighter who stands still. Then it is jammed and stays */
+const GIVE = 1.4
+/** heights over his feet that are looked at. What lies lower than STEP is the floor for him */
+const BODY = [0.4, 1.1, 1.75] as const, STEP = 0.28
+
 const GROUND = 1, HEAVY = 2, SMALL = 4, MAN = 8
 const groups = (is: number, hits: number): number => ((is << 16) | hits) >>> 0
 /** a part that comes out of a wall overlaps its neighbours: for a moment it knows only the ground */
 const FRESH = 0.22
 
-type Body = { b: RAPIER.RigidBody; c: RAPIER.Collider; id: number; small: boolean; /** a fighter kicks it aside */ light: boolean; /** half its length */ r: number; age: number; calm: number; thick: boolean; /** its place some time ago, and how long it shivers there */ mx: number; my: number; mz: number; mt: number; stuck: number; held: boolean; float: number; fresh: boolean; px: number; py: number; pz: number; told: boolean }
+type Body = { b: RAPIER.RigidBody; c: RAPIER.Collider; id: number; small: boolean; /** a fighter kicks it aside */ light: boolean; /** half its length */ r: number; age: number; calm: number; thick: boolean; /** its place some time ago, and how long it shivers there */ mx: number; my: number; mz: number; mt: number; stuck: number; held: boolean; float: number; fresh: boolean; /** the fighter it gives way to: where he stood, and for how long */ give?: { x: number; z: number; t: number }; px: number; py: number; pz: number; told: boolean }
 
 export class Solver {
   private w: RAPIER.World
@@ -38,6 +45,7 @@ export class Solver {
   private floor: RAPIER.Collider | null = null
   private hf: Extract<Cmd, { k: 'ground' }> | null = null
   private men: RAPIER.RigidBody[] = []
+  private at: number[] = []
 
   constructor(private R: typeof RAPIER) {
     this.w = new R.World({ x: 0, y: -FALL, z: 0 })
@@ -134,6 +142,7 @@ export class Solver {
         break
       }
       case 'men':
+        this.at = c.at
         for (let i = 0; i * 3 < c.at.length; i++) {
           let m = this.men[i]
           if (!m) {
@@ -206,7 +215,59 @@ export class Solver {
     return { rows: Float32Array.from(rows), hits: Float32Array.from(hits) }
   }
 
+  /** The heap gives way to the fighters: what is too near goes out and a little up, over the parts behind it. */
+  private room(h: number): void {
+    const l = this.at
+    for (const o of this.bodies.values()) {
+      if (o.fresh || o.float > 0) continue
+      const p = o.b.translation(), reach = o.r + ROOM
+      for (let i = 0; i < l.length; i += 3) {
+        const x = l[i]!, y = l[i + 1]!, z = l[i + 2]!, dx = p.x - x, dz = p.z - z
+        if (dx * dx + dz * dz > reach * reach || p.y > y + 1.8 + o.r || p.y < y - o.r) continue
+        // the nearest point of the part to his body
+        let near = ROOM, nx = 0, nz = 0, deep = false
+        for (const e of BODY) {
+          const q = o.c.projectPoint({ x, y: y + e, z }, true)
+          if (!q || (!q.isInside && q.point.y < y + STEP)) continue
+          const d = q.isInside ? 0 : Math.hypot(q.point.x - x, q.point.y - y - e, q.point.z - z)
+          if (d >= near) continue
+          near = d
+          deep = q.isInside
+          nx = q.point.x - x
+          nz = q.point.z - z
+        }
+        if (near >= ROOM) continue
+        const g = o.give
+        if (g && (g.x - x) ** 2 + (g.z - z) ** 2 < 0.8) {
+          if ((g.t += h) > GIVE) continue
+        } else o.give = { x, z, t: 0 }
+        // away from him: to the side where most of the part is
+        const c = Math.hypot(dx, dz), n = Math.hypot(nx, nz)
+        let ux = (c > 0.05 ? dx / c : 0) + (n > 0.05 ? (nx / n) * 0.6 : 0), uz = (c > 0.05 ? dz / c : 0) + (n > 0.05 ? (nz / n) * 0.6 : 0)
+        const u = Math.hypot(ux, uz)
+        if (u < 0.05) {
+          ux = Math.sin(o.id * 2.4)
+          uz = Math.cos(o.id * 2.4)
+        } else {
+          ux /= u
+          uz /= u
+        }
+        if (o.held) this.loosen(p.x, p.y, p.z, o)
+        this.free(o)
+        const v = o.b.linvel(), want = 1.4 + 3.6 * (1 - near / ROOM), miss = Math.max(0, want - (v.x * ux + v.z * uz))
+        const lift = Math.max(v.y, deep || p.y > y + 1.2 ? 1.6 : 0.7)
+        o.b.setLinvel({ x: v.x + ux * miss, y: lift, z: v.z + uz * miss }, true)
+        o.px = v.x + ux * miss
+        o.py = lift
+        o.pz = v.z + uz * miss
+        o.calm = 0
+        break
+      }
+    }
+  }
+
   private one(h: number, hits: number[]): void {
+    this.room(h)
     this.w.timestep = h
     this.w.step()
     for (const o of this.bodies.values()) {

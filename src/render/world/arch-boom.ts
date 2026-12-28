@@ -2,7 +2,7 @@
 // and wall panel. Each piece belongs to one breakable box of the sim (Level.landmarks). When that box breaks, its pieces become
 // parts of large bodies (ruin.ts): a slab of a wall, half a roof. The vertex shader moves them. Reads the sim only.
 import * as THREE from 'three/webgpu'
-import { attribute, cos, cross, Fn, If, int, ivec2, max, normalLocal, sin, float, smoothstep, textureLoad, uniform, varyingProperty } from 'three/tsl'
+import { attribute, cos, cross, Fn, If, int, ivec2, max, normalLocal, sin, float, smoothstep, step, textureLoad, uniform, varyingProperty } from 'three/tsl'
 import type { SimEvent } from '../../sim/events'
 import { boxGap } from '../../sim/level/landmarks'
 import { terrainAt, type Obb } from '../../sim/physics/geom'
@@ -11,6 +11,7 @@ import type { N } from './nature-tsl'
 import { BT, BURN, burns, G, Ruin, type Piece, type RuinPhys } from './ruin'
 import { IDS, Phys } from '../phys'
 import { DIRS } from '../phys/shape'
+import { vLoose } from '../see'
 import { fireSeconds } from '../../sim/level/landmarks'
 import { solidParts } from './arch-solid'
 import type { Gust } from '../../sim/physics/gust'
@@ -47,6 +48,7 @@ export function boomNode(p: N, char = false): N {
       burn.assign(two.y)
     })
     if (char) vBurn.assign(burn as never)
+    vLoose.assign(step(0.5, own) as never)
     const nor = (normalLocal as N).toVar() as N
     // a wall that stands costs one look into a table
     If(own.greaterThan(0.5), () => {
@@ -143,6 +145,7 @@ export class Boom {
     })
   }
 
+  private wadeAt = 0
   private link: RuinPhys | null = null
   private linked: Phys | null = null
   /** The bridge to the physics engine: it counts in metres of the fight. */
@@ -574,6 +577,10 @@ export class Boom {
 
   update(dt: number): void {
     this.ruin.update(dt)
+    if (dt > 0 && this.ruin.now > this.wadeAt) {
+      this.wadeAt = this.ruin.now + 0.1
+      for (const f of this.world.fighters) if (f.hp > 0) this.ruin.wade(f.pos.x / this.k, (f.pos.y + 1) / this.k, f.pos.z / this.k)
+    }
     ;(this.time as unknown as { value: number }).value = this.ruin.now
   }
 

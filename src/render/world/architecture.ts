@@ -216,6 +216,7 @@ function archWind(): THREE.MeshStandardNodeMaterial {
   const s = attribute<'vec2'>('swy', 'vec2')
   const a = sin(time.mul(1.7).add(s.y)).add(sin(time.mul(2.9).add(s.y.mul(2.3))).mul(0.4))
   const g = pushV(positionLocal.xz), kick = s.x.mul(4.5).min(0.7)
+  m.userData.boom = Boom.current !== null
   m.positionNode = boomNode(positionLocal.add(vec3(a.mul(s.x), 0, sin(time.mul(1.3).add(s.y)).mul(s.x).mul(0.7))).add(vec3(g.x, g.length().mul(0.25), g.y).mul(kick)) as N)
   // lanterns: water puts them out, fire burns the paper; both come back as the mark fades
   const f = varying(marksV(positionLocal.xz)) as N

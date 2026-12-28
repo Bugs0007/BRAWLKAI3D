@@ -172,6 +172,7 @@ export function buildBanners(list: Banner[]): THREE.Mesh {
   // blasts and wind throw the cloth
   const gu = pushV(positionLocal.xz)
   const k = uv().y.oneMinus().pow(1.4).mul(1.5).mul(w.x.mul(4).add(0.35).min(1))
+  mat.userData.boom = Boom.current !== null
   mat.positionNode = boomNode(positionLocal.add(vec3(w.z, 0, w.w).mul(push)).add(vec3(0, w.x.mul(push).mul(0.12), 0)).add(vec3(gu.x, gu.length().mul(0.35), gu.y).mul(k)) as N)
   const c = texture(map, uv()).rgb
   const f = marks((positionWorld as N).xz)

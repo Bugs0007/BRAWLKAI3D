@@ -422,6 +422,7 @@ export function buildGorge(ctx: WorldCtx): Scenery {
   const lip = CUT.west - 0.4
   for (const [u, v, k] of [[-1.75, 16.8, 0.55], [1.7, 16.9, 0.6], [-1.9, 18.2, 0.7], [1.95, 18.3, 0.75], [0.1, 19.3, 0.5]] as const) rock.rock(r, [G.x + u, lip + k * 0.35, G.z + v], [k * 1.2, k, k], rgb(0x747a6e), 1, 8)
   const stoneMat = stoneMaterial(0.95) as THREE.MeshLambertNodeMaterial
+  stoneMat.userData.boom = Boom.current !== null
   stoneMat.positionNode = boomNode(positionLocal as N)
   const stone = new THREE.Mesh(Boom.current ? Boom.current.cut(rock.geometry(), 1.4) : Boom.still(rock.geometry()), stoneMat)
   stone.castShadow = stone.receiveShadow = true

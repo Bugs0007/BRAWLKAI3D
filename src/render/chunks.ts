@@ -4,7 +4,8 @@
 // Damage draws cracks, fire draws char and embers. Debris and small chips tumble. Dust is a pool of soft puffs.
 import { hub } from './fx/hub'
 import * as THREE from 'three/webgpu'
-import { attribute, cameraWorldMatrix, Fn, mix, positionLocal, smoothstep, uv, varying, vec2, vec4 } from 'three/tsl'
+import { attribute, cameraWorldMatrix, Fn, mix, positionLocal, positionWorld, smoothstep, uv, varying, vec2, vec4 } from 'three/tsl'
+import { veil } from './see'
 import type { Part } from '../data/maps/sky-temple'
 import type { SimEvent } from '../sim/events'
 import { terrainAt } from '../sim/physics/geom'
@@ -87,7 +88,7 @@ class Dust {
     void seed
     const lit = smoothstep(-0.7, 0.7, p.y.sub(p.x.mul(0.5)))
     m.colorNode = varying(B.rgb).mul(mix(0.62, 1.06, lit))
-    m.opacityNode = d.mul(varying(B.w))
+    m.opacityNode = d.mul(varying(B.w)).mul(veil(positionWorld).mul(0.86).oneMinus())
     this.mesh = new THREE.Mesh(this.geo, m)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 5

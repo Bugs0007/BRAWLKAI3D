@@ -600,3 +600,13 @@ Bhagath (23:02): songs 2 and 4 are all right, the others are bad. The camera pla
 - Camera of WATCH and replays (`framer.ts`, `sight.ts`): it tries many places and gives points (are both to see, is something big before the lens, is it another view), stays, and then cuts. Kinds: middle, low, wide, epic wide, over the shoulder, near. A wide one comes at least every 13 s. Leaves and large broken parts count as walls. In a wood or in a ruin it looks from above. Slow motion goes down to 7 to 20 %, and the lens walks round them.
 - Known: inside the heap of a big fallen house the fighters are still hard to see, from every side. `fx/supers.ts` still has the drawing code of the old supers; it is not used and can go.
 - Bots, 210 fights of 90 s: Ember 63 %, Tide 44 %, Boulder 63 %, Gale 47 %, Volt 46 %, Umbra 37 %. Tide got a stronger super after a first run (36 % there). Umbra got 10 % more on her super after this run.
+
+## 2026-12-29: fighters are to see inside the heap of a fallen house
+
+- Bhagath: "Inside the heap of a big fallen house, the fighters are still hard to see." Cause: the parts of a house are picture only (the sim has no heap), so a fighter stood up to his neck in slabs.
+- A fighter makes room (`Solver.room`, `src/render/phys/solver.ts`): no part stays nearer to his body than 1.25 m. It goes out and a little up. When he runs, he cuts a lane. A part that is jammed gives way for 1.4 s, then it stays, so a heap comes to rest. What lies lower than 0.28 m is floor for him.
+- A large slab that lies on him breaks first (`Ruin.wade`), so the engine can push it off.
+- Broken pieces between the lens and a fighter turn see-through at once, in the film too (`see.ts`: `soft`, `vLoose`). Things that still stand keep the old rule: first a better place for the lens, then a window. In the moment of the crash all is solid.
+- Dust between the lens and a fighter gets thin (`veil`). Flames do so only in WATCH and replays, because in a match they are often the attack. In the scene of a super nothing gets thin (`allSolid`).
+- The film camera now knows the real box of a loose part (`Phys.free`), not a ball around it. Before, a slab that lay flat counted as a wall.
+- Picture only: no change in the sim, damage or balance. The golden hash is the same.

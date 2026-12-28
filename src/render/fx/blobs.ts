@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu'
 import { at4, dirUv, Inst, local, nz, nzv, thin, toCam, toCamLen, uSun, uTime, type Nd, tsl } from './gpu'
 import type { Pal } from './palette'
+import { veil } from '../see'
 
 const { dot, Fn, float, If, Discard, mix, normalize, positionWorld, saturate, smoothstep, step, varying, vec2, vec3, vec4, max } = tsl
 
@@ -61,7 +62,7 @@ function material(cloud: boolean): THREE.MeshBasicNodeMaterial {
     const e = n.r.mul(0.62).add(n2.mul(0.38))
     // break-up: holes with a dark burnt rim
     const cut = Q.z.mul(1.05)
-    If(e.lessThan(cut).or(Q.w.lessThan(0.5).and(thin(positionWorld))), () => {
+    If(e.lessThan(cut).or(Q.w.lessThan(0.5).and(thin(positionWorld, veil(positionWorld)))), () => {
       Discard()
     })
     const rim = step(cut.add(0.05), e).oneMinus().mul(step(0.02, Q.z)).mul(Q.w.oneMinus())
@@ -78,7 +79,7 @@ function material(cloud: boolean): THREE.MeshBasicNodeMaterial {
     col = mix(col, deep.mul(mix(0.45, 0.9, Q.w)), rim)
     if (!cloud) return vec4(col, 1)
     const body = smoothstep(0.18, 0.85, saturate(dot(N, V)).add(n.r.sub(0.5).mul(0.55)))
-    return vec4(col, body.mul(smoothstep(0, 0.1, Q.y)).mul(float(0.72).sub(Q.y.mul(Q.y).mul(0.66))))
+    return vec4(col, body.mul(smoothstep(0, 0.1, Q.y)).mul(float(0.72).sub(Q.y.mul(Q.y).mul(0.66))).mul(veil(positionWorld).mul(0.86).oneMinus()))
   })() as never
   return m
 }

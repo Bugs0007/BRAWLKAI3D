@@ -12,3 +12,22 @@ it('leaves', () => {
   p.tip = 1
   expect(l({ x: 10, y: 5, z: 0 }, { x: -1, y: 0, z: 0 }, 30)).toBe(30)
 })
+it('loose parts: a slab that lies flat hides only what is behind it', async () => {
+  const { Phys } = await import('../src/render/phys')
+  const P = new Phys()
+  P.on = true
+  const no = [0, 0, 0]
+  P.add(1, Float32Array.of(3, 0.3, 1), 0, 0.3, 0, [0, 0, 0, 1], no, no, 2, false)
+  const x = { x: -1, y: 0, z: 0 }
+  expect(P.free({ x: 10, y: 1.6, z: 0 }, x, 20)).toBe(20) // over it
+  expect(P.free({ x: 10, y: 0.4, z: 0 }, x, 20)).toBeCloseTo(6.88, 2)
+  expect(P.free({ x: 10, y: 0.4, z: 0 }, x, 5)).toBe(5) // too short
+  // turned a quarter round y: the long side is z now
+  const h = Math.SQRT1_2
+  P.add(1, Float32Array.of(3, 0.3, 1), 0, 0.3, 0, [0, h, 0, h], no, no, 2, false)
+  expect(P.free({ x: 10, y: 0.4, z: 0 }, x, 20)).toBeCloseTo(8.88, 2)
+  LEAVES.at = { x: 0, y: 0.5, z: 0 }
+  expect(P.free({ x: 10, y: 0.4, z: 0 }, x, 20)).toBe(20)
+  LEAVES.at = null
+  P.stop()
+})

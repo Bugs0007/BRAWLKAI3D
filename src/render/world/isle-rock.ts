@@ -197,6 +197,7 @@ export function isleStone(look: 'hot' | 'snow' | 'old'): THREE.MeshStandardNodeM
   const r = reactSurface(c, marks(w.xz).mul(varying(smoothstep(4.2, 0.4, w.y.sub(ground(w.xz))))), flat, n1, n2, { puddle: false, crack: true })
   m.colorNode = r.c
   m.emissiveNode = e.add(r.glow)
+  m.userData.boom = Boom.current !== null
   m.positionNode = boomNode(positionLocal)
   return m
 }
@@ -301,6 +302,7 @@ export function crystalMaterial(moves: 'boom' | 'none' | N = 'boom'): THREE.Mesh
   const band = smoothstep(0.86, 1, fract(w.y.mul(0.045).sub(clock.mul(0.05)).add(seed))).mul(face)
   m.emissiveNode = tint.mul(core.mul(0.75).add(vein.mul(0.35)).add(band.mul(0.5))).add(tint.mul(rim.mul(0.35))).mul(frost.mul(0.8).oneMinus())
   m.roughnessNode = float(0.14).add(frost.mul(0.6)).add(d1.g.mul(0.12))
+  if (moves === 'boom') m.userData.boom = Boom.current !== null
   if (moves === 'boom') m.positionNode = boomNode(positionLocal)
   else if (moves !== 'none') m.positionNode = moves
   return m

@@ -160,7 +160,7 @@ export function rockMat(): THREE.MeshStandardNodeMaterial {
   // a stone that flies past the lens must not fill the screen
   const far = (cameraPosition as Nd).sub(w).length().greaterThan(2.4) as Nd
   // a stone between the lens and a fighter turns see-through (see.ts)
-  m.maskNode = far.and(seeMask()) as never
+  m.maskNode = far.and(seeMask(true)) as never
   m.maskShadowNode = tsl.bool(true) as never
   return m
 }

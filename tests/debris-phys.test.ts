@@ -100,6 +100,19 @@ describe('broken things have weight', () => {
     ground(s, (x, z) => (Math.hypot(x - 5, z - 5) < 3 ? -1 : 0))
     expect(run(s, 3).at.get(1)![1]).toBeLessThan(-0.5)
   })
+  it('a heap makes room for a fighter, and comes to rest again', () => {
+    const s = new Solver(RAPIER)
+    ground(s, () => 0)
+    s.do({ k: 'men', at: [0, 0, 0] })
+    const n = 40
+    for (let i = 0; i < n; i++) box(s, i, ((i * 7) % 5) * 0.7 - 1.4, 1 + i * 0.2, ((i * 3) % 4) * 0.7 - 1, [0.5, 0.2, 0.35], [0, -2, 0], 0.7)
+    // a thin board under his feet stays where it is
+    box(s, 99, 0, 0.1, 0, [0.6, 0.1, 0.6])
+    const { at } = run(s, 12)
+    for (let i = 0; i < n; i++) expect(Math.hypot(at.get(i)![0]!, at.get(i)![2]!)).toBeGreaterThan(0.9)
+    expect(Math.hypot(at.get(99)![0]!, at.get(99)![2]!)).toBeLessThan(0.3)
+    expect([...at.values()].filter(p => p[13] === 1).length).toBeGreaterThan(n * 0.9)
+  })
   it('a throw moves it, and it hits what stands in the way', () => {
     const s = new Solver(RAPIER)
     ground(s, () => 0)

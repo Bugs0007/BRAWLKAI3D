@@ -379,6 +379,25 @@ export class Ruin {
     }
     this.crumbs(o, 1)
   }
+  /** A fighter stands or runs here, (x, y, z) = his chest. A large slab that is on him breaks, so the engine can push it off him. */
+  wade(x: number, y: number, z: number): void {
+    const go = (o: Body): boolean => {
+      const r = o.half.length()
+      if (!o.phys || o.gen >= 3 || r < 0.95 || o.ids.length < 4 || this.now - o.start < 0.25) return false
+      u.set(x, y, z).sub(o.c)
+      if (u.lengthSq() > (r + 1) ** 2) return false
+      // in the axes of the slab
+      q1.copy(o.q).conjugate()
+      u.applyQuaternion(q1)
+      if (Math.abs(u.x) > o.half.x + 0.55 || Math.abs(u.y) > o.half.y + 0.7 || Math.abs(u.z) > o.half.z + 0.55) return false
+      this.crack(o, 6)
+      // it has no joint to break at
+      if (this.bodies[o.slot] === o) o.gen = 3
+      return true
+    }
+    for (const o of this.lying) if (go(o)) return
+    for (const o of this.loose) if (go(o)) return
+  }
   onRest(slot: number): void {
     const o = this.bodies[slot]
     if (!o?.phys || o.state === 'rest') return

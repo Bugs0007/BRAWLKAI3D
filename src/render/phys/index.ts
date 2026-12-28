@@ -37,6 +37,8 @@ const reach = (p: Float32Array): number => {
   return m
 }
 
+const _t = new Float64Array(3)
+
 export class Phys {
   static current: Phys | null = null
   on = false
@@ -49,6 +51,8 @@ export class Phys {
   private readonly thrown = new Uint32Array(IDS.end)
   private seq = 1
   private asked = 0
+  /** half sizes of a body in its own axes, metres */
+  private readonly half = new Float32Array(IDS.end * 3)
   /** half the length of a body, metres */
   private readonly size = new Float32Array(IDS.end)
   private worker: Worker | null = null
@@ -118,6 +122,9 @@ export class Phys {
     this.pose.set([x, y, z, q[0]!, q[1]!, q[2]!, q[3]!, v[0]!, v[1]!, v[2]!, w[0]!, w[1]!, w[2]!], id * 13)
     this.state[id] = 1
     this.size[id] = reach(p)
+    const h = [0.02, 0.02, 0.02]
+    for (let i = 0; i < p.length; i++) h[i % 3] = Math.max(h[i % 3]!, Math.abs(p[i]!))
+    this.half.set(h, id * 3)
     this.birth[id] = this.thrown[id] = this.seq
     this.late = this.late.filter(q => (q.c as { id?: number }).id !== id)
     this.cmds.push({ k: 'add', id, p, at: [x, y, z], q: [...q], v: [...v], w: [...w], mass, small })
@@ -151,20 +158,42 @@ export class Phys {
     if (!this.on) return best
     for (let i = 0; i < IDS.stone; i++) {
       if (this.state[i] === 0 || this.size[i]! < 0.7) continue
-      const k = i * 13, x = this.pose[k]! - o.x, y = this.pose[k + 1]! - o.y, z = this.pose[k + 2]! - o.z, t = x * d.x + y * d.y + z * d.z
-      // slabs are flat: a ball of two thirds of the length is about right
-      const r = this.size[i]! * 0.62, near = x * x + y * y + z * z
+      const k = i * 13, x = this.pose[k]! - o.x, y = this.pose[k + 1]! - o.y, z = this.pose[k + 2]! - o.z, t = x * d.x + y * d.y + z * d.z, r = this.size[i]!
+      if (t < -r || t > best + r || x * x + y * y + z * z - t * t > r * r) continue
+      // the real box: a slab that lies flat hides nobody behind it
       const q = LEAVES.at
-      if (q && Math.hypot(this.pose[k]! - q.x, this.pose[k + 1]! - q.y, this.pose[k + 2]! - q.z) < r + 0.4) continue // he stands in it: see.ts makes it thin
-      if (near < r * r * 0.5) {
-        // the lens would stand in it
-        best = 0.02
-        continue
-      }
-      if (t < 0.3 || t > best) continue
-      if (x * x + y * y + z * z - t * t < r * r) best = Math.max(0, t - r * 0.6)
+      if (q && this.box(i, q.x - this.pose[k]!, q.y - this.pose[k + 1]!, q.z - this.pose[k + 2]!, 0, 0, 0, 0, 0.35) >= 0) continue // he stands in it: see.ts makes it thin
+      const hit = this.box(i, -x, -y, -z, d.x, d.y, d.z, best, 0.12)
+      if (hit >= 0) best = Math.min(best, Math.max(0.02, hit))
     }
     return best
+  }
+  /** Where a line from (x, y, z), counted from the middle of body i, meets its box: metres, or -1. 0: it begins in the box. pad: a little more room round it. */
+  private box(i: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, pad: number): number {
+    const k = i * 13, a = -this.pose[k + 3]!, b = -this.pose[k + 4]!, c = -this.pose[k + 5]!, w = this.pose[k + 6]!
+    // into the axes of the box
+    const turn = (vx: number, vy: number, vz: number): void => {
+      const tx = 2 * (b * vz - c * vy), ty = 2 * (c * vx - a * vz), tz = 2 * (a * vy - b * vx)
+      _t[0] = vx + w * tx + b * tz - c * ty
+      _t[1] = vy + w * ty + c * tx - a * tz
+      _t[2] = vz + w * tz + a * ty - b * tx
+    }
+    turn(x, y, z)
+    const px = _t[0]!, py = _t[1]!, pz = _t[2]!
+    turn(dx, dy, dz)
+    let lo = 0, hi = max
+    for (let e = 0; e < 3; e++) {
+      const s = e === 0 ? px : e === 1 ? py : pz, v = _t[e]!, h = this.half[i * 3 + e]! + pad
+      if (Math.abs(v) < 1e-7) {
+        if (Math.abs(s) > h) return -1
+        continue
+      }
+      const m = (-h - s) / v, n = (h - s) / v
+      lo = Math.max(lo, Math.min(m, n))
+      hi = Math.min(hi, Math.max(m, n))
+      if (lo > hi) return -1
+    }
+    return lo
   }
   groundChanged(): void {
     this.ground = true

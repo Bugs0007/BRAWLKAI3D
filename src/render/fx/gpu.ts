@@ -15,14 +15,14 @@ const { uniform } = TSL
 export const uTime = uniform(0)
 /** Watch mode: metres from the camera to the fight. Flames nearer than that are drawn as a thin screen, so they do not hide it. 0 = off. */
 export const uFocus = uniform(0)
-/** True where a pixel of a near flame is left out. */
-export const thin = (world: Nd): Nd => {
+/** True where a pixel of a near flame is left out. before: 0..1, it burns between the lens and a fighter (see.ts, veil) */
+export const thin = (world: Nd, before: Nd = tsl.float(0)): Nd => {
   const { dot, float, fract, screenCoordinate, smoothstep } = tsl
   const d = fract(fract(dot(screenCoordinate.xy.floor(), vec2(0.06711056, 0.00583715))).mul(52.9829189))
   const f = float(uFocus)
   // 1 near the camera, 0 from the fight on; the 0.001 keeps it off when uFocus is 0
   const near = float(1).sub(smoothstep(f.mul(0.86), f.add(0.001), toCamLen(world)))
-  return d.lessThan(near.mul(0.76).mul(f.greaterThan(0.01).select(1, 0)))
+  return d.lessThan(near.mul(0.76).max(before.mul(0.92)).mul(f.greaterThan(0.01).select(1, 0)))
 }
 /** Unit vector to the sun, for the lit clouds. */
 export const uSun = uniform(new THREE.Vector3(-0.6, 0.6, 0.52).normalize())
