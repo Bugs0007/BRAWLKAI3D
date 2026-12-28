@@ -64,7 +64,7 @@ describe('landmarks', () => {
     const s = w.phys.structs.find(q => q.name === 'house 0')!
     const n0 = s.chunks.length
     bomb(w, -11.5 * K, 1.6 * K, 30.2 * K, 5, 5.5, 20)
-    run(w, 120)
+    run(w, 660) // wood burns 8 s until it is ash
     expect(s.chunks.length).toBeLessThan(n0 * 0.35)
   })
   it('a reset builds everything again, and two runs give the same result', () => {

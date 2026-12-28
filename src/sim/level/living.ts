@@ -34,6 +34,8 @@ export type LevelLiving = {
   hazards: Hazard[]
   props: { x: number; y: number; z: number; kind: PropKind }[]
   walls: { obb: number; hp: number; flammable: boolean }[]
+  /** places where an element is at home: a pond, snow, lava (abilities/nature.ts). el: 1 fire, 2 water */
+  wells?: { el: number; x: number; y: number; z: number; r: number }[]
 }
 export const NO_LIVING: LevelLiving = { hazards: [], props: [], walls: [] }
 
@@ -647,12 +649,13 @@ function risePillar(w: World, o: Obj): void {
  * The world takes a hit from an element attack at a point: walls and props take
  * damage, fire and ice and water follow docs/specs/element-rules.md.
  * wave: a running wave; raised stone is not hurt here, because the wave presses against it (abilities/elements.ts)
+ * force: how hard it is (force.ts)
  * elem: 0 none, 1 fire, 2 water, 3 earth, 4 air, 5 lightning
  */
-export function hurtWorld(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number, wave = false): void {
+export function hurtWorld(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number, wave = false, force = 2.2): void {
   const lv = w.living
   worldHit(w, x, y, z, r, dmg, elem, 0, 0)
-  hitSolids(w, x, y, z, r, dmg, elem)
+  hitSolids(w, x, y, z, r, dmg, elem, force)
   const lw = w.level.living.walls
   for (let i = 0; i < lw.length; i++) {
     const ws = lv.walls[i]!
@@ -785,7 +788,7 @@ export function explodeEnv(w: World, e: { x: number; y: number; z: number; r: nu
     p.vy += 4 + v * 0.4
     p.rest = 0
   }
-  hurtWorld(w, e.x, e.y, e.z, e.r, e.dmg, 1)
+  hurtWorld(w, e.x, e.y, e.z, e.r, e.dmg, 1, false, 5)
   w.events.push({ kind: 'boom', f: -1, x: e.x, y: e.y, z: e.z, a: e.r, src: 1 })
   for (let i = 0; i < e.fire; i++) addFire(w, e.x + (next(w.rng) - 0.5) * e.r, e.y - 0.5, e.z + (next(w.rng) - 0.5) * e.r, 4)
   crater(w, e.x, e.z, e.r * 0.5, 0.5)

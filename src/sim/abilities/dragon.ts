@@ -2,6 +2,10 @@
 //   he hits    -> it darts out, bites the enemy and comes back
 //   he guards  -> it curls around him: his guard has no open side, and whoever touches the coil is thrown off
 //   he casts   -> it lifts its head over his shoulder and breathes its element
+// It grows with the form of its owner (Dragon.lv 0..4), see GROW:
+//   base   a young, slim dragon            form 1  larger, with horns; its breath is wider
+//   form 2 wings; three streams of breath, a bite explodes          form 3  a roar when it has risen throws the enemies back
+//   last   the old king: a breath ends in a great ball, and its death sets a ring of explosions
 // At the end it dives into the enemy and explodes. Two enemy dragons serve for a while, then they fight each other.
 // Pure and deterministic. The renderer draws the body along `trail`.
 import { chain, flare } from '../combat/boom'
@@ -41,8 +45,12 @@ export const STRIKE = { ticks: 42, speed: 28, reach: 20, bite: 0.6 } as const
 /** power: damage of one whole breath, in bites. */
 export const BREATH = { start: 9, ticks: 52, power: 2 } as const
 
+/** by level: size of the body, bite and blast, seconds more */
+export const GROW = { size: 0.13, bite: 0.1, blast: 0.08, boom: 0.07, stay: 0.5, fan: 2, burst: 2, roar: 3, king: 4 } as const
+
 export type Dragon = {
   id: number
+  lv: number // form of the owner when he called it, 0..4
   owner: number
   elem: number // engine ELEM: 1 fire 2 water 3 earth 4 air
   tint: number
@@ -292,16 +300,20 @@ function breathe(w: World, d: Dragon, o: Fighter, foe: Fighter | null): void {
   d.dy /= m
   d.dz /= m
   const every = d.elem === 3 ? 14 : d.elem === 4 ? 9 : 7
-  if (d.mt < BREATH.start || (d.mt - BREATH.start) % every !== 0) return
-  const side = sin(d.mt * 1.7) * 0.05
+  const king = d.lv >= GROW.king && d.mt === BREATH.ticks
+  if (!king && (d.mt < BREATH.start || (d.mt - BREATH.start) % every !== 0)) return
+  const n = d.lv >= GROW.fan && !king ? 3 : 1
+  for (let q = 0; q < n; q++) {
+  const side = sin(d.mt * 1.7) * 0.05 + (n > 1 ? (q - 1) * 0.17 : 0)
   w.shots.push({
     id: w.nextShot++, owner: o.id, x: d.x + d.dx * 1.1, y: d.y + d.dy * 1.1, z: d.z + d.dz * 1.1,
     dx: d.dx - d.dz * side, dy: d.dy, dz: d.dz + d.dx * side,
     speed: d.elem === 4 ? 27 : 22, born: w.tick, life: 60,
-    dmg: (d.dmg * BREATH.power * every) / (BREATH.ticks - BREATH.start),
-    r: d.elem === 3 ? 0.62 : d.elem === 4 ? 0.8 : 0.55, kb: d.elem === 4 ? 4 : 1.5, up: 0.8, pierce: 0, explode: 0, stun: 0.14,
+    dmg: king ? d.dmg * 1.1 : (d.dmg * BREATH.power * every) / (BREATH.ticks - BREATH.start) / (n > 1 ? 2.2 : 1),
+    r: (d.elem === 3 ? 0.62 : d.elem === 4 ? 0.8 : 0.55) * (1 + d.lv * 0.09) * (king ? 1.9 : 1), kb: king ? 9 : d.elem === 4 ? 4 : 1.5, up: king ? 4 : 0.8, pierce: 0, explode: king ? 4 : 0, stun: king ? 0.35 : 0.14,
     burn: d.burn * 0.6, grav: 0, homing: 0.8, cal: 6, shape: d.elem === 3 ? 11 : d.elem === 4 ? 13 : 0, tint: d.tint, hit: [], elem: d.elem, crater: 0, ground: false, slow: d.slow * 0.5, hold: 0, wall: -1,
   })
+  }
 }
 
 export function stepDragons(w: World, blast: Blast, hurt: Hurt): void {
@@ -333,6 +345,11 @@ export function stepDragons(w: World, blast: Blast, hurt: Hurt): void {
       d.z = nz
       d.ang = a
       d.mode = DM.ORBIT
+      if (d.lv >= GROW.roar && d.t === DRAGON_RISE - 1) {
+        // it is there: the roar throws back who stands near
+        blast(w, o, o.pos.x, o.pos.y + 1, o.pos.z, 6 + d.lv * 0.6, d.dmg * 0.3, 13, 4, 0.35, 0, d.elem, 0)
+        w.events.push({ kind: 'dragon', f: o.id, x: d.x, y: d.y, z: d.z, a: 6 })
+      }
     } else {
       // a dragon with a rival does not run out of time before they meet
       if (rival) d.life = Math.max(d.life, d.t + DRAGON_DIVE + 1)
@@ -368,7 +385,8 @@ export function stepDragons(w: World, blast: Blast, hurt: Hurt): void {
       blast(w, o, d.x, d.y, d.z, d.explode, d.boom, d.kb * 1.6, d.up + 3, d.stun + 0.2, d.burn, d.elem, d.crater)
       w.events.push({ kind: 'dragon', f: o.id, x: d.x, y: d.y, z: d.z, a: 2 })
       // the head blows up, then the body, from the neck to the tail
-      flare(w, o.id, d.x, d.y, d.z, 6.5, d.elem)
+      flare(w, o.id, d.x, d.y, d.z, 6.5 * (1 + d.lv * GROW.blast), d.elem)
+      if (d.lv >= GROW.king) for (let q = 0; q < 6; q++) w.booms.push({ at: w.tick + 12 + q * 3, owner: o.id, x: d.x + cos(q * 1.0472) * 5.5, y: gy + 0.8, z: d.z + sin(q * 1.0472) * 5.5, r: 3.2, dmg: 4, elem: d.elem })
       for (let q = 1; q <= 6; q++) {
         const i = q * 9
         if (i + 2 < d.trail.length) w.booms.push({ at: w.tick + 3 + q * 4, owner: o.id, x: d.trail[i]!, y: d.trail[i + 1]!, z: d.trail[i + 2]!, r: 3 - q * 0.2, dmg: 4, elem: d.elem })
@@ -390,7 +408,7 @@ function fly(w: World, d: Dragon, o: Fighter, foe: Fighter | null, rival: Dragon
     if (d.id < rival!.id && d.duel < DUEL_WIND && u > DUEL.circle && u < DUEL.circle + DUEL.lunge + 8 && w.tick - d.clash > 40 && gap(d, rival!) < 3.4) {
       d.clash = w.tick
       const x = (d.x + rival!.x) / 2, y = (d.y + rival!.y) / 2, z = (d.z + rival!.z) / 2
-      hurtWorld(w, x, y, z, 3.4, 40, d.elem)
+      hurtWorld(w, x, y, z, 3.4, 40, d.elem, false, 6)
       w.events.push({ kind: 'dragon', f: o.id, x, y, z, a: 5, src: rival!.owner })
     }
   }
@@ -461,7 +479,7 @@ function fly(w: World, d: Dragon, o: Fighter, foe: Fighter | null, rival: Dragon
   }
   if (back) return
   // the world feels it
-  if (d.t % 5 === 0) hurtWorld(w, d.x, d.y, d.z, d.r + 0.6, 22, d.elem)
+  if (d.t % 5 === 0) hurtWorld(w, d.x, d.y, d.z, d.r + 0.6, 22 * (1 + d.lv * 0.25), d.elem, false, 2.5 + d.lv)
   if (d.burn > 0 && d.t % 14 === 0 && d.y - gy < 2.4) addFire(w, d.x, gy, d.z, 3)
   // while they fight each other they do not bite the fighters: those have their own fight below
   if (!close) bites(w, d, o, hurt, true)
@@ -500,7 +518,10 @@ function bites(w: World, d: Dragon, o: Fighter, hurt: Hurt, head: boolean): void
     hurt(w, o, t, bite && strike ? dmg * STRIKE.bite : dmg, kx, kz, !head ? 6 : bite && !strike ? d.kb : 2, bite && !strike ? d.up : 1.5, d.stun)
     if (d.burn > 0) t.burnT = Math.max(t.burnT, ticks(d.burn))
     if (d.slow > 0) t.slowT = Math.max(t.slowT, ticks(d.slow))
-    if (strike && bite && d.bit === 0) d.bit = d.mt
+    if (strike && bite && d.bit === 0) {
+      d.bit = d.mt
+      if (d.lv >= GROW.burst) flare(w, o.id, t.pos.x, t.pos.y + 0.9, t.pos.z, 1.2 + d.lv * 0.3, d.elem)
+    }
     w.events.push({ kind: 'dragon', f: o.id, x: t.pos.x, y: t.pos.y + 0.9, z: t.pos.z, a: 1 })
   }
 }

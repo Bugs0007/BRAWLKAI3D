@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { kitOf, type FormState, type Live } from '../src/render/char/form-look'
 
 const HEROES = ['ember', 'gale', 'tide', 'boulder', 'volt', 'umbra']
-const state = (over: Partial<FormState>): FormState => ({ dt: 1 / 60, t: 1.3, level: 3, air: 0, fly: 0, run: 0, hit: 0, guard: 0, wind: 0, vy: 0, open: 0, beat: 0, beatV: 0, ...over })
+const state = (over: Partial<FormState>): FormState => ({ dt: 1 / 60, t: 1.3, level: 3, air: 0, fly: 0, run: 0, hit: 0, guard: 0, wind: 0, vy: 0, open: 0, beat: 0, beatV: 0, flat: 0, tilt: 0, ...over })
 const at = (move: ((o: Live, s: FormState) => void) | undefined, s: FormState): Live => {
   const o: Live = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3(1, 1, 1) }
   move?.(o, s)

@@ -29,7 +29,7 @@ export function scaleLevel(lv: Level, k: number): Level {
     geo: { hf: { ...hf, ox: hf.ox * k, oz: hf.oz * k, cell: hf.cell * k, h: hf.h.map(q => q * k) }, obbs },
     spawns: lv.spawns.map(p => v(p, k)),
     labels: lv.labels.map(l => ({ ...l, at: v(l.at, k) })),
-    living: { ...lv.living, hazards: lv.living.hazards.map(h => hazard(h, k)), props: lv.living.props.map(p => ({ ...p, ...v(p, k) })) },
+    living: { ...lv.living, hazards: lv.living.hazards.map(h => hazard(h, k)), props: lv.living.props.map(p => ({ ...p, ...v(p, k) })), ...(lv.living.wells ? { wells: lv.living.wells.map(q => ({ ...q, ...v(q, k), r: q.r * k })) } : {}) },
     ...(lv.structures ? { structures: lv.structures.map(s => ({ ...s, parts: s.parts.map(p => ({ ...p, x: p.x * k, y: p.y * k, z: p.z * k, hx: p.hx * k, hy: p.hy * k, hz: p.hz * k })) })) } : {}),
     ...(lv.pads ? { pads: lv.pads.map(p => ({ ...p, x: p.x * k, y: p.y * k, z: p.z * k, r: p.r * k, tx: p.tx * k, ty: p.ty * k, tz: p.tz * k })) } : {}),
     ...(lv.rails ? { rails: lv.rails.map(r => ({ ...r, speed: r.speed * 1.25, pts: r.pts.map((p): [number, number, number] => [p[0] * k, p[1] * k, p[2] * k]) })) } : {}),

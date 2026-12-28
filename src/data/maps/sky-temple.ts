@@ -2,7 +2,8 @@
 // Shape of the ground: sky-temple-layout.ts. This file adds the solids, breakable structures, props and spawns.
 // The scenery (src/render/world/architecture.ts) reads the same lists (ROOFS, COLUMNS, STYLE ...), so a visible
 // surface and its collider always agree. Pure numbers and dmath only.
-import { HILL, heightAt, SIZE, TERRACE } from './sky-temple-layout'
+import { HILL, heightAt, POND, SIZE, TERRACE } from './sky-temple-layout'
+import { CRYSTAL, GORGE, VOLCANO } from './isles'
 import { makeObb, type Heightfield, type Obb } from '../../sim/physics/geom'
 import { atan2, cos, sin } from '../../sim/dmath'
 import type { Level, StructDef } from '../../sim/level/greybox'
@@ -286,6 +287,15 @@ const MASS: Record<string, [number, number]> = {
   terrace: [62, 3.2], podium: [52, 2.6], dais: [30, 2.2], towerbase: [64, 1.9], platform: [46, 2.1], cliff: [95, 3.4], boulder: [60, 3], mastfoot: [44, 3], anvil: [70, 2.4], ford: [56, 2.4], crucible: [70, 3], float: [80, 9], icefloat: [60, 9],
 }
 const SOLO: Record<string, number> = { lantern: 9, lowwall: 22, capwall: 48, rail: 26, cheek: 40 }
+/** blocks of wood: they can burn down */
+const BURNS = /^(scaffold|fallen trunk|trunk|bamboo)/
+/** Where the elements are at home: the pond, the river in the gorge, the snow and the frozen lake, the volcano. */
+const wells = (): NonNullable<LevelLiving['wells']> => [
+  { el: 2, x: POND.x, y: heightAt(POND.x, POND.z) + POND.depth, z: POND.z, r: 8 },
+  { el: 2, x: GORGE.x, y: heightAt(GORGE.x, GORGE.z), z: GORGE.z, r: 7 },
+  { el: 2, x: CRYSTAL.x, y: CRYSTAL.y, z: CRYSTAL.z, r: 24 },
+  { el: 1, x: VOLCANO.x, y: heightAt(VOLCANO.x + 6, VOLCANO.z), z: VOLCANO.z, r: 7 },
+]
 const MARKS: Landmarks['marks'] = [
   { name: 'hall', keep: 0.6, above: ['hall top'] },
   { name: 'hall top', keep: 0, above: [] },
@@ -431,22 +441,22 @@ export function buildSkyTemple(): Level {
     now = null
   }
   for (const c of COLUMNS) {
-    now = { mark: c.mark ? mark(c.mark) : markOf(c.region, c.x, c.y0, c.z), hp: 14 + c.r * 70, support: true }
+    now = { mark: c.mark ? mark(c.mark) : markOf(c.region, c.x, c.y0, c.z), hp: 14 + c.r * 70, support: true, wood: true }
     box('none', c.x, (c.y0 + c.y1) / 2, c.z, c.r * 0.92, (c.y1 - c.y0) / 2, c.r * 0.92)
   }
   for (const w of WALLS) {
     const a = w.axis === 'x'
-    now = { mark: w.mark ? mark(w.mark) : markOf(w.region, w.x, w.y0, w.z), hp: w.window ? 26 : 45, support: true }
+    now = { mark: w.mark ? mark(w.mark) : markOf(w.region, w.x, w.y0, w.z), hp: w.window ? 26 : 45, support: true, wood: true }
     box('none', w.x, (w.y0 + w.y1) / 2, w.z, a ? w.len / 2 : w.t, (w.y1 - w.y0) / 2, a ? w.t : w.len / 2)
   }
   for (const s of STOREYS) {
-    now = { mark: s.mark ? mark(s.mark) : markOf(s.region, s.x, s.y0, s.z), hp: s.hx > 5 ? 110 : 60, support: true }
+    now = { mark: s.mark ? mark(s.mark) : markOf(s.region, s.x, s.y0, s.z), hp: s.hx > 5 ? 110 : 60, support: true, wood: true }
     box('none', s.x, (s.y0 + s.y1) / 2, s.z, s.hx, (s.y1 - s.y0) / 2, s.hz)
   }
 
   // --- roofs: strips of slabs that follow the curve
   for (const r of ROOFS) {
-    now = { mark: r.mark ? mark(r.mark) : markOf(r.region, r.x, r.y, r.z), hp: r.hx > 8 ? 48 : 30, support: false }
+    now = { mark: r.mark ? mark(r.mark) : markOf(r.region, r.x, r.y, r.z), hp: r.hx > 8 ? 48 : 30, support: false, wood: true }
     const zr = r.ix >= r.iz // the ridge (or the long side) runs along x
     const at = (a: number, b: number, t: number): number => a + (b - a) * t
     for (let k = 0; k < r.strips; k++) {
@@ -499,7 +509,7 @@ export function buildSkyTemple(): Level {
     const B = BRIDGE
     now = { mark: mark('bridge'), hp: 30, support: true }
     for (let k = 0; k < B.n; k++) {
-      now = { mark: mark('bridge'), hp: 30, support: true }
+      now = { mark: mark('bridge'), hp: 30, support: true, wood: true }
       const u0 = -1 + (2 * k) / B.n
       const u1 = -1 + (2 * (k + 1)) / B.n
       const x0 = B.x + u0 * B.half
@@ -508,14 +518,14 @@ export function buildSkyTemple(): Level {
       const y1 = bridgeY(u1)
       if (u1 <= 0.001) slab('none', B.x, B.z, -H90, -(x0 - B.x), y0, -(x1 - B.x), y1, B.w, 0.3)
       else slab('none', B.x, B.z, H90, x1 - B.x, y1, x0 - B.x, y0, B.w, 0.3)
-      now = { mark: mark('bridge'), hp: 9, support: false }
+      now = { mark: mark('bridge'), hp: 9, support: false, wood: true }
       for (const s of [-1, 1]) box('none', (x0 + x1) / 2, (y0 + y1) / 2 + 0.4, B.z + s * (B.w - 0.05), (x1 - x0) / 2, 0.45, 0.07)
     }
   }
 
   // --- outer islands: single blocks, and the bridges between the islands
   for (const q of BLOCKS) {
-    now = q.hp > 0 ? { mark: mark(q.mark ?? `${q.style} ${obbs.length}`), hp: q.hp, support: !q.free } : null
+    now = q.hp > 0 ? { mark: mark(q.mark ?? `${q.style} ${obbs.length}`), hp: q.hp, support: !q.free, ...(BURNS.test(q.mark ?? q.style) ? { wood: true } : {}) } : null
     box(q.style, q.x, q.y, q.z, q.hx, q.hy, q.hz, q.yaw ?? 0, q.pitch ?? 0)
   }
   SPANS.forEach((q, i) => {
@@ -525,11 +535,11 @@ export function buildSkyTemple(): Level {
     for (let k = 0; k < q.n; k++) {
       const p0 = spanAt(q, k / q.n)
       const p1 = spanAt(q, (k + 1) / q.n)
-      now = { mark: m, hp: 34, support: true }
+      now = { mark: m, hp: 34, support: true, wood: true }
       // the slab runs along the bridge: its low or high end first, both work
       slab('none', q.a[0], q.a[2], yaw, ((k + 1) / q.n) * len, p1[1], (k / q.n) * len, p0[1], q.w, 0.28)
       const y = (p0[1] + p1[1]) / 2 + 0.42
-      now = { mark: m, hp: 9, support: false }
+      now = { mark: m, hp: 9, support: false, wood: true }
       const nx = cos(yaw), nz = -sin(yaw)
       for (const s of [-1, 1]) box('none', (p0[0] + p1[0]) / 2 + nx * s * (q.w - 0.05), y, (p0[2] + p1[2]) / 2 + nz * s * (q.w - 0.05), 0.07, 0.42, len / q.n / 2, yaw)
     }
@@ -551,7 +561,7 @@ export function buildSkyTemple(): Level {
     geo: { hf, obbs },
     spawns: [s(0, 11), s(5, 11), s(-5, 11), s(10, 11), s(0, -11), s(5, -11), s(-5, -11), s(10, -11)],
     labels: [],
-    living: { hazards, props: props(), walls: [] },
+    living: { hazards, props: props(), walls: [], wells: wells() },
     pads: PADS,
     rails: RAILS,
     nav: NAV,

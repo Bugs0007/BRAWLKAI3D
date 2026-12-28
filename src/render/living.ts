@@ -43,14 +43,14 @@ export class LivingView {
   }
 
   onEvents(events: readonly SimEvent[]): void {
-    for (const e of events) if (e.kind === 'break' || e.kind === 'crater') this.queue.push(e)
+    for (const e of events) if (e.kind === 'break' || e.kind === 'crater' || e.kind === 'draw') this.queue.push(e)
   }
 
   update(world: World, dt: number, _camQ?: THREE.Quaternion): void {
     const lv = world.level.living
     for (const e of this.queue) {
       if (e.kind === 'crater') this.rebuildTerrain(world)
-      this.fx.event(e)
+      this.fx.event(e, world)
     }
     this.queue.length = 0
     this.fx.update(world, dt)

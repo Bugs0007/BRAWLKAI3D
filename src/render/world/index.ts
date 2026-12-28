@@ -77,6 +77,10 @@ export function buildWorldView(o: Omit<WorldCtx, 'live' | 'level'>): WorldView {
       gustsOf(real, gusts)
       Boom.current?.gusts(gusts, k)
       chunkView()?.push(gusts)
+      for (const q of events) if (q.kind === 'draw' && q.el === 3) {
+        const f = real.fighters[q.f]
+        if (f) chunkView()?.gather(q.x, q.y, q.z, 5, f.pos.x, f.pos.y + 1, f.pos.z)
+      }
       if (solid !== real.living.solid) {
         solid = real.living.solid
         for (const b of Breaks.all) b.reset()

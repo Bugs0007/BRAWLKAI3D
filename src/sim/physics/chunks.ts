@@ -530,7 +530,7 @@ export function worldHit(w: World, x: number, y: number, z: number, r: number, d
   return res
 }
 
-const FIRE_T = 192 // 3.2 s of burning breaks a wood chunk
+const FIRE_T = 480 // 8 s of burning breaks a wood chunk
 function stepBurn(w: World): void {
   const p = w.phys
   const fires = w.living.fires

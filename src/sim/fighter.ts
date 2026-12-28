@@ -75,6 +75,10 @@ export type Fighter = {
   rideY: number // ice surf / earth ramp: height of the road under the feet
   jumpY: number // take-off height of the current jump (minimum jump height)
   airTopY: number
+  jam: number // ticks that he is in the air and does not get away: he hangs in a gap of a cliff
+  jamX: number
+  jamY: number
+  jamZ: number
   ledgeX: number
   ledgeZ: number
   ledgeTop: number
@@ -124,6 +128,7 @@ export type Fighter = {
   chT: number[] // ticks to the next charge
   cast: number // slot + 1 while casting, else 0
   castT: number
+  nat: number // what he took out of the world for this cast, 0..1 (abilities/nature.ts)
   castI: number // pattern index, -1 = windup
   castP: number // ticks in the pattern
   castK: number // charge ticks held
@@ -323,6 +328,10 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     rideY: spawn.y,
     jumpY: spawn.y,
     airTopY: spawn.y,
+    jam: 0,
+    jamX: 0,
+    jamY: 0,
+    jamZ: 0,
     ledgeX: 0,
     ledgeZ: 0,
     ledgeTop: 0,
@@ -373,6 +382,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     chT: [0, 0, 0, 0, 0, 0, 0, 0],
     cast: 0,
     castT: 0,
+    nat: 0,
     castI: -1,
     castP: 0,
     castK: 0,

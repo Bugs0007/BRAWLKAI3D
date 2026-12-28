@@ -83,18 +83,20 @@ function joints(s: Joints) {
   const open = s.open ?? [56, 34, 16], shut = s.shut ?? [62, 34, -62], back = s.back ?? [30, 8, 20], tuck = s.tuck ?? [52, 26, 24]
   const beat = s.beat ?? 34
 
+  let tilt = 0
   /** where the three parts are now. Entry 3 = the end of the hand */
   const solve = (f: FormState): void => {
-    const o = clamp(f.open, -0.1, 1.15), b = f.beat * clamp(f.open, 0, 1), lag = f.beatV * clamp(f.open, 0, 1)
-    // up again: the wrist drops and the wing gets narrow. Down: it is wide
-    const fold = clamp(lag, 0, 1), k0 = size * mix(0.86, 1.1, clamp(f.open, 0, 1))
+    tilt = f.tilt * f.flat
+    const o = clamp(f.open, -0.1, 1.15), b = f.beat * clamp(f.open, 0, 1), lag = f.beatV * clamp(f.open, 0, 1), fl = f.flat
+    // up again: the wrist drops and the wing gets narrow. Down: it is wide. (In the flight b = 1 is down, on the floor it is the front.)
+    const fold = clamp(lag * (1 - 2 * Math.min(1, fl * 2)), 0, 1), k0 = size * mix(0.86, 1.1, clamp(f.open, 0, 1))
     let x = 0, y = 0, z = 0
     for (let i = 0; i < 3; i++) {
       const F = frames[i]!
       F.p.set(x, y, z)
-      F.a = mix(shut[i]!, open[i]!, o) + b * [12, 6, 2][i]! + [6, -9, -13][i]! * fold - lag * [0, 4, 10][i]!
+      F.a = mix(shut[i]!, mix(open[i]!, open[i]! * 0.28 - [0, 5, 14][i]!, fl), o) + b * [12, 6, 2][i]! * (1 - fl) + [6, -9, -13][i]! * fold - lag * [0, 4, 10][i]!
       // the beat goes to the front and to the back: the shoulder first, the hand last
-      F.y = mix(tuck[i]!, back[i]!, o) - b * beat * [1, 0.95, 0.8][i]! + lag * beat * [0, 0.25, 0.7][i]!
+      F.y = mix(tuck[i]!, mix(back[i]!, [14, 12, 10][i]!, fl), o) - b * beat * (1 + 0.4 * fl) * [1, 0.95, 0.8][i]! + lag * beat * [0, 0.25, 0.7][i]! * (1 + 0.5 * fl)
       F.q.setFromAxisAngle(Y, -F.y * D).multiply(q.setFromAxisAngle(Z, F.a * D))
       v.set(arm[i]! * k0, 0, 0).applyQuaternion(F.q)
       x += v.x
@@ -112,6 +114,12 @@ function joints(s: Joints) {
     o.q.setFromAxisAngle(Y, -F.y * D).multiply(q.setFromAxisAngle(Z, a * D)).multiply(q.setFromAxisAngle(Y, -cup * D))
     v.set(0, 0, up * k0).applyQuaternion(o.q)
     o.p.add(v)
+    // in the flight the wing lies on the air like the wing of a bird: its broad side looks down, so the beat goes up and down
+    if (tilt !== 0) {
+      q.setFromAxisAngle(X, tilt)
+      o.p.applyQuaternion(q)
+      o.q.premultiply(q)
+    }
     o.s.setScalar(k0)
     if (side < 0) {
       o.p.x *= -1
@@ -259,4 +267,3 @@ export function finWing(k: Kit, s: FinSpec): void {
     }
   }
 }
-void X

@@ -69,7 +69,7 @@ it('a melee heavy throws the enemy more than 8 m', () => {
 })
 
 describe('dragons', () => {
-  const D = { elem: 1, tint: 0xff0000, life: 300, speed: 17, r: 1.5, dmg: 9, tail: 3, kb: 5, up: 4, stun: 0.3, burn: 0, slow: 0, explode: 6, boom: 22, crater: 0 }
+  const D = { lv: 0, elem: 1, tint: 0xff0000, life: 300, speed: 17, r: 1.5, dmg: 9, tail: 3, kb: 5, up: 4, stun: 0.3, burn: 0, slow: 0, explode: 6, boom: 22, crater: 0 }
   it('two enemy dragons meet, wind around each other and explode together', () => {
     const w = duel(0)
     w.fighters[1]!.pos.z -= 14

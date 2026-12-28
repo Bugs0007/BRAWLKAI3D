@@ -170,7 +170,7 @@ export class ChunkView {
   private spins: (Spin | undefined)[] = []
   private chips: Chip[] = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), ax: new THREE.Vector3(1, 0, 0), w: 0, s: 0, shape: 0, life: 0, r: 1, g: 1, b: 1 }))
   private chipHead = 0
-  private heap: { /** 3: a piece of a roof, timber with its tiles */ shape: 0 | 1 | 2 | 3; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number; /** the way up when it lies: it leans on other parts */ up?: THREE.Vector3; /** it flies (a storm took it, or its floor is gone) */ v?: { x: number; y: number; z: number; ax: THREE.Vector3; w: number } }[] = []
+  private heap: { /** 3: a piece of a roof, timber with its tiles */ shape: 0 | 1 | 2 | 3; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number; /** the way up when it lies: it leans on other parts */ up?: THREE.Vector3; /** it flies (a storm took it, or its floor is gone) */ v?: { x: number; y: number; z: number; ax: THREE.Vector3; w: number; /** seconds until it has reached the fighter who called it */ end?: number } }[] = []
   private heapLook = 0
   private heapHead = 0
   private heapNew = false
@@ -356,6 +356,17 @@ export class ChunkView {
     }
   }
 
+  /** Boulder calls the stones that lie there: they fly to him and are gone. */
+  gather(x: number, y: number, z: number, r: number, tx: number, ty: number, tz: number): void {
+    let n = 0
+    for (const q of this.heap) {
+      if (q.y < -90 || q.v?.end !== undefined || Math.abs(q.y - y) > 5 || (q.x - x) ** 2 + (q.z - z) ** 2 > r * r) continue
+      const T = 0.3 + Math.hypot(tx - q.x, tz - q.z) * 0.03 + Math.random() * 0.2
+      q.v = { x: (tx - q.x) / T, y: (ty - q.y) / T, z: (tz - q.z) / T, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 8 + Math.random() * 8, end: T }
+      if (++n > 80) return
+    }
+  }
+
   /** Rubble that lies: a storm picks it up, and it falls when its floor is gone. */
   private readonly air = { x: 0, y: 0, z: 0 }
   private stir(world: World, dt: number): boolean {
@@ -389,7 +400,20 @@ export class ChunkView {
       const v = q.v
       if (!v) continue
       any = true
-      v.y -= 14 * dt
+      if (v.end !== undefined) {
+        v.end -= dt
+        q.x += v.x * dt
+        q.y += v.y * dt
+        q.z += v.z * dt
+        q.q.premultiply(this.q.setFromAxisAngle(v.ax, v.w * dt))
+        if (v.end <= 0) {
+          q.hx = q.hy = q.hz = 0.0001
+          q.y = -99
+          delete q.v
+        }
+        continue
+      }
+      v.y -= 17 * dt
       q.x += v.x * dt
       q.y += v.y * dt
       q.z += v.z * dt

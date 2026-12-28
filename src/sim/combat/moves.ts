@@ -14,6 +14,7 @@ import { combat as C, heroCombat, ticks } from './tuning'
 import { heroDef } from '../../data/heroes'
 import { MOVE_KINDS, baseOf, moveOf, tk, type Hit, type Move, type MoveKind, type MoveSet } from '../../data/heroes/moves'
 import { hurtWorld } from '../level/living'
+import { meleeForce } from '../level/force'
 import { deal, alive } from './combat'
 import { FROM, tally } from './tally'
 import { lockOn } from '../abilities/engine'
@@ -377,7 +378,8 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
       const cp = hitCapsule(f, h, ts)
       const ev = w.events.length
       const rocky = heroDef(f.hero).rocks === true
-      hurtWorld(w, cp.b[0], cp.b[1], cp.b[2], Math.max(0.6, h.r + 0.3), h.damage * hc.damage, rocky ? 3 : 0)
+      const blow = meleeForce(f, kind === 'heavy')
+      hurtWorld(w, cp.b[0], cp.b[1], cp.b[2], Math.max(0.6, h.r + 0.3), h.damage * hc.damage * blow.k, rocky ? 3 : 0, false, blow.force + (rocky ? 0.3 : 0))
       if (rocky && !f.clone) {
         let broke = 0
         for (let q = ev; q < w.events.length; q++) if (w.events[q]!.kind === 'solid' || w.events[q]!.kind === 'shatter') broke++

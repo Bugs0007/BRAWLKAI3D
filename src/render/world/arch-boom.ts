@@ -2,13 +2,14 @@
 // and wall panel. Each piece belongs to one breakable box of the sim (Level.landmarks). When that box breaks, its pieces become
 // parts of large bodies (ruin.ts): a slab of a wall, half a roof. The vertex shader moves them. Reads the sim only.
 import * as THREE from 'three/webgpu'
-import { attribute, cos, cross, Fn, If, int, ivec2, max, normalLocal, sin, smoothstep, textureLoad, uniform } from 'three/tsl'
+import { attribute, cos, cross, Fn, If, int, ivec2, max, normalLocal, sin, float, smoothstep, textureLoad, uniform, varyingProperty } from 'three/tsl'
 import type { SimEvent } from '../../sim/events'
 import { boxGap } from '../../sim/level/landmarks'
 import { terrainAt, type Obb } from '../../sim/physics/geom'
 import type { World } from '../../sim/world'
 import type { N } from './nature-tsl'
-import { BT, G, Ruin, type Piece } from './ruin'
+import { BT, BURN, burns, G, Ruin, type Piece } from './ruin'
+import { fireSeconds } from '../../sim/level/landmarks'
 import { solidParts } from './arch-solid'
 import type { Gust } from '../../sim/physics/gust'
 
@@ -20,14 +21,29 @@ const LOOSE = 200000 // piece owner: LOOSE + index of a cell with things that st
 const CELLS = 2.4
 const LONG = 6.5 // a beam up to this length stays one piece
 
-/** Position (and normal) of a vertex in flight. p: its place in the whole building. */
-export function boomNode(p: N): N {
+/** How far this piece has burned, 0..1; below 0: it is out and stays black. Written by boomNode, read by archMaterial */
+export const vBurn = varyingProperty('float', 'vBurn') as unknown as N
+
+/** Position (and normal) of a vertex in flight. p: its place in the whole building. char: this material shows the fire. */
+export function boomNode(p: N, char = false): N {
   const b = Boom.current
   if (!b) return p
   return Fn(() => {
     const id = int((attribute('piece', 'float') as N).add(0.5)) as N
-    const own = (textureLoad(b.ruin.ownerTex, ivec2(id.mod(W), id.div(W))) as N).x.toVar() as N
-    const at = p.toVar() as N, nor = (normalLocal as N).toVar() as N
+    const two = (textureLoad(b.ruin.ownerTex, ivec2(id.mod(W), id.div(W))) as N).toVar() as N, own = two.x as N
+    const at = p.toVar() as N, burn = float(0).toVar() as N
+    If(two.y.greaterThan(0), () => {
+      // wood that burns: at the end the piece shrinks and sinks, that is ash
+      burn.assign(b.time.sub(two.y).div(BURN).clamp(0.0001, 1))
+      const mid = (textureLoad(b.ruin.midTex, ivec2(id.mod(W), id.div(W))) as N).toVar() as N
+      const left = smoothstep(0.66, 1, burn.add(sin(p.x.mul(7).add(p.y.mul(9)).add(p.z.mul(8))).mul(0.05))).oneMinus() as N
+      at.assign((mid.xyz as N).add((p as N).sub(mid.xyz).mul(left)))
+      at.y.subAssign(left.oneMinus().mul(mid.w).mul(0.5))
+    }).Else(() => {
+      burn.assign(two.y)
+    })
+    if (char) vBurn.assign(burn as never)
+    const nor = (normalLocal as N).toVar() as N
     // a wall that stands costs one look into a table
     If(own.greaterThan(0.5), () => {
       const row = int(own.add(0.5)) as N
@@ -42,7 +58,7 @@ export function boomNode(p: N): N {
       const turn = (x: N): N => x.mul(c).add(cross(s.xyz, x).mul(w)).add(s.xyz.mul(s.xyz.dot(x)).mul(c.oneMinus())) as N
       const size = smoothstep(e.y, e.y.add(0.35), t).oneMinus() as N
       const fall = fly.mul(fly).mul(G / 2).mul(e.x) as N
-      const from = rot(p).add(o.xyz).sub(a.xyz).toVar() as N
+      const from = rot(at).add(o.xyz).sub(a.xyz).toVar() as N
       at.assign(a.xyz.add(v.xyz.mul(fly)).add(turn(from).mul(size)))
       at.y.subAssign(fall)
       nor.assign(turn(rot(normalLocal as N)))
@@ -284,7 +300,7 @@ export class Boom {
   }
 
   /** A blow that does not break the part: pieces near it come off, more with every hit. */
-  private chipOff(i: number, x: number, y: number, z: number, left: number): void {
+  private chipOff(i: number, x: number, y: number, z: number, left: number, force: number): void {
     const list = this.byBox.get(i)
     if (!list) return
     let gone = 0
@@ -295,7 +311,34 @@ export class Boom {
       const p = this.pieces[id]!
       return { id, g: (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 }
     }).filter(q => q.g < 9).sort((a, b) => a.g - b.g)
-    this.ruin.burst(near.slice(0, n).map(q => q.id), x, y, z, 4.5, 0.9)
+    this.ruin.burst(near.slice(0, Math.min(n, force < 1 ? 3 : 40)).map(q => q.id), x, y, z, force < 1 ? 2.2 : 3.4 + Math.min(4, force * 0.4), 0.9)
+  }
+
+  /** Which pieces of a box can burn. A bamboo stem or a tree trunk is drawn with an own look: there all of it is wood. */
+  private wood = new Map<number, number[]>()
+  private woodOf(i: number): number[] {
+    let l = this.wood.get(i)
+    if (l) return l
+    const all = this.byBox.get(i) ?? []
+    l = all.filter(id => burns(this.pieces[id]!.layer) || this.pieces[id]!.layer === 11)
+    if (l.length < all.length * 0.12) l = all
+    this.wood.set(i, l)
+    return l
+  }
+  /** The fire goes from the place where it began over the whole part. sec: time until the part is gone. */
+  private burnBox(i: number, x: number, y: number, z: number, sec: number): void {
+    const far = Math.max(0.5, sec - BURN + 0.6)
+    for (const id of this.woodOf(i)) {
+      if (!this.ruin.stands(id)) continue
+      const p = this.pieces[id]!, d = Math.hypot(p.x - x, (p.y - y) * (p.y > y ? 0.55 : 1.3), p.z - z)
+      this.ruin.light(id, Math.min(far, d * 0.85 + Math.random() * 0.7))
+    }
+  }
+  /** Burned through: the wood is ash, the tiles and stones that it carried come down. */
+  private burnDown(i: number, x: number, y: number, z: number): void {
+    const ash = this.woodOf(i).filter(id => this.ruin.stands(id) && this.ruin.burnt(id) > 0.6)
+    this.ruin.toAsh(ash)
+    this.launch(i, x, y + 1, z, 0.7, 1.5)
   }
 
   /** Throw the pieces of one box. (x, y, z): the blast. power: metres per second near it. */
@@ -336,6 +379,8 @@ export class Boom {
       for (const q of this.cells) q.gone = false
       this.mass.done = true
     }
+    // flames on the floor light the wood that lies there
+    if (world.tick % 30 === 0) for (const q of world.living.fires) this.ruin.scorch(q.x, q.y + 0.3, q.z, 0.9, 2)
     // lanterns and ropes on a village building fall with it
     if (world.tick % 6 === 0) for (const q of this.yards) {
       if (q.gone || (world.phys.structs[q.i]?.chunks.length ?? 0) > q.n * 0.62) continue
@@ -353,14 +398,25 @@ export class Boom {
       if (e.kind === 'solid') {
         const b = world.geo.obbs[e.a]!
         const up = b.c.y < -500 ? 10000 : 0
-        this.launch(e.a, e.x, e.y, e.z, 8)
+        const force = e.p ?? 3
+        if (force <= 0) this.burnDown(e.a, e.x, e.y, e.z)
+        // weak: it comes off in big slabs and drops. A super: small parts, far
+        else this.launch(e.a, e.x, e.y, e.z, force < 1 ? 1.8 : force < 9 ? 3 + force * 1.25 : 9 + force * 0.6, force < 1 ? 1.9 : force < 9 ? 1.45 : 0.95)
         const big = Math.min(1, (b.half.x + b.half.y + b.half.z) / 6)
         this.smoke(b.c.x, b.c.y + up, b.c.z, 2 + Math.round(big * 5), 1.4 + big * 1.6, 0.9 + big)
         // a floating stone is drawn as one body: it bursts into rocks
         if (!this.byBox.has(e.a)) for (let k = 0; k < 12; k++) this.rubble(b.c.x + (Math.random() - 0.5) * b.half.x * 1.6, b.c.y + up + (Math.random() - 0.5) * b.half.y, b.c.z + (Math.random() - 0.5) * b.half.z * 1.6, 0.55, 5, 0.42, 0.38, 0.33)
       } else if (e.kind === 'crack') {
-        this.chipOff(e.a, e.x, e.y, e.z, Math.max(0, world.living.solid.hp[e.a]! / (lm.solids[e.a]?.hp || 1)))
+        this.chipOff(e.a, e.x, e.y, e.z, Math.max(0, world.living.solid.hp[e.a]! / (lm.solids[e.a]?.hp || 1)), e.p ?? 3)
         this.smoke(e.x, e.y, e.z, 1, 0.8, 0.6)
+      } else if (e.kind === 'ignite') this.burnBox(e.a, e.x, e.y, e.z, fireSeconds(lm.solids[e.a]?.hp ?? 30))
+      else if (e.kind === 'quench') {
+        this.ruin.quench(this.byBox.get(e.a) ?? [])
+        const b = world.geo.obbs[e.a]!
+        for (let k = 0; k < 3; k++) this.smoke(b.c.x, b.c.y + k * 0.5, b.c.z, 1, 1.2, 0.5)
+      } else if (e.kind === 'draw' && e.el === 3) {
+        const f = world.fighters[e.f]
+        if (f) this.ruin.gather(e.x, e.y, e.z, 4.2, f.pos.x, f.pos.y + 0.7, f.pos.z, 30)
       } else if (e.kind === 'demolish') {
         this.startLean(e, world)
         const q = this.lean
@@ -374,6 +430,23 @@ export class Boom {
           // dust shoots out of the joints when it starts to lean
           if (k++ % 2 === 0) this.smoke(b.c.x, y - b.half.y * 0.6, b.c.z, 2, 1.7, 0.9)
         })
+        // signs, plaques and lamps that hang on nothing of their own go with the house
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
+        lm.solids.forEach((s, i) => {
+          if (!s || s.mark !== e.a) return
+          const b = world.geo.obbs[i]!, up = b.c.y < -500 ? 10000 : 0
+          x0 = Math.min(x0, b.min.x)
+          x1 = Math.max(x1, b.max.x)
+          y0 = Math.min(y0, b.min.y + up)
+          y1 = Math.max(y1, b.max.y + up)
+          z0 = Math.min(z0, b.min.z)
+          z1 = Math.max(z1, b.max.z)
+        })
+        this.cells.forEach((c, i) => {
+          if (c.gone || c.x < x0 - 0.8 || c.x > x1 + 0.8 || c.z < z0 - 0.8 || c.z > z1 + 0.8 || c.y < y0 + 1 || c.y > y1 + 1.5) return
+          c.gone = true
+          ids.push(...(this.byBox.get(LOOSE + i) ?? []))
+        })
         this.ruin.collapse(ids, e.x, e.y, e.z, { ...q })
         if (this.mass.done) Object.assign(this.mass, { sum: 0, x: 0, y: 0, z: 0, done: false, all: 0 })
         this.mass.all += Math.min(3, ids.length / 260)
@@ -384,9 +457,10 @@ export class Boom {
   /** The abilities and the fighters throw the parts that lie there. k: the world of the fight is k times larger than this one. */
   gusts(list: readonly Gust[], k: number): void {
     for (const g of list) {
-      const n = this.ruin.stir(g.x / k, g.y / k, g.z / k, g.r / k, g.vx / k, g.vy / k, g.vz / k, g.out / k, g.most)
+      const n = this.ruin.stir(g.x / k, g.y / k, g.z / k, g.r / k, g.vx / k, g.vy / k, g.vz / k, g.out / k, g.most, g.force)
+      if (g.elem === 1 && g.force > 1.4 && Math.random() < 0.3) this.ruin.scorch(g.x / k, g.y / k, g.z / k, (g.r / k) * 0.9, 6)
       // dust jumps up where something was thrown
-      if (n > 0 && Math.random() < 0.25) this.smoke(g.x / k, g.y / k, g.z / k, 1, 0.8 + Math.min(1.2, n * 0.12), 0.9)
+      if (n > 0 && (n > 12 || Math.random() < 0.25)) for (let q = Math.min(5, 1 + n / 30); q > 0; q--) this.smoke(g.x / k, g.y / k, g.z / k, 1, 0.8 + Math.min(1.2, n * 0.12), 0.9)
     }
   }
 

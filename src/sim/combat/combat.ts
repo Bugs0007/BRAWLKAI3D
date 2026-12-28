@@ -11,6 +11,7 @@ import { terrainAt, raycast } from '../physics/geom'
 import type { World } from '../world'
 import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
+import { meleeForce } from '../level/force'
 import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
 import { blowAway, CRIT, rollCrit } from './crit'
 import { duelSpot } from '../level/nav'
@@ -286,7 +287,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
 function hitMelee(w: World, f: Fighter, yaw: number, s: (typeof C.light)[number], hc: ReturnType<typeof heroCombat>): void {
   const [fx, fz] = fwd(yaw)
   const reach = s.reach * hc.reach + reachAdd(f) + C.target_radius
-  if (f.actT === Math.round(ticks(s.startup) / hc.attack_speed)) hurtWorld(w, f.pos.x + fx * reach * 0.6, f.pos.y + 1, f.pos.z + fz * reach * 0.6, 0.8, s.damage * hc.damage, 0)
+  if (f.actT === Math.round(ticks(s.startup) / hc.attack_speed)) hurtWorld(w, f.pos.x + fx * reach * 0.6, f.pos.y + 1, f.pos.z + fz * reach * 0.6, 0.8, s.damage * hc.damage * meleeForce(f, false).k, 0, false, meleeForce(f, false).force)
   for (const t of w.fighters) {
     if (t === f || t.team === f.team || !alive(t) || t.invuln > 0 || f.hitMask & (1 << t.id)) continue
     const dx = t.pos.x - f.pos.x

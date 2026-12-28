@@ -71,6 +71,10 @@ export type FormState = {
   beat: number
   /** how fast the beat goes now, for feathers that lag */
   beatV: number
+  /** 0: the wings stand behind him like a cloak. 1: they lie on the air, broad side down */
+  flat: number
+  /** how far they must turn about the line of the shoulders for that, radians (from the lean of the body) */
+  tilt: number
 }
 /** The part of a piece that `move` may change. Reset before every frame. */
 export type Live = { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }
@@ -829,7 +833,7 @@ const pop = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.9 * (x - 1) 
 
 export class FormLook {
   level = 0
-  readonly state: FormState = { dt: 0, t: Math.random() * 9, level: 0, air: 0, fly: 0, run: 0, hit: 0, guard: 0, wind: 0, vy: 0, open: 0, beat: 0, beatV: 0 }
+  readonly state: FormState = { dt: 0, t: Math.random() * 9, level: 0, air: 0, fly: 0, run: 0, hit: 0, guard: 0, wind: 0, vy: 0, open: 0, beat: 0, beatV: 0, flat: 0, tilt: -1.3 }
   private readonly kit: Kit
   private readonly slots = new Slots()
   private readonly solid: THREE.SkinnedMesh
@@ -956,6 +960,7 @@ export class FormLook {
     this.phase += dt * rate * Math.PI * 2
     const amp = mix(0.12, mix(0.95, 0.55, s.run), s.fly) * clamp(s.open, 0.15, 1)
     const b = (Math.sin(this.phase) + 0.25 * Math.sin(this.phase * 2 + 0.6)) * amp - s.hit * (1 - s.fly) * 0.35
+    s.flat += (clamp(s.fly * 0.9 + s.air * (1 - s.fly) * 0.25, 0, 0.9) - s.flat) * near(dt, 6)
     s.beatV = dt > 0 ? clamp((b - s.beat) / dt / 9, -1, 1) : 0
     s.beat = b
     this.heat *= Math.exp(-dt * 5.5)
@@ -989,6 +994,14 @@ export class FormLook {
     const world = this.actor.mount.matrixWorld
     let busy = false
     inv.copy(world).invert()
+    {
+      // which way is up for his back? Upright: a quarter turn. He lies on the air: none
+      this.actor.joint(BI.spine_03!, J)
+      L.multiplyMatrices(world, J)
+      const e = L.elements, l = Math.hypot(e[4]!, e[5]!, e[6]!) || 1
+      const to = clamp(Math.atan2(-e[5]! / l, e[9]! / l), -1.75, 0.35)
+      s.tilt += (to - s.tilt) * near(dt, 12)
+    }
     for (let i = 0; i < pieces.length; i++) {
       const p = pieces[i]!
       const sh = this.shards[i]

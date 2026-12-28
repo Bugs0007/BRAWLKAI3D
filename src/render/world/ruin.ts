@@ -7,7 +7,13 @@ import * as THREE from 'three/webgpu'
 export const BODIES = 6144
 /** texels of a body: middle + start, speed + time of landing, axis + spin, gravity + end + -, turn of the rest pose, shift of the rest pose */
 export const BT = 6
-export const G = 15 // a little faster than real, it reads better from far away
+export const G = 17 // faster than real: heavy parts come down hard, and it reads better from far away
+/** seconds that one piece of wood burns until it is ash */
+export const BURN = 6.5
+/** tonnes for a cubic metre, by layer of arch-tex.ts: paint, wood, plank, plaster, block, stone, tile, brick, cloth, crack, gold, glow */
+const DENSE = [0.65, 0.65, 0.6, 1.3, 2.3, 2.4, 1.9, 1.8, 0.08, 2, 3, 0.3]
+/** layers that burn. Glow is paper in a window, but also crystal: it burns only together with wood */
+export const burns = (layer: number): boolean => layer <= 2 || layer === 8
 const NEVER = 1e7
 
 /** hx, hy, hz: half size. r: the largest of them. flat: a thin cut of a big surface */
@@ -35,6 +41,8 @@ type Body = {
   /** what it gets when it comes loose */
   kick: THREE.Vector3 | null
   main: boolean
+  /** tonnes */
+  mass: number
 }
 
 export type RuinHost = {
@@ -52,6 +60,17 @@ const UP = new THREE.Vector3(0, 1, 0)
 export class Ruin {
   /** which body a piece belongs to (0: it stands) */
   readonly owner: Float32Array
+  /** when a piece began to burn, 0: no fire, below 0: it burned and is out (how black) */
+  readonly fire: Float32Array
+  private pix: Float32Array
+  /** pieces that burn now, for the flames */
+  readonly hot: number[] = []
+  /** ash that falls: read and cleared by the effects */
+  readonly ash: { x: number; y: number; z: number; r: number }[] = []
+  readonly midTex: THREE.DataTexture
+  private mids: Float32Array
+  private dirtyMid = false
+  private hotAt = 0
   readonly ownerTex: THREE.DataTexture
   readonly table = new Float32Array(BODIES * BT * 4)
   readonly tableTex: THREE.DataTexture
@@ -71,9 +90,13 @@ export class Ruin {
 
   constructor(private pieces: Piece[], width: number, rows: number, private host: RuinHost) {
     this.owner = new Float32Array(width * rows)
-    this.ownerTex = new THREE.DataTexture(this.owner, width, rows, THREE.RedFormat, THREE.FloatType)
+    this.fire = new Float32Array(width * rows)
+    this.pix = new Float32Array(width * rows * 2)
+    this.mids = new Float32Array(width * rows * 4)
+    this.ownerTex = new THREE.DataTexture(this.pix, width, rows, THREE.RGFormat, THREE.FloatType)
+    this.midTex = new THREE.DataTexture(this.mids, width, rows, THREE.RGBAFormat, THREE.FloatType)
     this.tableTex = new THREE.DataTexture(this.table, BT * 64, BODIES / 64, THREE.RGBAFormat, THREE.FloatType)
-    for (const t of [this.ownerTex, this.tableTex]) {
+    for (const t of [this.ownerTex, this.tableTex, this.midTex]) {
       t.minFilter = t.magFilter = THREE.NearestFilter
       t.needsUpdate = true
     }
@@ -85,6 +108,9 @@ export class Ruin {
 
   clear(): void {
     this.owner.fill(0)
+    this.fire.fill(0)
+    this.pix.fill(0)
+    this.hot.length = this.ash.length = 0
     this.bodies.length = this.free.length = this.lying.length = this.embers.length = 0
     this.next = 1
     this.moving.clear()
@@ -107,9 +133,13 @@ export class Ruin {
     return this.free.pop() ?? 0
   }
 
+  private own(id: number, v: number): void {
+    this.owner[id] = this.pix[id * 2] = v
+    this.dirtyOwner = true
+  }
   private vanish(o: Body): void {
     // its pieces go to a body that is not drawn: number 0 of the table stands for "whole", so they get an own hidden one
-    for (const id of o.ids) this.owner[id] = -1
+    for (const id of o.ids) this.own(id, -1)
     this.bodies[o.slot] = undefined
     this.free.push(o.slot)
     this.dirtyOwner = true
@@ -124,11 +154,18 @@ export class Ruin {
       const p = this.pieces[id]!
       lo.set(Math.min(lo.x, p.x - p.hx), Math.min(lo.y, p.y - p.hy), Math.min(lo.z, p.z - p.hz))
       hi.set(Math.max(hi.x, p.x + p.hx), Math.max(hi.y, p.y + p.hy), Math.max(hi.z, p.z + p.hz))
-      this.owner[id] = slot
+      this.own(id, slot)
     }
     const mid = new THREE.Vector3().addVectors(lo, hi).multiplyScalar(0.5), half = new THREE.Vector3().subVectors(hi, lo).multiplyScalar(0.5)
     const q = from ? from.q.clone() : new THREE.Quaternion(), off = from ? from.off.clone() : new THREE.Vector3()
-    const o: Body = { slot, ids, q, off, mid, half, c: mid.clone().applyQuaternion(q).add(off), v: new THREE.Vector3(), axis: UP.clone(), spin: 0, g: 1, start: this.now, land: 1, state: 'fly', gen: from ? from.gen + 1 : 0, kick: null, main: from?.main ?? false }
+    const o: Body = { slot, ids, q, off, mid, half, c: mid.clone().applyQuaternion(q).add(off), v: new THREE.Vector3(), axis: UP.clone(), spin: 0, g: 1, start: this.now, land: 1, state: 'fly', gen: from ? from.gen + 1 : 0, kick: null, main: from?.main ?? false, mass: 0 }
+    let den = 0, sum = 0
+    for (const id of ids) {
+      const p = this.pieces[id]!, k = Math.max(p.hx * p.hy, p.hy * p.hz, p.hx * p.hz) + 0.01
+      den += (DENSE[p.layer] ?? 1.5) * k
+      sum += k
+    }
+    o.mass = Math.min(9, half.x * half.y * half.z * 8 * 0.45 * (den / sum))
     this.bodies[slot] = o
     this.dirtyOwner = true
     return o
@@ -275,9 +312,9 @@ export class Ruin {
   private throw(o: Body, x: number, y: number, z: number, power: number, wait: number): void {
     a.set(o.c.x - x, o.c.y - y, o.c.z - z)
     const l = a.length() || 1, r = o.half.length()
-    const light = 1.25 - Math.min(0.75, r * 0.3)
+    const light = 1.25 - Math.min(0.95, o.mass * 0.32 + r * 0.12)
     const sp = (power * (0.3 + 0.7 / (1 + l * 0.16)) * light + 0.6) * (0.7 + R() * 0.5)
-    o.v.set((a.x / l) * sp + (R() - 0.5) * 1.6, Math.max(-0.5, (a.y / l) * sp * 0.5) + power * 0.28 * light * (0.4 + R() * 0.8), (a.z / l) * sp + (R() - 0.5) * 1.6)
+    o.v.set((a.x / l) * sp + (R() - 0.5) * 1.6, Math.max(-0.5, (a.y / l) * sp * 0.5) + power * 0.2 * light * (0.4 + R() * 0.8), (a.z / l) * sp + (R() - 0.5) * 1.6)
     this.fly(o, wait + Math.min(0.35, l * 0.02), r < 0.6 ? 1 : 0)
   }
 
@@ -329,7 +366,7 @@ export class Ruin {
     const floor = o.c.y - Math.min(o.half.x, o.half.y, o.half.z)
     if (o.gen === 0 || r > 0.8) {
       this.host.smoke(o.c.x, floor + 0.25, o.c.z, r > 1.2 ? 3 : 1, 0.9 + Math.min(2.2, r) * 0.9, 0.4 + Math.min(1, r * 0.35))
-      this.host.thump(o.c.x, floor, o.c.z, Math.min(1, r * 0.3 * Math.min(1, hit / 8)))
+      this.host.thump(o.c.x, floor, o.c.z, Math.min(1, (r * 0.2 + o.mass * 0.16) * Math.min(1, hit / 8)))
     }
     // a big part cracks when it meets the floor
     if (o.gen < 2 && o.ids.length > 3 && r > 0.75 && hit > 3.6) {
@@ -343,17 +380,17 @@ export class Ruin {
         groups.forEach((g, k) => {
           const c = this.body(g, parent)
           if (!c) return
-          const dx = c.c.x - parent.c.x, dz = c.c.z - parent.c.z, l = Math.hypot(dx, dz) || 1, away = (0.5 + R() * 1.1) * Math.min(1.6, hit * 0.13)
+          const dx = c.c.x - parent.c.x, dz = c.c.z - parent.c.z, l = Math.hypot(dx, dz) || 1, away = ((0.5 + R() * 1.1) * Math.min(1.6, hit * 0.13)) / (1 + parent.mass * 0.25)
           // the heart of it stays where it fell, the rest jumps a little and slides out
-          c.v.set((dx / l) * away + parent.v.x * 0.22, (k === 0 ? 0.05 : 0.10 + R() * 0.12) * hit, (dz / l) * away + parent.v.z * 0.22)
+          c.v.set((dx / l) * away + parent.v.x * 0.22, ((k === 0 ? 0.04 : 0.08 + R() * 0.1) * hit) / (1 + parent.mass * 0.3), (dz / l) * away + parent.v.z * 0.22)
           this.fly(c, 0)
         })
         this.crumbs(o, 1)
         return
       }
     }
-    if (hit > 5.5 && o.gen < 3 && r < 1.6) {
-      // one more small jump
+    // light parts make one more small jump, heavy parts stay where they hit
+    if (hit > 5.5 && o.gen < 3 && o.mass < 0.6) {
       o.gen = 3
       o.v.set(o.v.x * 0.35, hit * 0.13, o.v.z * 0.35)
       this.fly(o, 0)
@@ -427,27 +464,215 @@ export class Ruin {
       this.host.smoke(e.x + (R() - 0.5) * e.w * 2, e.y + 0.6, e.z + (R() - 0.5) * e.w * 2, 1, 1.5 + R(), 0.12)
       if (this.now > e.until) this.embers.splice(k, 1)
     }
+    this.stepFire()
+    if (this.dirtyMid) this.midTex.needsUpdate = true
+    this.dirtyMid = false
     if (this.dirtyOwner) this.ownerTex.needsUpdate = true
     if (this.dirtyTable) this.tableTex.needsUpdate = true
     this.dirtyOwner = this.dirtyTable = false
   }
 
-  /** Somebody fast, or a blast, goes through the parts that lie there: they fly again. most: how many at once. */
-  stir(x: number, y: number, z: number, r: number, vx: number, vy: number, vz: number, power: number, most = 10): number {
+  /**
+   * Somebody fast, or a blast, goes through the parts: they fly again. most: how many at once. force: see sim/level/force.ts.
+   * A part moves only when the force is enough for its mass. From force 2 on it also takes parts that are in the air, from 8 on it
+   * breaks the large ones, and what lies right under the blow turns to dust.
+   */
+  stir(x: number, y: number, z: number, r: number, vx: number, vy: number, vz: number, power: number, most = 10, force = 3): number {
+    let k = 0
+    const go = (o: Body): boolean => {
+      const dx = o.c.x - x, dy = o.c.y - y, dz = o.c.z - z, size = o.half.length(), reach = r + Math.min(1, size * 0.5), d2 = dx * dx + dy * dy + dz * dz
+      if (d2 > reach * reach) return false
+      const ease = force / (0.3 + 1.5 * o.mass)
+      if (ease < 0.75) {
+        // it stays, but it shudders and loses dust
+        if (force > 1.5 && R() < 0.08) this.host.smoke(o.c.x, o.c.y, o.c.z, 1, 0.7, 0.4)
+        return false
+      }
+      const d = Math.sqrt(d2), l = Math.sqrt(dx * dx + dz * dz) || 1, near = 1 - 0.5 * Math.min(1, d / reach), light = Math.min(1.25, 0.3 + 0.42 * Math.sqrt(ease)) * near
+      this.leave(o)
+      // power under 0: a storm. It pulls to its middle, turns the part around it and lifts it
+      const turn = power < 0 ? 5 * light : 0
+      const shove = (q: Body, wait: number): void => {
+        const own = 0.8 + R() * 0.45
+        q.v.set((vx * 0.7 * light + (dx / l) * power * light - (dz / l) * turn) * own, vy * light * 0.8 + (1.4 + R() * 2) * light + Math.abs(power) * (0.22 + R() * 0.3) * light, (vz * 0.7 * light + (dz / l) * power * light + (dx / l) * turn) * own)
+        q.gen = Math.min(q.gen, 1)
+        this.fly(q, wait, q.half.length() < (force >= 8 ? 1.6 : 0.7) ? 1 : 0)
+      }
+      // the shock wave needs time to get there
+      const wait = force >= 8 ? d / 42 : 0
+      if (force >= 8 && d < reach * 0.3 && size < 1 && R() < 0.5) {
+        this.crumbs(o, 1)
+        this.host.smoke(o.c.x, o.c.y, o.c.z, 1, 1.1, 0.8)
+        this.vanish(o)
+        return true
+      }
+      if (force >= 8 && size > 1.1 && o.ids.length > 3) {
+        const parts = this.split(o.ids, Math.max(0.7, size * 0.8))
+        if (parts.length > 1) {
+          const parent = { ...o }
+          this.bodies[o.slot] = undefined
+          this.free.push(o.slot)
+          for (const g of parts) {
+            const c = this.body(g, parent)
+            if (c) shove(c, wait)
+          }
+          return true
+        }
+      }
+      shove(o, wait)
+      return true
+    }
+    for (let i = this.lying.length - 1; i >= 0 && k < most; i--) {
+      const o = this.lying[i]!, dx = o.c.x - x, dz = o.c.z - z
+      if (dx * dx + dz * dz > (r + 1) * (r + 1)) continue
+      if (!go(o)) continue
+      k++
+      if (i > this.lying.length) i = this.lying.length
+    }
+    if (force >= 2 && k < most) for (const o of [...this.moving]) {
+      if (k >= most) break
+      const t = this.now - o.start
+      if (o.gen === 99 || t < (force >= 8 ? 0.05 : 0.3) || (o.state === 'lean' && force < 8)) continue
+      // where it is now
+      const s = Math.min(t, o.land), px = o.c.x + o.v.x * s, py = o.c.y + o.v.y * s - (G / 2) * o.g * s * s, pz = o.c.z + o.v.z * s
+      const mx = o.state === 'lean' ? o.mid.x : px, my = o.state === 'lean' ? o.mid.y : py, mz = o.state === 'lean' ? o.mid.z : pz
+      if ((mx - x) ** 2 + (my - y) ** 2 + (mz - z) ** 2 > (r + 0.6) ** 2 || force / (0.3 + 1.5 * o.mass) < 0.75) continue
+      this.settle(o, s)
+      o.v.y -= G * o.g * s
+      if (go(o)) k++
+      else this.fly(o, 0)
+    }
+    return k
+  }
+  /** Out of the lists: it gets a new flight, or it goes. */
+  private leave(o: Body): void {
+    this.moving.delete(o)
+    if (o.state === 'rest') {
+      const i = this.lying.indexOf(o)
+      if (i >= 0) this.lying.splice(i, 1)
+    }
+  }
+
+  /** Boulder calls the stones: they rise, fly to (tx, ty, tz) and become part of him. Returns how many. */
+  gather(x: number, y: number, z: number, r: number, tx: number, ty: number, tz: number, most: number): number {
     let k = 0
     for (let i = this.lying.length - 1; i >= 0 && k < most; i--) {
-      const o = this.lying[i]!, dx = o.c.x - x, dy = o.c.y - y, dz = o.c.z - z, reach = r + Math.min(1, o.half.length() * 0.5)
-      if (dx * dx + dy * dy + dz * dz > reach * reach) continue
-      const l = Math.sqrt(dx * dx + dz * dz) || 1, light = 1.2 / (0.6 + o.half.length())
+      const o = this.lying[i]!
+      if ((o.c.x - x) ** 2 + (o.c.z - z) ** 2 > r * r || Math.abs(o.c.y - y) > 4 || o.mass > 5) continue
       this.lying.splice(i, 1)
-      // power under 0: a storm. It pulls to its middle, turns the part around it and lifts it
-      const turn = power < 0 ? 4.5 * light : 0
-      o.v.set(vx * 0.55 * light + (dx / l) * power * light - (dz / l) * turn, vy * Math.min(1, light) + (1.6 + R() * 2) * Math.min(1.3, light) + Math.abs(power) * 0.35 * light, vz * 0.55 * light + (dz / l) * power * light + (dx / l) * turn)
-      o.gen = 1
-      this.fly(o, 0, o.half.length() < 0.7 ? 1 : 0)
+      const d = Math.hypot(tx - o.c.x, ty - o.c.y, tz - o.c.z), T = 0.34 + d * 0.035 + R() * 0.16
+      o.g = 0.5
+      o.v.set((tx - o.c.x) / T, (ty - o.c.y) / T + (G / 2) * o.g * T, (tz - o.c.z) / T)
+      o.axis.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize()
+      o.spin = (4 + R() * 5) / (0.6 + o.mass)
+      o.start = this.now + R() * 0.12
+      o.land = T
+      o.state = 'float'
+      o.gen = 99
+      this.moving.add(o)
+      this.write(o, Math.max(0.05, T - 0.33))
+      if (R() < 0.4) this.host.smoke(o.c.x, o.c.y, o.c.z, 1, 0.8, 0.5)
       k++
     }
     return k
+  }
+
+  // --- fire --------------------------------------------------------------------------------
+
+  /** A piece starts to burn after `wait` seconds. */
+  light(id: number, wait: number): void {
+    const p = this.pieces[id]!
+    if (this.fire[id]! > 0 || this.owner[id]! < 0) return
+    // out before: it goes on from there
+    const was = Math.max(0, -this.fire[id]!)
+    this.fire[id] = this.pix[id * 2 + 1] = Math.max(0.01, this.now + wait - was * BURN)
+    this.mids.set([p.x, p.y, p.z, p.r], id * 4)
+    this.hot.push(id)
+    this.dirtyOwner = this.dirtyMid = true
+  }
+  /** Water: it stays black, but it does not burn any more. */
+  quench(ids: readonly number[]): void {
+    for (const id of ids) {
+      if (this.fire[id]! <= 0) continue
+      this.fire[id] = this.pix[id * 2 + 1] = -Math.max(0.0001, Math.min(0.98, (this.now - this.fire[id]!) / BURN))
+    }
+    this.dirtyOwner = true
+  }
+  sizeOf(id: number): number {
+    return this.pieces[id]!.r
+  }
+  /** How far it has burned, 0..1 */
+  burnt(id: number): number {
+    const f = this.fire[id]!
+    return f > 0 ? Math.max(0, Math.min(1, (this.now - f) / BURN)) : -f
+  }
+  /** These pieces are ash now. */
+  toAsh(ids: readonly number[]): void {
+    for (const id of ids) {
+      const p = this.pieces[id]!
+      if (this.ash.length < 60 && R() < 0.4) this.ash.push({ x: p.x, y: p.y, z: p.z, r: p.r })
+      this.own(id, -1)
+    }
+  }
+  /** Fire touches parts of a ruin: the wood in them burns, stone and tiles do not. */
+  scorch(x: number, y: number, z: number, r: number, most: number): number {
+    let k = 0
+    for (const o of this.lying) {
+      if (k >= most) break
+      const dx = o.c.x - x, dy = o.c.y - y, dz = o.c.z - z
+      if (dx * dx + dy * dy + dz * dz > (r + 0.5) ** 2) continue
+      let some = false
+      const wood = o.ids.some(id => burns(this.pieces[id]!.layer))
+      if (!wood) continue
+      for (const id of o.ids) if ((burns(this.pieces[id]!.layer) || this.pieces[id]!.layer === 11) && this.fire[id]! <= 0) {
+        this.light(id, R() * 2)
+        some = true
+      }
+      if (some) k++
+    }
+    return k
+  }
+  /** Where a burning piece is now. */
+  where(id: number, out: THREE.Vector3): THREE.Vector3 {
+    const p = this.pieces[id]!, o = this.bodies[this.owner[id]!]
+    out.set(p.x, p.y, p.z)
+    if (!o || this.owner[id]! <= 0) return out
+    const t = Math.max(0, Math.min(this.now - o.start, o.land))
+    out.applyQuaternion(o.q).add(o.off)
+    if (o.state === 'rest') return out
+    out.sub(o.c).applyQuaternion(q1.setFromAxisAngle(o.axis, o.spin * t))
+    return out.set(out.x + o.c.x + o.v.x * t, out.y + o.c.y + o.v.y * t - (G / 2) * o.g * t * t, out.z + o.c.z + o.v.z * t)
+  }
+  private stepFire(): void {
+    if (this.hot.length === 0 || this.now < this.hotAt) return
+    this.hotAt = this.now + 0.2
+    // it goes on through a ruin: burning wood lights the wood beside it
+    if (this.lying.length > 0) for (let k = 0; k < 3 && this.hot.length < 1400; k++) {
+      const id = this.hot[Math.floor(R() * this.hot.length)]!, u = this.burnt(id)
+      if (u < 0.2 || u > 0.85) continue
+      this.where(id, a)
+      this.scorch(a.x, a.y - 0.4, a.z, 1.5, 2)
+    }
+    const done = new Set<Body>()
+    for (let k = this.hot.length - 1; k >= 0; k--) {
+      const id = this.hot[k]!, f = this.fire[id]!
+      if (f > 0 && this.owner[id]! >= 0 && this.now - f < BURN) continue
+      this.hot[k] = this.hot[this.hot.length - 1]!
+      this.hot.pop()
+      if (f <= 0 || this.owner[id]! < 0) continue
+      this.where(id, a)
+      if (this.ash.length < 60 && R() < 0.4) this.ash.push({ x: a.x, y: a.y, z: a.z, r: this.pieces[id]!.r })
+      const o = this.owner[id]! > 0 ? this.bodies[this.owner[id]!] : undefined
+      if (o) done.add(o)
+      this.own(id, -1)
+    }
+    // a body that lost all its pieces frees its place
+    for (const o of done) {
+      o.ids = o.ids.filter(id => this.owner[id]! >= 0)
+      if (o.ids.length > 0) continue
+      this.leave(o)
+      this.vanish(o)
+    }
   }
 
   /** The power of a transformation lifts what lies around. */

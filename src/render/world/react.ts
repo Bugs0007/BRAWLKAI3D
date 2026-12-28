@@ -248,11 +248,19 @@ export class Reactor {
       p.state[3] *= Math.exp(-2.6 * dt)
       if (t.fire >= 0) {
         const a = (t.fire += dt)
-        // 0-5 s burn, then bare black branches, new leaves after 30 s
-        p.state[1] = a < 5 ? Math.min(1, a / 3.6) : a < 30 ? 1 : Math.max(0, 1 - (a - 30) / 3)
-        p.state[0] = a < 30 ? clamp((a - 1.8) / 3.2, 0, 1) : Math.max(0, 1 - (a - 31) / 5)
-        if (a < 5.4) {
-          t.drop += dt * (p.bush ? 9 : 34) * h.amount * p.s * (a > 4 ? 0.5 : 1)
+        // it burns slowly: the leaves go one after the other, then the black tree stands, and a burnt trunk breaks. New leaves after 80 s
+        const T = p.bush ? 6 : 12
+        p.state[1] = a < T ? Math.min(1, a / (T * 0.75)) : a < 80 ? 1 : Math.max(0, 1 - (a - 80) / 3)
+        p.state[0] = a < 80 ? clamp((a - T * 0.3) / (T * 0.65), 0, 1) : Math.max(0, 1 - (a - 81) / 5)
+        if (a > T + 2 && a < T + 30 && !p.bush && R() < dt * 0.09) {
+          const w = R() * 6.283
+          t.hp = 0
+          t.fall = 0
+          t.fx = Math.cos(w)
+          t.fz = Math.sin(w)
+        }
+        if (a < T + 0.4) {
+          t.drop += dt * (p.bush ? 9 : 30) * h.amount * p.s * Math.min(1, a / 2) * (a > T * 0.8 ? 0.45 : 1)
           while (t.drop > 1) {
             t.drop--
             const [x, y, z] = this.spot(p)
@@ -263,7 +271,7 @@ export class Reactor {
           if (!p.pine && R() < dt * 5) this.shed(p, 2)
           h.light(p.x, p.y + p.h, p.z, FIRE.light, 60, 13)
         }
-        if (a > 36) { t.fire = -1; p.state[0] = p.state[1] = 0 }
+        if (a > 86) { t.fire = -1; p.state[0] = p.state[1] = 0 }
       }
       p.state[2] += ((t.frost > 0.25 ? 1 : 0) - p.state[2]) * Math.min(1, dt * (t.frost > 0.25 ? 4 : 0.9))
       t.frost = Math.max(0, t.frost - dt / 8)

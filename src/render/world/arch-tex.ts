@@ -1,12 +1,12 @@
 // Surface library for buildings, breakable chunks and props: one texture array (painted in code) and one material.
 // Every vertex carries a layer number, so a whole region of the map is a single draw call.
-import { boomNode } from './arch-boom'
+import { boomNode, vBurn } from './arch-boom'
 import * as THREE from 'three/webgpu'
 import { GroundMap, nz } from './nature-common'
 import { positionWorld, type N } from './nature-tsl'
 import { marks, pushV } from './react-field'
 import { reactSurface } from './react-look'
-import { abs, attribute, cross, dot, float, inverseSqrt, max, mix, normalize, normalView, normalWorldGeometry, positionLocal, positionView, positionViewDirection, select, smoothstep, step, texture, time, uv, varying, vec2, vec3 } from 'three/tsl'
+import { abs, attribute, cross, dot, float, inverseSqrt, max, mix, normalize, normalView, normalWorldGeometry, positionLocal, positionView, positionViewDirection, select, sin, smoothstep, step, texture, time, uv, varying, vec2, vec3 } from 'three/tsl'
 
 /** Texture layers. One texture repeat covers 2 m. */
 export const L = { PAINT: 0, WOOD: 1, PLANK: 2, PLASTER: 3, BLOCK: 4, STONE: 5, TILE: 6, BRICK: 7, CLOTH: 8, CRACK: 9, GOLD: 10, GLOW: 11 } as const
@@ -272,8 +272,26 @@ export function archMaterial(): THREE.MeshStandardNodeMaterial {
   still = new THREE.MeshStandardNodeMaterial()
   surface(still, { uv: uv() as unknown as V2, layer: varying(attribute<'float'>('lay', 'float')) as unknown as F, color: varying(attribute<'vec3'>('color', 'vec3')) as unknown as V3 })
   reactWalls(still)
-  still.positionNode = boomNode(positionLocal as unknown as N)
+  charred(still)
+  still.positionNode = boomNode(positionLocal as unknown as N, true)
   return still
+}
+
+/** Burning wood: a glowing front eats over it, behind the front it is black with embers in it (Ruin.fire). */
+function charred(m: THREE.MeshStandardNodeMaterial): void {
+  const p = positionWorld as N, flat = vec2(p.x.add(p.z.mul(0.8)), p.y) as N
+  const c0 = m.colorNode as N, e0 = m.emissiveNode as N
+  const far = (abs(vBurn) as N).mul(1.7) as N, on = step(0.00005, vBurn as never) as unknown as N
+  const n = (nz(flat.mul(0.16)) as N).r.mul(0.75).add((nz(flat.mul(0.6)) as N).r.mul(0.3)) as N
+  const k = far.sub(n.mul(0.7)) as N
+  const any = step(0.0001, abs(vBurn) as never) as unknown as N
+  const black = smoothstep(-0.02, 0.07, k).mul(any) as N
+  const beat = sin(time.mul(5).add(n.mul(30))).mul(0.25).add(0.8) as unknown as N
+  const front = smoothstep(-0.03, 0.015, k).mul(smoothstep(0.09, 0.02, k)).mul(0.95) as N
+  // embers: thin lines in the black wood, they go out at the end
+  const coal = smoothstep(0.07, 0.02, (nz(flat.mul(0.33)) as N).a).mul(smoothstep(0.03, 0.15, k)).mul(smoothstep(1.2, 0.5, k)).mul(0.5) as N
+  m.colorNode = mix(c0 as never, vec3(0.03, 0.024, 0.024), black.mul(0.94) as never)
+  m.emissiveNode = (e0.mul(black.oneMinus()) as N).add(vec3(2.6, 0.6, 0.06).mul(front.add(coal).mul(beat).mul(on) as never)) as never
 }
 
 /** Walls and columns take soot, frost and water from the ground marks beside them; lamps flicker in a blast. */

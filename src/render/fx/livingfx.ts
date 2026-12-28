@@ -6,7 +6,10 @@ import { rockColor, type Vfx } from '../vfx'
 import { MODE } from './cards'
 import type { Hub } from './hub'
 import { TILE } from './noise'
-import { AIR, DIRT, FIRE, ICE, WATER, type RGB } from './palette'
+import { AIR, BY_ELEM, DIRT, FIRE, ICE, LIGHTNING, SHADOW, WATER, type RGB } from './palette'
+import { Boom } from '../world/arch-boom'
+import { BURN } from '../world/ruin'
+import * as THREE from 'three/webgpu'
 import { MUD, MUDDY } from './mix'
 import { SHELL } from './volumes'
 
@@ -22,6 +25,9 @@ const hash = (n: number): number => {
 const WOOD: RGB[] = [[0.42, 0.24, 0.12], [0.3, 0.17, 0.09], [0.52, 0.33, 0.18]]
 const SOIL: RGB = [0.05, 0.035, 0.03]
 
+const ASHES = { ...DIRT, core: [0.34, 0.32, 0.32] as RGB, mid: [0.2, 0.185, 0.19] as RGB, edge: [0.11, 0.1, 0.11] as RGB }
+const P = new THREE.Vector3()
+
 /** Largest number of flame cards for all fires together. */
 const FLAMES = 330
 
@@ -32,8 +38,9 @@ export class LivingFx {
 
   constructor(private h: Hub, private v: Vfx) {}
 
-  event(e: SimEvent): void {
+  event(e: SimEvent, world: World): void {
     const v = this.v, h = this.h
+    if (e.kind === 'draw') return this.drawn(e, world)
     if (e.kind === 'crater') {
       this.h.decals.drop(e.x, e.z, e.a * 1.3 + 1)
       const y = h.groundAt(e.x, e.z, e.y)
@@ -59,8 +66,62 @@ export class LivingFx {
     v.dust(e.x, g, e.z, 0.9)
   }
 
+  /** A fighter takes his element out of the world: it streams from the place to his hands. */
+  private drawn(e: SimEvent, world: World): void {
+    const f = world.fighters[e.f], h = this.h, v = this.v, el = e.el ?? 0, pal = BY_ELEM[el]
+    if (!f || !pal) return
+    const tx = f.pos.x, ty = f.pos.y + 1.05, tz = f.pos.z, y0 = el === 6 || el === 2 ? h.groundAt(e.x, e.z, e.y) + 0.1 : e.y + 0.3
+    const dx = tx - e.x, dy = ty - y0, dz = tz - e.z, d = Math.hypot(dx, dy, dz) || 1, T = 0.3 + d * 0.028, n = Math.round((7 + e.a * 14) * h.amount)
+    for (let k = 0; k < n; k++) {
+      const delay = k * 0.018, a = R() * 6.283, w = 0.5 + R() * 0.7, sx = Math.cos(a) * w, sz = Math.sin(a) * w
+      // it starts wide and all of it meets at his hands; it rises first, so the way is a bow
+      const go = { delay, life: T, vx: (dx - sx) / T, vy: dy / T + 5 * T, vz: (dz - sz) / T, g: 10 }
+      const x = e.x + sx, z = e.z + sz
+      if (el === 1) h.blobs.add(x, y0, z, { pal: FIRE, r0: 0.3, r1: 0.1, ...go, stretch: 1, heat: 0.2, hold: 0.7 })
+      else if (el === 2) h.blobs.add(x, y0, z, { pal: k % 3 ? WATER : ICE, r0: 0.2, r1: 0.09, ...go, stretch: 1, amp: 0.25, heat: 0.2, hold: 0.8 })
+      else if (el === 3) h.blobs.add(x, y0, z, { pal: DIRT, lit: 1, r0: 0.16, r1: 0.3, ...go, amp: 0.4, flow: 0.1, hold: 0.3 })
+      else if (el === 6) h.blobs.add(x, y0, z, { pal: SHADOW, r0: 0.3, r1: 0.07, ...go, stretch: 0.9, amp: 0.5, flow: 0.8, hold: 0.6 })
+      else if (el === 4) h.blobs.add(x, y0, z, { pal: AIR, lit: 1, r0: 0.12, r1: 0.4, ...go, stretch: 0.8, amp: 0.4, flow: 0.2, hold: 0.2 })
+    }
+    if (el === 5) for (let k = 0; k < 3; k++) v.bolt(e.x, e.y, e.z, tx + S() * 0.3, ty + S() * 0.4, tz + S() * 0.3, LIGHTNING, 0.12, 0.16 + k * 0.05)
+    if (el === 4) {
+      v.swirl(e.x, y0, e.z, 1.6, AIR, 0.5, true, 0.1)
+      v.leaves(e.x, y0, e.z, 3, 4)
+    }
+    if (el === 1 || el === 5) h.flash(e.x, e.y + 0.5, e.z, pal.light, 40, 8, 0.25)
+    if (el === 2 && y0 < e.y + 2) v.splash(e.x, y0, e.z, 0.8)
+  }
+
+  /** Houses and ruins that burn: the flames sit on the pieces that burn now, ash goes up where one is gone. */
+  private houses(world: World, dt: number): void {
+    const ruin = Boom.current?.ruin
+    if (!ruin) return
+    const h = this.h, v = this.v, K = world.level.k ?? 1, hot = ruin.hot, n = hot.length
+    if (n > 0) {
+      const step = Math.max(1, Math.ceil(n / 46))
+      let lamp = 0
+      for (let q = 0; q < n; q += step) {
+        const id = hot[q]!, u = (ruin.now - ruin.fire[id]!) / BURN
+        if (u < 0.03 || u > 0.9) continue
+        const p = ruin.where(id, P), x = p.x * K, y = p.y * K, z = p.z * K, r = Math.min(1.5, ruin.sizeOf(id) * K)
+        const s = hash(id) * 20, up = Math.min(1, u * 5) * (u > 0.7 ? 1 - (u - 0.7) * 3 : 1)
+        this.flames(x, y - r * 0.2, z, s, 3, (0.7 + r * 0.8) * up * Math.min(1.5, 0.85 + step * 0.12), 0.25 + r * 0.55, 0)
+        if (emitN((dt * 13) / Math.sqrt(n / step))) v.smoke(x, y + r + 0.8, z, 0.9)
+        if (emitN((dt * 22) / Math.sqrt(n / step))) v.embers(x, y + r * 0.5, z, 1, 3.2, 1.8)
+        if (lamp++ % 9 === 0) h.light(x, y + 0.6, z, FIRE.light, 46 + 9 * Math.sin(h.time * 13 + s), 14)
+      }
+    }
+    for (const q of ruin.ash) {
+      const x = q.x * K, y = q.y * K, z = q.z * K, r = Math.min(1.4, q.r * K)
+      h.blobs.add(x, y, z, { pal: ASHES, lit: 1, r0: 0.2 + r * 0.25, r1: 0.7 + r * 0.6, life: 1.1 + R() * 0.7, vx: S() * 0.5, vy: -0.6, vz: S() * 0.5, amp: 0.5, flow: 0.2, hold: 0.15 })
+      for (let k = 0; k < 5; k++) h.cards.dot.add(x + S() * r, y + S() * r, z + S() * r, { life: 1.6 + R() * 1.6, w0: 0.09, w1: 0.03, a: [0.1, 0.09, 0.09], b: [0.03, 0.028, 0.03], vx: S(), vy: 0.6 + R() * 1.4, vz: S(), flutter: 2.4, add: 0 })
+    }
+    ruin.ash.length = 0
+  }
+
   update(world: World, dt: number): void {
     this.fires(world, dt)
+    this.houses(world, dt)
     this.objects(world, dt)
   }
 

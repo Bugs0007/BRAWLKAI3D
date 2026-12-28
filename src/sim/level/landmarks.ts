@@ -5,7 +5,9 @@ import { ACT } from '../fighter'
 import type { Obb } from '../physics/geom'
 import { launchVel } from '../physics/launch'
 import type { World } from '../world'
-import { leaveRubble } from './living'
+import { addFire, leaveRubble } from './living'
+import { next } from '../rng'
+import { holds } from './force'
 
 export type Landmark = {
   name: string
@@ -16,13 +18,13 @@ export type Landmark = {
 }
 /** One entry per permanent box of the map; null = can never break. */
 /** mark -1: a heavy part (steps, terrace, cliff) that belongs to no building: it breaks alone */
-export type SolidDef = { mark: number; hp: number; support: boolean } | null
+export type SolidDef = { mark: number; hp: number; support: boolean; /** wood and paper: it can burn down */ wood?: boolean } | null
 export type Landmarks = { marks: Landmark[]; solids: SolidDef[]; /** for every box: the heavy parts it stands on */ on?: number[][] }
 
 /** State, part of Living (hashed). falls: landmarks that come down soon. */
-export type Solids = { hp: number[]; down: boolean[]; falls: { mark: number; t: number; x: number; y: number; z: number }[] }
+export type Solids = { hp: number[]; /** ticks that it burns, 0 = no fire */ burn: number[]; down: boolean[]; falls: { mark: number; t: number; x: number; y: number; z: number }[] }
 
-export const makeSolids = (lm: Landmarks | undefined): Solids => ({ hp: lm ? lm.solids.map(s => s?.hp ?? 0) : [], down: lm ? lm.marks.map(() => false) : [], falls: [] })
+export const makeSolids = (lm: Landmarks | undefined): Solids => ({ hp: lm ? lm.solids.map(s => s?.hp ?? 0) : [], burn: lm ? lm.solids.map(() => 0) : [], down: lm ? lm.marks.map(() => false) : [], falls: [] })
 
 const GONE = 10000
 /** Take a box out of the world, or put it back. */
@@ -52,12 +54,13 @@ export function boxGap(b: Obb, x: number, y: number, z: number): number {
   return Math.sqrt(u * u + v * v + t * t)
 }
 
-function breakSolid(w: World, i: number, x: number, y: number, z: number): void {
+function breakSolid(w: World, i: number, x: number, y: number, z: number, force: number): void {
   w.living.solid.hp[i] = 0
+  w.living.solid.burn[i] = 0
   const ob = w.geo.obbs[i]!
-  leaveRubble(w, ob.c.x, ob.c.z, Math.min(5, 1 + ob.half.x * ob.half.y * ob.half.z * 0.6))
+  leaveRubble(w, ob.c.x, ob.c.z, Math.min(5, 1 + ob.half.x * ob.half.y * ob.half.z * 0.6) * (force > 0 ? 1 : 0.35))
   shift(ob, true)
-  w.events.push({ kind: 'solid', f: -1, x, y, z, a: i })
+  w.events.push({ kind: 'solid', f: -1, x, y, z, a: i, p: force })
   const lm = w.level.landmarks!
   if (lm.solids[i]!.mark >= 0 || !lm.on) return
   // what stood on it has lost its feet
@@ -67,7 +70,7 @@ function breakSolid(w: World, i: number, x: number, y: number, z: number): void 
     if (feet.length === 0 || st.hp[j]! <= 0 || !feet.includes(i) || feet.some(k => st.hp[k]! > 0)) continue
     const b = w.geo.obbs[j]!
     const bx = b.c.x, by = b.min.y, bz = b.c.z
-    breakSolid(w, j, bx, by, bz)
+    breakSolid(w, j, bx, by, bz, 1)
     checkMark(w, lm, lm.solids[j]!.mark, bx, by, bz)
   }
 }
@@ -76,12 +79,13 @@ function breakSolid(w: World, i: number, x: number, y: number, z: number): void 
 const ELEM = [1, 1.15, 0.9, 1.45, 0.9, 1.1]
 
 /** A hit on the buildings at a point. Returns how many boxes broke. */
-export function hitSolids(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number): number {
+export function hitSolids(w: World, x: number, y: number, z: number, r: number, dmg: number, elem: number, force = 2.2): number {
   const lm = w.level.landmarks
   if (!lm || dmg <= 0) return 0
   const st = w.living.solid
   const d = dmg * (ELEM[elem] ?? 1)
   let broke = 0
+  const keep = holds(force)
   for (let i = 0; i < lm.solids.length; i++) {
     const s = lm.solids[i]
     if (!s || st.hp[i]! <= 0) continue
@@ -89,16 +93,94 @@ export function hitSolids(w: World, x: number, y: number, z: number, r: number, 
     if (x < b.min.x - r || x > b.max.x + r || y < b.min.y - r || y > b.max.y + r || z < b.min.z - r || z > b.max.z + r) continue
     const g = boxGap(b, x, y, z)
     if (g > r) continue
-    st.hp[i] = st.hp[i]! - d * (1 - 0.5 * (g / Math.max(0.01, r)))
+    if (s.wood && (elem === 1 || (elem === 5 && dmg > 12))) ignite(w, i, x, y, z)
+    else if (elem === 2 && st.burn[i]! > 0) quench(w, i)
+    const was = st.hp[i]!, floor = Math.min(was, s.hp * keep)
+    st.hp[i] = Math.max(floor, was - d * (1 - 0.5 * (g / Math.max(0.01, r))))
     if (st.hp[i]! > 0) {
-      if (d > 3) w.events.push({ kind: 'crack', f: -1, x, y, z, a: i })
+      if (d > 1.2) w.events.push({ kind: 'crack', f: -1, x, y, z, a: i, p: force })
       continue
     }
-    breakSolid(w, i, x, y, z)
+    breakSolid(w, i, x, y, z, force)
     broke++
     checkMark(w, lm, s.mark, x, y, z)
   }
   return broke
+}
+
+// ---- fire: wood and paper burn slowly to ash, stone never
+/** seconds until a burning part is gone, more for a big one */
+export const fireSeconds = (hp: number): number => 8 + Math.min(5, hp * 0.06)
+const burnT = (hp: number): number => Math.round(fireSeconds(hp) * 60)
+const BURN_MAX = 40
+function ignite(w: World, i: number, x: number, y: number, z: number): void {
+  const st = w.living.solid
+  if (st.burn[i]! > 0 || st.hp[i]! <= 0) return
+  let n = 0
+  for (const b of st.burn) if (b > 0) n++
+  if (n >= BURN_MAX) return
+  st.burn[i] = 1
+  w.events.push({ kind: 'ignite', f: -1, x, y, z, a: i })
+}
+function quench(w: World, i: number): void {
+  w.living.solid.burn[i] = 0
+  const c = w.geo.obbs[i]!.c
+  w.events.push({ kind: 'quench', f: -1, x: c.x, y: c.y, z: c.z, a: i })
+}
+/** Wooden parts near a flame on the floor catch fire. */
+export function catchFire(w: World, x: number, y: number, z: number, r: number): void {
+  const lm = w.level.landmarks
+  if (!lm) return
+  for (let i = 0; i < lm.solids.length; i++) {
+    if (!lm.solids[i]?.wood || w.living.solid.hp[i]! <= 0 || w.living.solid.burn[i]! > 0) continue
+    const b = w.geo.obbs[i]!
+    if (x < b.min.x - r || x > b.max.x + r || y < b.min.y - r || y > b.max.y + r || z < b.min.z - r || z > b.max.z + r || boxGap(b, x, y, z) > r) continue
+    ignite(w, i, x, y, z)
+  }
+}
+/** The wooden parts that touch each wooden part of a level, once. */
+const TOUCH = new WeakMap<object, number[][]>()
+function touching(w: World, lm: Landmarks, i: number): number[] {
+  let all = TOUCH.get(lm)
+  if (!all) TOUCH.set(lm, (all = []))
+  let l = all[i]
+  if (l) return l
+  const a = w.geo.obbs[i]!, up = a.c.y < -500 ? GONE : 0, e = 0.7
+  l = []
+  for (let j = 0; j < lm.solids.length; j++) {
+    if (j === i || !lm.solids[j]?.wood) continue
+    const b = w.geo.obbs[j]!, u = b.c.y < -500 ? GONE : 0
+    if (a.min.x < b.max.x + e && a.max.x > b.min.x - e && a.min.z < b.max.z + e && a.max.z > b.min.z - e && a.min.y + up < b.max.y + u + e && a.max.y + up > b.min.y + u - e) l.push(j)
+  }
+  all[i] = l
+  return l
+}
+function stepBurning(w: World, lm: Landmarks): void {
+  const st = w.living.solid
+  for (let i = 0; i < st.burn.length; i++) {
+    if (st.burn[i] === 0) continue
+    const s = lm.solids[i]!, b = w.geo.obbs[i]!, t = (st.burn[i] = st.burn[i]! + 1)
+    st.hp[i] = st.hp[i]! - s.hp / burnT(s.hp)
+    if (st.hp[i]! <= 0) {
+      const x = b.c.x, y = b.c.y, z = b.c.z
+      breakSolid(w, i, x, y, z, 0)
+      checkMark(w, lm, s.mark, x, y, z)
+      continue
+    }
+    // it goes on to what it touches
+    if (t > 110 && (t + i) % 45 === 0 && next(w.rng) < 0.4) {
+      const l = touching(w, lm, i)
+      if (l.length > 0) {
+        const j = l[Math.floor(next(w.rng) * l.length)]!, c = w.geo.obbs[j]!
+        ignite(w, j, Math.max(c.min.x, Math.min(c.max.x, b.c.x)), Math.max(c.min.y, Math.min(c.max.y, b.max.y)), Math.max(c.min.z, Math.min(c.max.z, b.c.z)))
+      }
+    }
+    // burning wood falls on the floor
+    if ((t + i * 7) % 150 === 0 && w.living.fires.length < 26) addFire(w, b.min.x + next(w.rng) * (b.max.x - b.min.x), b.min.y + 0.4, b.min.z + next(w.rng) * (b.max.z - b.min.z), 3)
+  }
+  // flames on the floor light what stands beside them
+  const fires = w.living.fires
+  for (let k = 0; k < fires.length; k++) if ((w.tick + k * 5) % 40 === 0) catchFire(w, fires[k]!.x, fires[k]!.y + 0.4, fires[k]!.z, 0.7)
 }
 
 function checkMark(w: World, lm: Landmarks, m: number, x: number, y: number, z: number): void {
@@ -127,6 +209,7 @@ export function stepSolids(w: World): void {
   const lm = w.level.landmarks
   if (!lm) return
   const st = w.living.solid
+  stepBurning(w, lm)
   for (let k = 0; k < st.falls.length; k++) {
     const q = st.falls[k]!
     if (--q.t > 0) continue
@@ -145,6 +228,7 @@ export function stepSolids(w: World): void {
       z1 = Math.max(z1, b.max.z)
       if (st.hp[i]! > 0) {
         st.hp[i] = 0
+        st.burn[i] = 0
         shift(b, true)
       }
     }

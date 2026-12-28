@@ -8,7 +8,7 @@ it('around the fighters, low, three bites, and a blast that throws both away', (
   const w = createWorld({ seed: 2, map: 'sky-temple', killLimit: 0, fighters: [{ hero: 'ember', team: 0, spawn: 0 }, { hero: 'tide', team: 1, spawn: 4 }] }), [a, b] = w.fighters
   for (let t = 0; t < 40; t++) step(w, [NO_INPUT, NO_INPUT])
   Object.assign(b!.pos, { x: a!.pos.x + 5, y: a!.pos.y + 0.2, z: a!.pos.z })
-  const D = { elem: 1, tint: 0xff0000, life: 700, speed: 17, r: 1.5, dmg: 9, tail: 3, kb: 5, up: 4, stun: 0.3, burn: 0, slow: 0, explode: 6, boom: 22, crater: 0 }
+  const D = { lv: 0, elem: 1, tint: 0xff0000, life: 700, speed: 17, r: 1.5, dmg: 9, tail: 3, kb: 5, up: 4, stun: 0.3, burn: 0, slow: 0, explode: 6, boom: 22, crater: 0 }
   callDragon(w, a!, D)
   callDragon(w, b!, { ...D, elem: 2 })
   let from = 0, end = 0, high = 0, far = 0, bites = 0, thrown = 0, hp = 0

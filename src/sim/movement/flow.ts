@@ -16,6 +16,7 @@ import type { World } from '../world'
 import type { Tuning } from './tuning'
 import type { EventKind } from '../events'
 import { impact } from '../physics/impact'
+import { terrainAt } from '../physics/geom'
 import { hurtWorld } from '../level/living'
 import { hangUp, LAUNCH, massOf, splatDamage } from '../physics/launch'
 import { WEIGHT } from '../physics/throw'
@@ -1385,6 +1386,32 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
       f.vel.y = 6
       f.grounded = false
       emit(c, 'bounce', 1)
+    }
+  }
+  // wedged in a gap of a cliff: no floor to jump from. He climbs out by himself
+  const jx = f.pos.x - f.jamX, jy = f.pos.y - f.jamY, jz = f.pos.z - f.jamZ
+  if (jx * jx + jy * jy + jz * jz > 2.2) {
+    f.jam = 0
+    f.jamX = f.pos.x
+    f.jamY = f.pos.y
+    f.jamZ = f.pos.z
+  } else if (f.grounded) f.jam = Math.max(0, f.jam - 3)
+  else if (f.fly === 0 && f.act !== ACT.CAST && f.act !== ACT.DEAD && f.state === 'air') f.jam += 1
+  if (f.jam > 80) {
+    f.jam = 0
+    let bx = 0, bz = 0, bh = -1e9
+    for (let q = 0; q < 8; q++) {
+      const a = q * 0.7853981633974483, x = sin(a) * 4, z = cos(a) * 4, g = terrainAt(w.geo.hf, f.pos.x + x, f.pos.z + z)
+      if (g && g.h > -20 && g.h < f.pos.y + 7 && g.h > bh) {
+        bh = g.h
+        bx = x
+        bz = z
+      }
+    }
+    if (bh > -1e8) {
+      f.vel.x = bx * 1.5
+      f.vel.z = bz * 1.5
+      f.vel.y = 11 + Math.max(0, bh - f.pos.y) * 1.8
     }
   }
   const airborneStates = f.state === 'air' || f.state === 'pound' || f.state === 'wallrun'

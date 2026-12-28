@@ -1,8 +1,10 @@
 // Element dragons. One modelled dragon (head, jaw, horns, mane, whiskers, legs, tail) is bent along the path
 // that the sim keeps in world.dragons. The bend runs on the CPU, so all dragons share one buffer per material:
 // solid (fire, earth) and see-through (water, air). Nothing is made during play.
+// The dragon grows with the form of its owner (Dragon.lv): 1 larger antlers, 2 wings, 3 a crown of spikes and blades on the tail,
+// 4 a second pair of wings, gold light and a halo. All parts are in the model; a part above the level is folded to a point.
 import * as THREE from 'three/webgpu'
-import { BREATH, DM, DRAGON_DIVE, DRAGON_RISE, type Dragon } from '../../sim/abilities/dragon'
+import { BREATH, DM, DRAGON_DIVE, DRAGON_RISE, GROW, type Dragon } from '../../sim/abilities/dragon'
 import type { World } from '../../sim/world'
 import type { Vfx } from '../vfx'
 import type { Attacks } from './attacks'
@@ -40,11 +42,14 @@ type Model = {
   a: Float32Array
   /** 0 fixed, 1 jaw, 2..5 legs, 6 whisker, 7 waving mane, 8 body ring */
   move: Uint8Array
+  /** the first level that has this part */
+  lvl: Uint8Array
   idx: number[]
 }
 
 function buildModel(): Model {
-  const m: number[] = [], f: number[] = [], o: number[] = [], nrm: number[] = [], part: number[] = [], a: number[] = [], move: number[] = [], idx: number[] = []
+  const m: number[] = [], f: number[] = [], o: number[] = [], nrm: number[] = [], part: number[] = [], a: number[] = [], move: number[] = [], lvl: number[] = [], idx: number[] = []
+  let from = 0
   const add = (pos: number[], tri: number[], p: number, mv: number, mm: (k: number) => number, ff: (k: number) => number, aa: (k: number) => number): void => {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
@@ -56,6 +61,7 @@ function buildModel(): Model {
       nrm.push(N.getX(k), N.getY(k), N.getZ(k))
       part.push(p)
       move.push(mv)
+      lvl.push(from)
       m.push(mm(k))
       f.push(ff(k))
       a.push(aa(k))
@@ -82,6 +88,7 @@ function buildModel(): Model {
       nrm.push(pos[k * 3]!, pos[k * 3 + 1]!, 0)
       part.push(PART.BODY)
       move.push(8)
+      lvl.push(0)
       m.push(0)
       f.push(Math.floor(k / W) / (RINGS - 1))
       a.push((k % W) / SIDES)
@@ -203,7 +210,64 @@ function buildModel(): Model {
     blade(0, u!, knee, nrm3([s! * 0.4, 0.35, -1]), 0.55, 0.12, 0.04, [0, 1, 0], PART.MANE, mv)
     for (let k = 0; k < 4; k++) blade(0, u!, foot, nrm3([(k - 1) * 0.5 * (k === 3 ? 0 : 1), -0.55, k === 3 ? -1 : 1]), 0.4, 0.075, 0.07, [1, 0, 0], PART.HORN, mv)
   })
-  return { n: part.length, m: Float32Array.from(m), f: Float32Array.from(f), o: Float32Array.from(o), nrm: Float32Array.from(nrm), part: Float32Array.from(part), a: Float32Array.from(a), move: Uint8Array.from(move), idx }
+  // --- what the forms add
+  from = 1
+  for (const s of [-1, 1]) {
+    // the antlers grow: a long outer branch with points
+    const long = (u: number): [number, number, number] => [s * (0.3 + u * 0.95 + Math.sin(u * 3) * 0.16) * HEAD, (0.52 + u * 0.95 - u * u * 0.3) * HEAD, (0.12 - u * 1.9) * HEAD]
+    tube(long, u => 0.1 * (1 - u) ** 0.7 + 0.012, PART.HORN, 0, 9)
+    for (const at of [0.3, 0.52, 0.74]) {
+      const c = long(at)
+      tube(u => [c[0] + s * u * 0.32, c[1] + u * (0.62 - at * 0.3), c[2] + u * 0.1], u => 0.055 * (1 - u) + 0.008, PART.HORN, 0, 3)
+    }
+    for (let k = 0; k < 3; k++) blade(0.5 + k * 0.5, 0, [s * 0.42, 0.3, 0], nrm3([s * 0.9, 0.55, -1]), 0.75, 0.14, 0.05, [0, 1, 0], PART.MANE, 7)
+  }
+  // wings: an arm, four long fingers and the skin between them. The skin is a mane part: fire, water or wind at the rim
+  const wing = (u: number, k: number, mv: number): void => {
+    for (const s of [-1, 1]) {
+      const V = (x: number, y: number, z: number): [number, number, number] => [s * (0.35 + x * k), 0.3 + y * k, z * k]
+      const sh = V(0, 0, 0), el = V(1.25, 0.5, 0.55), wr = V(2.5, 0.62, 1.0)
+      const tips = [V(5.6, 0.4, 0.1), V(5.0, 0.2, -1.7), V(3.7, 0.05, -2.9), V(2.1, 0, -3.2), V(0.5, 0, -2.6)]
+      const go = (p: number[], q: number[], sag: number) => (w: number): [number, number, number] => [lerp(p[0]!, q[0]!, w), lerp(p[1]!, q[1]!, w) + Math.sin(w * 3.14) * sag, lerp(p[2]!, q[2]!, w)]
+      tube(go(sh, el, 0.05), w => (0.2 - w * 0.06) * k, PART.HORN, mv, 3, zero, u)
+      tube(go(el, wr, 0.05), w => (0.14 - w * 0.04) * k, PART.HORN, mv, 3, zero, u)
+      blade(0, u, wr, nrm3([s * 0.5, 0.5, 1]), 0.6 * k, 0.08, 0.07, [1, 0, 0], PART.HORN, mv)
+      const root = [wr, wr, wr, el, sh]
+      tips.forEach((q, i) => tube(go(root[i]!, q, 0.12 * k), w => (0.085 * (1 - w) + 0.012) * k, PART.HORN, mv, 5, zero, u))
+      for (let i = 0; i < 4; i++) {
+        const pos: number[] = [], tri: number[] = [], tp: number[] = [], NU = 5, NV = 4
+        for (let a0 = 0; a0 <= NU; a0++) for (let b0 = 0; b0 <= NV; b0++) {
+          const w = a0 / NU, c = b0 / NV
+          // the rim between two fingers hangs in
+          const e = w * (1 - 0.2 * Math.sin(c * 3.1416) * w)
+          const A = go(root[i]!, tips[i]!, 0.12 * k)(e), B = go(root[i + 1]!, tips[i + 1]!, 0.12 * k)(e)
+          pos.push(lerp(A[0], B[0], c), lerp(A[1], B[1], c) - Math.sin(c * 3.1416) * w * 0.12 * k, lerp(A[2], B[2], c))
+          tp.push(0.1 + w * 0.72)
+          if (a0 < NU && b0 < NV) {
+            const q = a0 * (NV + 1) + b0
+            tri.push(q, q + 1, q + NV + 1, q + 1, q + NV + 2, q + NV + 1)
+          }
+        }
+        add(pos, tri, PART.MANE, mv, zero, () => u, g => tp[g]!)
+      }
+    }
+  }
+  from = 2
+  wing(0.2, 1, 9)
+  from = 3
+  // a crown of spikes behind the head, spikes along the shoulders, three blades on the tail
+  for (let k = 0; k < 7; k++) {
+    const t = -1.25 + (k / 6) * 2.5
+    blade(0, 0, H([Math.sin(t) * 0.46, 0.18 + Math.cos(t) * 0.4, -0.28]), nrm3([Math.sin(t) * 0.75, Math.cos(t) * 0.8, -0.55]), (1.25 - Math.abs(t) * 0.25) * HEAD, 0.12, 0.08, [Math.cos(t), -Math.sin(t), 0], PART.HORN, 0)
+  }
+  for (const s of [-1, 1]) for (let k = 0; k < 7; k++) {
+    const u = 0.1 + k * 0.085, r = profile(u)
+    blade(0, u, [s * r * 0.8, r * 0.55, 0], nrm3([s * 0.85, 0.7, -0.8]), 0.95 - Math.abs(k - 2) * 0.09, 0.13, 0.09, [0, 0, 1], PART.HORN, 0)
+  }
+  for (const s of [-1, 0, 1]) blade(0, 0.95, [0, 0.05, 0], nrm3([s * 0.55, s === 0 ? 0.35 : 0, -1]), 2.1, 0.32, 0.06, s === 0 ? [0, 1, 0] : [0, 1, 0], PART.HORN, 0)
+  from = 4
+  wing(0.44, 0.72, 10)
+  return { n: part.length, lvl: Uint8Array.from(lvl), m: Float32Array.from(m), f: Float32Array.from(f), o: Float32Array.from(o), nrm: Float32Array.from(nrm), part: Float32Array.from(part), a: Float32Array.from(a), move: Uint8Array.from(move), idx }
 }
 function nrm3(v: number[]): number[] {
   const l = Math.hypot(v[0]!, v[1]!, v[2]!)
@@ -327,6 +391,8 @@ function skin(clear: boolean): THREE.MeshBasicNodeMaterial {
     })
     const edge = step(melt, Q.w.mul(1.05).add(0.05)).mul(step(0.01, Q.w))
     col = mix(col, select(Q.y.lessThan(1.5), vec3(1.6, 0.7, 0.08), select(Q.y.greaterThan(5.5), vec3(1.4, 0.35, 1.1), vec3(1.0, 1.2, 1.1))), edge).add(W.x.mul(0.12))
+    // the light of the higher forms
+    col = col.mul(W.z.mul(0.12).add(1)).add(mix(col, vec3(1.3, 0.95, 0.4), 0.45).mul(rim).mul(W.z.mul(W.z)).mul(0.4))
     // close to the camera it turns see-through, so it never hides the fight
     const near = smoothstep(2.2, 2.8, toCamLen(positionWorld))
     const sc = (screenCoordinate as Nd).xy.floor()
@@ -386,6 +452,9 @@ type Vis = {
   step: number
   /** size: small beside its owner, big when it attacks */
   big: number
+  lv: number
+  /** how far the wings are open, 0..1 */
+  open: number
 }
 
 export class Dragons {
@@ -404,11 +473,19 @@ export class Dragons {
     this.group.add(this.solid.mesh, this.clear.mesh)
   }
 
-  /** a: 0 called, 1 bite, 2 end */
+  /** a: 0 called, 1 bite, 2 end, 6 roar */
   event(a: number, x: number, y: number, z: number, owner: number, elem: number): void {
     const h = this.h, v = this.v
     const pal = BY_ELEM[elem] ?? HIT
-    if (a === 3) {
+    if (a === 6) {
+      // the roar of a grown dragon: rings of sound, dust runs away over the floor
+      const g = h.groundAt(x, z, y - 2)
+      for (let k = 0; k < 5; k++) h.cards.ring.add(x, y, z, { life: 0.55, delay: k * 0.08, w0: 1, w1: 13 + k * 2, a: pal.core, b: pal.edge, add: 0.4, alpha: 0.7 })
+      v.groundRing(x, g, z, 9, pal, 0.6)
+      for (let k = 0; k < 8; k++) v.dust(x + Math.cos(k * 0.785) * 3, g, z + Math.sin(k * 0.785) * 3, 1.3)
+      h.flash(x, y, z, pal.light, 160, 20, 0.5)
+      h.punch = Math.max(h.punch, 0.7)
+    } else if (a === 3) {
       h.cards.ring.add(x, y, z, { life: 0.4, w0: 1, w1: 8, a: pal.core, b: pal.edge, add: 0.5 })
       h.flash(x, y, z, pal.light, 90, 14, 0.4)
     } else if (a === 0) {
@@ -492,7 +569,7 @@ export class Dragons {
     const h = this.h
     let s = this.vis.get(d.id)
     if (!s) {
-      s = { id: d.owner, elem: d.elem, pal: BY_ELEM[d.elem] ?? HIT, seed: (d.id * 0.37) % 7, x: d.x, y: d.y, z: d.z, px: d.x, py: d.y, pz: d.z, tick: d.t, pts: new Float32Array(44 * 3), n: 0, len: 0, jaw: 0, bite: 0, side: new THREE.Vector3(Math.cos(world.fighters[d.owner]!.facing + 0.2), 0, Math.sin(world.fighters[d.owner]!.facing + 0.2)).multiplyScalar(-1), roar: false, gone: -1, t: 0, life: 1, ox: d.x, oy: d.y, oz: d.z, step: 0, big: 0.45 }
+      s = { id: d.owner, elem: d.elem, pal: BY_ELEM[d.elem] ?? HIT, seed: (d.id * 0.37) % 7, x: d.x, y: d.y, z: d.z, px: d.x, py: d.y, pz: d.z, tick: d.t, pts: new Float32Array(44 * 3), n: 0, len: 0, jaw: 0, bite: 0, side: new THREE.Vector3(Math.cos(world.fighters[d.owner]!.facing + 0.2), 0, Math.sin(world.fighters[d.owner]!.facing + 0.2)).multiplyScalar(-1), roar: false, gone: -1, t: 0, life: 1, ox: d.x, oy: d.y, oz: d.z, step: 0, big: 0.45, lv: d.lv, open: 0.2 }
       this.vis.set(d.id, s)
     }
     if (d.t !== s.tick) {
@@ -533,7 +610,11 @@ export class Dragons {
     const o = world.fighters[d.owner]!.pos
     // slim beside its owner; it grows on the way to the enemy
     const away = clamp01((Math.hypot(d.x - o.x, d.z - o.z) - 2.4) / 4)
-    const goal = d.t < DRAGON_RISE ? 0.5 : d.mode === DM.GUARD ? 0.33 : d.mode === DM.BREATH ? 0.46 : calm ? 0.4 : d.mode === DM.BACK || d.mode === DM.STRIKE ? 0.4 + 0.36 * away : 1
+    let goal = d.t < DRAGON_RISE ? 0.5 : d.mode === DM.GUARD ? 0.33 : d.mode === DM.BREATH ? 0.46 : calm ? 0.4 : d.mode === DM.BACK || d.mode === DM.STRIKE ? 0.4 + 0.36 * away : 1
+    // every form makes it larger, most of all when it attacks
+    goal *= 1 + d.lv * (calm ? 0.05 : GROW.size)
+    const wide = d.t < DRAGON_RISE + 26 && d.t > DRAGON_RISE - 14 ? 1 : d.mode === DM.GUARD ? 0.12 : calm ? 0.24 : 1
+    s.open += (wide - s.open) * (1 - Math.exp(-dt * 7))
     s.big += (goal - s.big) * (1 - Math.exp(-dt * (goal > s.big ? 9 : 4)))
     const roar = d.t > DRAGON_RISE - 6 && d.t < DRAGON_RISE + 24
     const want = d.mode === DM.BREATH ? (d.mt < 6 ? 0.2 : d.mt < BREATH.ticks - 4 ? 1.1 : 0.3) : s.bite > 0.2 ? 0 : s.bite > 0 ? 0.5 : roar ? 1 : !calm && near < 8 ? 0.95 : 0.22 + Math.sin(h.time * 3) * 0.08
@@ -558,9 +639,9 @@ export class Dragons {
     // length table of the path
     CUM[0] = 0
     for (let i = 1; i < n; i++) CUM[i] = CUM[i - 1]! + Math.hypot(P[i * 3]! - P[i * 3 - 3]!, P[i * 3 + 1]! - P[i * 3 - 2]!, P[i * 3 + 2]! - P[i * 3 - 1]!)
-    const L = Math.max(0.5, Math.min(LENGTH * (0.36 + 0.64 * s.big), CUM[n - 1]!))
+    const L = Math.max(0.5, Math.min(LENGTH * (0.36 + 0.64 * Math.min(1.1, s.big)), CUM[n - 1]!))
     s.len = L
-    const size = (0.35 + 0.65 * grow) * (0.55 + 0.45 * Math.min(1, L / (8 * s.big))) * s.big
+    const size = (0.35 + 0.65 * grow) * (0.55 + 0.45 * Math.min(1, L / (8 * Math.min(1, s.big)))) * s.big
     let seg = 0
     for (let j = 0; j < RINGS; j++) {
       const want = (j / (RINGS - 1)) * L
@@ -606,9 +687,12 @@ export class Dragons {
     const d = out.d
     const jaw = -s.jaw * 0.62, jc = Math.cos(jaw), js = Math.sin(jaw)
     const flash = s.bite > 0 ? s.bite * 2 : 0
+    // the wings beat up and down: slow and wide in free flight
+    const beat = Math.sin(t * 5.2), beat2 = Math.sin(t * 5.2 - 0.9), fold = s.open, gold = s.lv / 4
     for (let k = 0; k < md.n; k++) {
       const mv = md.move[k]!
       let ox = md.o[k * 3]!, oy = md.o[k * 3 + 1]!, oz = md.o[k * 3 + 2]!
+      if (md.lvl[k]! > s.lv) ox = oy = oz = 0
       let nx = md.nrm[k * 3]!, ny = md.nrm[k * 3 + 1]!, n3 = md.nrm[k * 3 + 2]!
       const m = md.m[k]! * size + md.f[k]! * L
       const a = md.a[k]!
@@ -636,6 +720,17 @@ export class Dragons {
         const w = a * a
         ox += Math.sin(t * 5 - a * 6 + (ox > 0 ? 1.4 : 0)) * 0.5 * w
         oy += Math.sin(t * 6.2 - a * 7.5) * 0.55 * a
+      } else if (mv >= 9) {
+        // from the shoulder: the tip comes later than the arm. A closed wing lies back along the body
+        const sd = ox < 0 ? -1 : 1, out1 = Math.max(0, Math.abs(ox) - 0.35), far = Math.min(1, out1 / 5), lead = mv === 9 ? beat : beat2
+        const ang = fold * (0.2 + 0.52 * (lead - 0.45 * far * Math.cos(t * 5.2 - (mv === 9 ? 0 : 0.9)))) + (1 - fold) * 0.75
+        const ca = Math.cos(ang), sa = Math.sin(ang), x = out1 * (0.34 + 0.66 * fold), y = oy - 0.3
+        oz -= out1 * (1 - fold) * 0.75
+        ox = sd * (0.35 + x * ca - y * sa)
+        oy = 0.3 + y * ca + x * sa
+        const nq = nx * sd
+        nx = sd * (nq * ca - ny * sa)
+        ny = ny * ca + nq * sa
       } else if (mv === 7) {
         const w = a * a * 0.26
         ox += Math.sin(t * 8 - m * 1.6 + oy * 2) * w
@@ -659,7 +754,7 @@ export class Dragons {
       d[o + 11] = melt
       d[o + 12] = flash
       d[o + 13] = md.part[k] === PART.HEAD && (ny < -0.6 || mv === 1) ? 0.9 : 0
-      d[o + 14] = 0
+      d[o + 14] = gold
       d[o + 15] = 0
     }
   }
@@ -768,6 +863,15 @@ export class Dragons {
       for (let q = emitN(dt * (calm ? 5 : 20)); q > 0; q--) {
         spot(X)
         h.blobs.add(X.x + S() * 0.5, X.y + S() * 0.5, X.z + S() * 0.5, { pal: STORM, lit: 1, r0: 0.25, r1: 0.6, life: 0.6, amp: 0.4, flow: 0.12, hold: 0.2 })
+      }
+    }
+    if (d.lv >= GROW.king && d.t > DRAGON_RISE) {
+      // the last form: a halo behind the head, and light that runs along the body
+      const r = 1.5 * s.big
+      h.cards.ring.now(s.x - d.dx * 0.9 * s.big, s.y - d.dy * 0.9 * s.big + 0.2, s.z - d.dz * 0.9 * s.big, r * 2.2, r * 2.2, MODE.FLAT, d.dx, d.dy + 0.001, d.dz, h.time * 0.8, 0.15, s.seed, pal.core, pal.mid, 0.6, calm ? 0.35 : 0.85)
+      if (emitN(dt * (calm ? 6 : 26))) {
+        spot(X)
+        h.cards.star.add(X.x + S() * 0.7, X.y + S() * 0.7, X.z + S() * 0.7, { life: 0.4, w0: 0.1, w1: 0.7, a: [1.4, 1.15, 0.6], b: pal.mid, rot: R() * 3, add: 0.8 })
       }
     }
     // the ground feels it pass

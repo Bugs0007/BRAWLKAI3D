@@ -2,7 +2,7 @@
 // of library patterns. This file runs them. Pure and deterministic.
 // Slots: 0 = E, 1 = F, 2 = R (super), 3 = V (dragon, chord, special), 4 to 7 = keys 1 to 4.
 import { heroDef } from '../../data/heroes'
-import { callDragon, DRAGON_STAY, stepDragons } from './dragon'
+import { callDragon, DRAGON_STAY, GROW, stepDragons } from './dragon'
 import type { Ability, AreaBlast, Beam, Blink, Buff, Counter, DashStrike, Elem, Flurry, Guardian, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
 import { chain, flare, stepBooms, type BlastFn } from '../combat/boom'
 import { attract, lock, stepClashes, superClash } from '../combat/clash'
@@ -21,6 +21,8 @@ import { AIM, faceMark, markOf, shaken } from '../combat/aim'
 import { footing } from '../level/nav'
 import { FROM, tally } from '../combat/tally'
 import { thump } from './rocks'
+import { drawNature } from './nature'
+import { castForce } from '../level/force'
 import { canTransform, dmgMul, formLevel, maxForms, kbMul, reachAdd, reflectKeep, setForm, speedMul, POWER, addPower, formDef } from './forms'
 
 export type Shot = {
@@ -325,6 +327,7 @@ function startCast(w: World, f: Fighter, slot: number): boolean {
   aimAssist(w, f, rng0 ? rangeOf(rng0) : 24, rng0)
   f.facing = atan2(-f.cdx, -f.cdz)
   emit(w, 'cast', f, slot)
+  if (slot !== S_POWER) drawNature(w, f)
   return true
 }
 
@@ -421,7 +424,8 @@ function foes(w: World, f: Fighter): Fighter[] {
 export function blastAt(w: World, a: Fighter, x: number, y: number, z: number, r: number, dmg: number, kb: number, up: number, stun: number, fall: boolean, burn: number, pull: number, hit?: number[], elem = 0, dig = 0): number {
   let n = 0
   // blasts are big against buildings: this is what brings houses down
-  hurtWorld(w, x, y, z, r * 1.6 + 0.6, dmg * WALLS * 1.9, burn > 0 && elem === 0 ? 1 : elem)
+  const el = burn > 0 && elem === 0 ? 1 : elem, p = dmg < 1 && pull <= 0 ? 1.5 : castForce(a, a.cast === 3 || r >= 7, dmg)
+  hurtWorld(w, x, y, z, r * 1.6 + 0.6, dmg * WALLS * 1.9, el, false, p)
   if (burn > 0) addFire(w, x, y - 0.8, z, 3)
   douse(w, a, x, y, z, r, dmg, burn > 0 && elem === 0 ? 1 : elem)
   if (dig > 0) {
@@ -452,7 +456,7 @@ export function blastAt(w: World, a: Fighter, x: number, y: number, z: number, r
     if (burn > 0 && !wet) t.burnT = Math.max(t.burnT, ticks(burn))
     n++
   }
-  w.events.push({ kind: 'blast', f: a.id, x, y, z, a: r })
+  w.events.push({ kind: 'blast', f: a.id, x, y, z, a: r, p: pull > 0 ? p * 0.5 : p, el })
   return n
 }
 
@@ -549,10 +553,11 @@ function begin(w: World, f: Fighter, ab: Ability, p: Pattern): void {
       f.pyHit = false
       break
     case 'dragon': {
-      const k = dmgMul(f) * ART.dragon
+      const k = dmgMul(f) * ART.dragon, lv = formLevel(f)
       callDragon(w, f, {
-        elem: ELEM[p.elem], tint: ab.tint.main, life: ticks(p.life + DRAGON_STAY), speed: p.speed, r: p.radius, dmg: p.damage * k, tail: p.tail * k, kb: p.knockback, up: p.up,
-        stun: p.stun, burn: p.burn ?? 0, slow: p.slow ?? 0, explode: p.explode, boom: p.boom * k, crater: p.crater ?? 0,
+        lv,
+        elem: ELEM[p.elem], tint: ab.tint.main, life: ticks(p.life + DRAGON_STAY + lv * GROW.stay), speed: p.speed, r: p.radius * (1 + lv * GROW.bite), dmg: p.damage * k, tail: p.tail * k, kb: p.knockback, up: p.up,
+        stun: p.stun, burn: p.burn ?? 0, slow: p.slow ?? 0, explode: p.explode * (1 + lv * GROW.blast), boom: p.boom * k * (1 + lv * GROW.boom), crater: p.crater ?? 0,
       })
       break
     }
@@ -919,10 +924,15 @@ function tickBeam(w: World, f: Fighter, p: Beam, ab: Ability, held: Held, t: num
       hurt(w, f, e, dmg / pulses, d.x, d.z, kb, 1, p.stun ?? 0.3)
       if (p.burn && e.wetT <= 0) e.burnT = Math.max(e.burnT, ticks(p.burn))
     }
-    w.events.push({ kind: 'beam', f: f.id, x: o.x, y: o.y, z: o.z, a: range })
+    const el = ab.do.some(q => 'elem' in q && q.elem) ? ELEM[(ab.do.find(q => 'elem' in q && q.elem) as { elem: Elem }).elem] : p.burn ? 1 : f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0)
+    const pw = castForce(f, f.cast === 3, dmg / pulses)
+    // it eats into what it meets at its end, and what it passes on the way feels it
+    hurtWorld(w, o.x + d.x * range, o.y + d.y * range, o.z + d.z * range, 1.1 + half, (dmg / pulses) * WALLS * 1.6, el, false, pw)
+    for (let s = 3; s < range - 1.5; s += 3) hurtWorld(w, o.x + d.x * s, o.y + d.y * s, o.z + d.z * s, 0.5 + half, (dmg / pulses) * WALLS * 0.7, el, false, pw)
+    if (el === 1 && hit >= 0 && next(w.rng) < 0.3) addFire(w, o.x + d.x * range, o.y + d.y * range, o.z + d.z * range, 3)
+    w.events.push({ kind: 'beam', f: f.id, x: o.x, y: o.y, z: o.z, a: range, p: pw, el })
   }
   void held
-  void ab
   return t + 1 >= dur
 }
 
@@ -1509,7 +1519,7 @@ function stepShots(w: World): void {
     if (hit >= 0 && hit < step + 0.2 && (s.thru ?? 0) < 3) {
       // boxes, fences and thin walls do not hold it: they break, and it flies on
       s.thru = (s.thru ?? 0) + 1
-      hurtWorld(w, s.x + s.dx * hit, s.y + s.dy * hit, s.z + s.dz * hit, 0.7 + s.r, Math.max(14, s.dmg * WALLS * 1.8), s.burn > 0 && s.elem === 0 ? 1 : s.elem)
+      hurtWorld(w, s.x + s.dx * hit, s.y + s.dy * hit, s.z + s.dz * hit, 0.7 + s.r, Math.max(14, s.dmg * WALLS * 1.8), s.burn > 0 && s.elem === 0 ? 1 : s.elem, false, castForce(o, false, s.dmg))
       hit = raycast(w.geo, { x: s.x, y: s.y, z: s.z }, { x: s.dx, y: s.dy, z: s.dz }, step + 0.2)
     }
     if (hit >= 0 && hit < step + 0.2) dead = true
@@ -1523,7 +1533,7 @@ function stepShots(w: World): void {
       else {
         s.y = ter.h + 0.6
         s.dy = 0
-        if ((w.tick - s.born) % 5 === 0) hurtWorld(w, s.x, s.y, s.z, s.r, s.dmg * WALLS, s.burn > 0 && s.elem === 0 ? 1 : s.elem, s.elem === 2)
+        if ((w.tick - s.born) % 5 === 0) hurtWorld(w, s.x, s.y, s.z, s.r, s.dmg * WALLS, s.burn > 0 && s.elem === 0 ? 1 : s.elem, s.elem === 2, castForce(o, false, s.dmg))
       }
     } else if (ter && s.y < ter.h) dead = true
     if (!dead) {
@@ -1591,7 +1601,7 @@ function stepShots(w: World): void {
         flare(w, o.id, s.x, s.y, s.z, s.explode, s.elem)
         if (s.explode > 5) chain(w, o, s.x, s.y, s.z, s.explode, s.elem, 5)
       } else if (s.dmg >= 20) flare(w, o.id, s.x, s.y, s.z, Math.min(2.6, 1.1 + s.r), s.elem)
-      else hurtWorld(w, s.x, s.y, s.z, 1.3 + s.r, s.dmg * WALLS * 1.8, s.burn > 0 && s.elem === 0 ? 1 : s.elem)
+      else hurtWorld(w, s.x, s.y, s.z, 1.3 + s.r, s.dmg * WALLS * 1.8, s.burn > 0 && s.elem === 0 ? 1 : s.elem, false, castForce(o, false, s.dmg))
       w.shots.splice(k, 1)
     } else k++
   }

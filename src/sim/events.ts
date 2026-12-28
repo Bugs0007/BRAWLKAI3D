@@ -81,6 +81,9 @@ export type EventKind =
   | 'solid' // a column, wall or roof slab of a landmark broke: a = box index, x y z = the hit
   | 'crack' // a permanent part of a building is hurt but stands: a = box index
   | 'castgo' // a long build-up is over, the attack leaves: a = slot
+  | 'ignite' // a wooden part of a building starts to burn: a = box index, x y z = where
+  | 'quench' // water puts the fire out: a = box index
+  | 'draw' // f takes something of his element out of the world: x y z = the place, a = how much 0..1, el = element
   | 'demolish' // a whole landmark comes down: a = landmark index
   | 'collapse' // a group of chunks fell and broke, a = chunk count
   | 'pad' // a wind pad throws a fighter: a = pad index
@@ -90,4 +93,4 @@ export type EventKind =
   | 'hitfx' // move hit: f = target, src = attacker, a = damage, x y z = contact point
   | 'bodyhit' // two fighters collided, a = damage
 
-export type SimEvent = { kind: EventKind; f: number; x: number; y: number; z: number; a: number; src?: number }
+export type SimEvent = { kind: EventKind; f: number; x: number; y: number; z: number; a: number; src?: number; /** force of a blow on the world, see FORCE (level/force.ts). 0: it burned through */ p?: number; /** element 0..6 */ el?: number }

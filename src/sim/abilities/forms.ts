@@ -28,12 +28,12 @@ export function formDef(f: Pick<Fighter, 'formHp' | 'hero'>): Form | undefined {
   return l > 0 ? heroDef(f.hero).kit?.forms?.[l - 1] : undefined
 }
 
-/** Damage multiplier of the attacker: form (hero data, or the shared +12% per level) and buffs. */
+/** Damage multiplier of the attacker: form (hero data, or the shared +12% per level), buffs, and what he took out of the world (nature.ts). */
 export function dmgMul(f: Fighter): number {
   const l = formLevel(f)
   const fd = formDef(f)
   const base = fd?.damage ?? 1 + C.form_damage_bonus * l
-  return base * (f.bT > 0 ? f.bDmg : 1)
+  return base * (f.bT > 0 ? f.bDmg : 1) * (f.cast > 0 ? 1 + 0.2 * f.nat : 1)
 }
 export function kbMul(f: Fighter): number {
   const fd = formDef(f)
