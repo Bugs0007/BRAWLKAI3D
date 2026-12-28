@@ -1,4 +1,5 @@
 // TIDE: water, control (references/heroes/tide).
+import { finale } from './finales'
 import type { Look } from './look'
 import type { HeroDef } from './types'
 import { TIDE_FORMS } from './awaken'
@@ -40,7 +41,7 @@ export const tide: HeroDef = {
     q: { name: 'SEA DRAGON', cd: 28, windup: 0.9, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0x2a8ae0, accent: 0xdff6ff }, do: [{ kind: 'dragon', elem: 'water', speed: 16, life: 5.5, radius: 1.6, damage: 6, tail: 2.5, knockback: 4, up: 3, stun: 0.35, explode: 6, boom: 16, slow: 2 }], note: 'A dragon circles you. You hit: it bites. You block: it curls around you. You cast: it breathes water. It ends in a dive.', status: 'ported' },
     e: { name: 'ICE WALL', cd: 6, windup: 0.42, recover: 0.25, anim: 'kick', tint: { main: 0xbfe9ff, accent: 0x6ac4ff }, do: [{ kind: 'object', what: 'ice-wall', at: 'aim', range: 4, under: 13, hp: 30, life: 8, grow: { time: 1, size: 2.2 } }], note: 'An ice wall breaks out of the ground under the enemy and throws him up. Hold to make it bigger. Fire melts it, heavy earth shatters it.', status: 'approximated' },
     f: { name: 'FROST POOL', cd: 8, windup: 0.45, recover: 0.3, anim: 'kick', tint: { main: 0x8fd6ff, accent: 0xffffff }, do: [{ kind: 'object', what: 'frost-pool', at: 'foe', range: 9, size: 1, life: 10, grow: { time: 1, size: 1.9 } }, { kind: 'blast', at: 'foe', range: 13, radius: 4.2, damage: 13, knockback: 2, up: 6, stun: 0.8, elem: 'water' }], note: 'The ground under the enemy freezes, and ice bursts out of it. The pool slows everyone inside and puts out fire. Hold to make it wider.', status: 'ported' },
-    ult: [{ name: 'KRAKEN', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0x2a7ac0, accent: 0xbfe9ff }, do: [{ kind: 'blast', at: 'foe', range: 14, radius: 5, damage: 6, dpf: 2, pulses: 6, every: 0.25, pull: 7, up: 1, stun: 0.5, elem: 'water' }], note: 'Water arms grab and hold foes (pulls, stuns).', status: 'approximated' }, ...TIDE_FORMS.ult],
+    ult: finale('LEVIATHAN', { main: 0x2a7ac0, accent: 0xbfe9ff }, [600, 720, 860, 1020], 'Rush at the enemy. If it lands: the sea takes him up, the leviathan goes through him, and a snap of the fingers breaks the ice.'),
     forms: TIDE_FORMS.forms,
     evo: TIDE_FORMS.evo,
   },

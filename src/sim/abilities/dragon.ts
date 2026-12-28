@@ -19,6 +19,7 @@ import { THROW, throwFar } from '../physics/throw'
 import type { World } from '../world'
 import { ticks } from '../combat/tuning'
 import { alive } from '../combat/combat'
+import { fromAbove } from '../combat/crit'
 
 /** Points of the body kept behind the head (x, y, z each), newest first, one every 2 ticks. */
 export const DRAGON_POINTS = 40
@@ -382,7 +383,7 @@ export function stepDragons(w: World, blast: Blast, hurt: Hurt): void {
       if (d.trail.length > DRAGON_POINTS * 3) d.trail.length = DRAGON_POINTS * 3
     }
     if (d.t >= d.life) {
-      blast(w, o, d.x, d.y, d.z, d.explode, d.boom, d.kb * 1.6, d.up + 3, d.stun + 0.2, d.burn, d.elem, d.crater)
+      fromAbove(d.dy < -0.2, () => blast(w, o, d.x, d.y, d.z, d.explode, d.boom, d.kb * 1.6, d.up + 3, d.stun + 0.2, d.burn, d.elem, d.crater))
       w.events.push({ kind: 'dragon', f: o.id, x: d.x, y: d.y, z: d.z, a: 2 })
       // the head blows up, then the body, from the neck to the tail
       flare(w, o.id, d.x, d.y, d.z, 6.5 * (1 + d.lv * GROW.blast), d.elem)

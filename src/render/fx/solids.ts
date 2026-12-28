@@ -1,10 +1,12 @@
 // Solid pieces of rock, ice and energy: faceted shapes with light, worn edges. Instanced.
+import { openHand, stoneFist } from '../finale/stone-hand'
 import * as THREE from 'three/webgpu'
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
 import { nz, uTime, type Nd, tsl } from './gpu'
 import { rand } from './noise'
 import { seeMask } from '../see'
 import { volcanoGeo, volcanoMat } from './shapes'
+import { outer } from '../phys/shape'
 
 const { attribute, cameraPosition, dot, float, instanceColor, max, min, mix, normalize, normalWorld, positionGeometry, positionWorld, pow, saturate, smoothstep, vec2, vec3 } = tsl
 
@@ -233,6 +235,21 @@ export class Solids {
     c[this.n * 3 + 2] = b
     this.n++
   }
+  /** The turn as a quaternion. */
+  turned(x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, s: number, long: number, r: number, g: number, b: number): void {
+    if (this.n >= this.cap) return
+    this.mesh.setMatrixAt(this.n, M.compose(P.set(x, y, z), Q.set(qx, qy, qz, qw), S.set(s * long, s * long, s * long)))
+    const c = this.mesh.instanceColor!.array as Float32Array
+    c[this.n * 3] = r
+    c[this.n * 3 + 1] = g
+    c[this.n * 3 + 2] = b
+    this.n++
+  }
+  private hull: Float32Array | null = null
+  /** the outer points of the shape, for the physics engine */
+  get corners(): Float32Array {
+    return (this.hull ??= outer(this.mesh.geometry.getAttribute('position').array as Float32Array))
+  }
   /** Stand along a direction (local +y goes to dir). */
   along(x: number, y: number, z: number, dx: number, dy: number, dz: number, spin: number, sx: number, sy: number, sz: number, r: number, g: number, b: number): void {
     if (this.n >= this.cap) return
@@ -260,7 +277,7 @@ const P = new THREE.Vector3()
 const S = new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
 
-export type SolidKind = 'rock0' | 'rock1' | 'column' | 'spire' | 'crystal0' | 'crystal1' | 'slab' | 'berg' | 'volcano'
+export type SolidKind = 'rock0' | 'rock1' | 'column' | 'spire' | 'crystal0' | 'crystal1' | 'slab' | 'berg' | 'volcano' | 'handL' | 'handR' | 'giantFist'
 export type EnergyKind = 'crescent' | 'spear' | 'star' | 'leaf' | 'fist' | 'bolt' | 'lance'
 
 export function makeSolids(): Record<SolidKind, Solids> {
@@ -274,6 +291,9 @@ export function makeSolids(): Record<SolidKind, Solids> {
     crystal1: new Solids(crystal(15), ice, 220),
     slab: new Solids(slab(21), rock, 90),
     berg: new Solids(berg(8), ice, 90),
+    handL: new Solids(withEdges(openHand(1), 12), rock, 3),
+    handR: new Solids(withEdges(openHand(-1), 12), rock, 3),
+    giantFist: new Solids(withEdges(stoneFist(), 12), rock, 3),
     volcano: new Solids(volcanoGeo(), volcanoMat(), 2),
   }
 }

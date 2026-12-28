@@ -1,8 +1,9 @@
 // Picture effects: contact shadows (high), bloom, colour grade, vignette. Render only.
 import * as THREE from 'three/webgpu'
-import { cameraFar, cameraNear, dot, float, max, mix, mrt, output, pass, renderOutput, saturate, screenSize, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { cameraFar, cameraNear, dot, float, max, mix, mrt, output, pass, renderOutput, saturate, screenSize, screenUV, smoothstep, step, atan, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
+import { noiseTex } from './fx/noise'
 import type { Tier } from './quality'
 
 // biome-ignore lint: graph nodes, typed loosely
@@ -17,6 +18,16 @@ export class Post {
   /** 0..1: the world goes dark around things that shine (a transformation). Set every frame. */
   readonly dim = uniform(0)
   readonly dimTint = uniform(new THREE.Color(0.5, 0.5, 0.8))
+
+  /** a drawn picture (a super scene): 0 none, 1 dark figures on white, 2 light figures on dark */
+  readonly ink01 = uniform(0)
+  readonly inkTint = uniform(new THREE.Color(1, 0.6, 0.2))
+  /** where the blow is on the screen, and how far from the lens: nearer things are the figures */
+  readonly inkAt = uniform(new THREE.Vector2(0.5, 0.5))
+  readonly inkFar = uniform(12)
+  readonly inkSeed = uniform(0)
+  private readonly lensNear = uniform(0.08)
+  private readonly lensFar = uniform(1500)
 
   constructor(private renderer: THREE.WebGPURenderer, private scene: THREE.Scene, private camera: THREE.Camera, tier: Tier) {
     renderer.toneMapping = THREE.NeutralToneMapping
@@ -58,9 +69,30 @@ export class Post {
     rgb = rgb.mul(float(1).sub(v.mul(0.34)))
     rgb = mix(rgb, vec3(0.75, 0.05, 0.04), saturate(v.mul(this.hurt).mul(0.8)))
     rgb = rgb.add(this.punch.mul(0.25))
+    rgb = this.manga(rgb as never, l as never, scenePass) as never
     pipe.outputColorTransform = false
     pipe.outputNode = renderOutput(vec4(rgb, 1))
     this.pipe = pipe
+  }
+
+  /** The impact frame of a cartoon: for a few pictures everything is ink and paper, with lines that run to the blow. */
+  private manga(rgb: Nd, l: Nd, scenePass: ReturnType<typeof pass>): Nd {
+    const depth = scenePass.getTextureNode('depth') as unknown as Nd, near = this.lensNear as unknown as Nd, far = this.lensFar as unknown as Nd
+    const dist = near.reciprocal().sub(depth.sample(screenUV).r.mul(near.reciprocal().sub(far.reciprocal()))).reciprocal() as Nd
+    const k = this.ink01 as unknown as Nd, tint = this.inkTint as unknown as Nd
+    const ratio = (screenSize as unknown as Nd).x.div((screenSize as unknown as Nd).y) as Nd
+    const q = (screenUV as unknown as Nd).sub(this.inkAt).mul(vec2(ratio as never, 1)) as Nd
+    const r = q.length() as Nd, a = atan(q.y, q.x).div(6.28318) as unknown as Nd
+    const n = texture(noiseTex(), vec2(a.mul(9).add(this.inkSeed) as never, r.mul(0.06).add((this.inkSeed as unknown as Nd).mul(0.37)) as never)) as unknown as Nd
+    const n2 = texture(noiseTex(), vec2(a.mul(23).add(this.inkSeed) as never, r.mul(0.05) as never)) as unknown as Nd
+    const rays = smoothstep(0.5, 0.53, (n.r.mul(0.6).add(n2.r.mul(0.4)) as Nd).add(smoothstep(0.75, 0.12, r).mul(-0.22) as never)) as unknown as Nd
+    const fig = smoothstep((this.inkFar as unknown as Nd).add(5.5), (this.inkFar as unknown as Nd).add(5), dist) as unknown as Nd
+    const lit = smoothstep(0.42, 0.46, l) as unknown as Nd
+    const paper = vec3(1.5, 1.48, 1.42) as unknown as Nd, black = vec3(0.004, 0.002, 0.008) as unknown as Nd
+    // 1: white paper, black lines and figures. 2: the other way round, in the colour of the element
+    const one = mix(mix(paper, black, rays), mix(black, tint.mul(1.2) as never, lit.mul(0.85) as never), fig) as unknown as Nd
+    const two = mix(mix(black, tint as never, rays as never), mix(paper, black, lit.mul(0.8) as never), fig) as unknown as Nd
+    return mix(rgb, mix(one as never, two as never, step(1.5, k) as never) as never, step(0.5, k) as never) as unknown as Nd
   }
 
   /**
@@ -97,6 +129,9 @@ export class Post {
   }
 
   render(dt: number): void {
+    const lens = this.camera as THREE.PerspectiveCamera
+    this.lensNear.value = lens.near
+    this.lensFar.value = lens.far
     if (!this.pipe) this.renderer.toneMappingExposure = 1 - this.dim.value * 0.5
     else this.renderer.toneMappingExposure = 1
     this.punch.value *= Math.exp(-dt * 14)

@@ -11,12 +11,13 @@ import { Blobs } from './blobs'
 import { Cards, type CardKind, MODE } from './cards'
 import { Decals } from './decals'
 import { uTime } from './gpu'
+import { IDS, Phys } from '../phys'
 import { makeEnergy, makeSolids, type EnergyKind, type SolidKind, type Solids } from './solids'
 import { Birds, Goddess, Plates, Walls } from './shapes'
 import { Strips } from './strips'
 import { Bars, Hearts, Beams, Funnels, Sheets, Shells, Suns, Tubes } from './volumes'
 
-type Bit = { on: boolean; kind: SolidKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; sx: number; sy: number; sz: number; s: number; t: number; life: number; floor: number; r: number; g: number; b: number; rest: boolean }
+type Bit = { on: boolean; kind: SolidKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; rx: number; ry: number; rz: number; sx: number; sy: number; sz: number; s: number; t: number; life: number; floor: number; r: number; g: number; b: number; rest: boolean; /** the engine moves it */ phys: boolean }
 type Lamp = { x: number; y: number; z: number; color: number; power: number; range: number }
 
 const BITS = 340
@@ -221,7 +222,16 @@ export class Hub {
     b.g = color[1] * v
     b.b = color[2] * v
     b.rest = false
+    const p = Phys.current, id = IDS.bit + this.bits.indexOf(b)
+    if (b.phys) p?.del(id)
+    b.phys = p !== null && p.on && s > 0.1
+    if (b.phys) {
+      const long = kind === 'crystal0' || kind === 'crystal1' ? 1.6 : 1, q = this.turn.setFromEuler(this.angles.set(b.rx, b.ry, b.rz, 'YXZ'))
+      p!.add(id, this.solid[kind].corners.map(c => c * s * long * 0.92), x, y, z, [q.x, q.y, q.z, q.w], [vx, vy, vz], [b.sx * 0.6, b.sy * 0.6, b.sz * 0.6], Math.max(0.01, s * s * s * 4), true)
+    }
   }
+  private readonly turn = new THREE.Quaternion()
+  private readonly angles = new THREE.Euler()
 
   /** Does something carry a thing that stands at this place? false: it has to fall. */
   holds(x: number, y: number, z: number): boolean {
@@ -276,6 +286,29 @@ export class Hub {
     for (let i = 0; i < this.bits.length; i++) {
       const b = this.bits[i]!
       if (!b.on) continue
+      if (b.phys) {
+        const p = Phys.current, id = IDS.bit + i, o = id * 13
+        b.t += dt
+        if (!p?.on || b.t >= b.life || p.state[id] === 0) {
+          p?.del(id)
+          b.on = b.phys = false
+          continue
+        }
+        const a = p.pose
+        if (storm && dt > 0) {
+          const v = this.gust
+          v.x = a[o + 7]!
+          v.y = a[o + 8]!
+          v.z = a[o + 9]!
+          if (this.whirl(a[o]!, a[o + 1]!, a[o + 2]!, 0.7 + ((i * 0.618) % 1) * 0.6, v, dt)) {
+            b.t = Math.min(b.t, b.life * 0.55)
+            p.vel(id, [v.x, v.y + 8 * dt, v.z], [a[o + 10]!, a[o + 11]!, a[o + 12]!])
+          }
+        }
+        const s = b.s * Math.min(1, (b.life - b.t) * 4)
+        this.solid[b.kind].turned(a[o]!, a[o + 1]!, a[o + 2]!, a[o + 3]!, a[o + 4]!, a[o + 5]!, a[o + 6]!, s, b.kind === 'crystal0' || b.kind === 'crystal1' ? 1.6 : 1, b.r, b.g, b.b)
+        continue
+      }
       // it lies: is the floor still there?
       if (b.rest && i % 16 === this.look && !this.holds(b.x, b.floor, b.z)) {
         b.rest = false

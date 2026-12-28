@@ -3,7 +3,8 @@
 // 2. he crashes down and lies there
 // 3. he gets up, and only then he can act again
 // On a map of islands the throw can go over the void to the next island, on a high arc. The one who struck leaps after him.
-// The knock at the end of an air combo sends a fighter on the same journey.
+// Only a strong blow that goes forward or up can do that (canCarry). A light blow or a blow from above never does.
+// The knock at the end of an air combo throws a fighter in the same way, but not to another island.
 import { footing, navIsle } from '../level/nav'
 import { hurtWorld } from '../level/living'
 import { BTN, NO_INPUT, type Intent } from '../input'
@@ -29,8 +30,12 @@ export const CRIT = {
   rise: 38,
   /** ticks of safety after he stands */
   after: 24,
-  /** chance that the flight goes to another island, if one lies that way */
-  isle: 0.4,
+  /** chance that the flight goes to another island, if one lies that way. Only for a blow that can carry him there: see canCarry */
+  isle: 0.85,
+  /** such a blow does at least this much damage, and pushes at least this hard (m/s along the ground, or up) */
+  carry: { damage: 60, push: 8, up: 6 },
+  /** the one who strikes is higher than this over the other one: the blow comes from above */
+  above: 1.1,
   /** ticks between two journeys to another island: they are special, and nobody fights while they last */
   skyRest: 1300,
   /** ticks after one critical hit in which he cannot get another one */
@@ -172,6 +177,24 @@ function skyThrow(w: World, a: Fighter, t: Fighter, dx: number, dz: number): boo
   return true
 }
 
+/** What the skills tell about the blow that lands now: it comes down on him (a dive, a falling star, a shot from the sky). */
+export const blow = { down: false }
+export function fromAbove<T>(down: boolean, f: () => T): T {
+  const was = blow.down
+  blow.down = was || down
+  const r = f()
+  blow.down = was
+  return r
+}
+/**
+ * Can this blow carry him over the void to another island? Only a strong one that goes forward or up. A light blow has no power
+ * for it, and a blow from above drives him into the ground, not away.
+ */
+export function canCarry(a: Fighter, t: Fighter, dmg: number, kb: number, up: number, strong: boolean): boolean {
+  if (!strong || dmg < CRIT.carry.damage || (kb < CRIT.carry.push && up < CRIT.carry.up)) return false
+  return !blow.down && up >= 0 && a.state !== 'pound' && a.pos.y - t.pos.y < CRIT.above
+}
+
 /** One chance. Uses the dice of the match, so a replay has the same critical hits. */
 export function rollCrit(w: World, a: Fighter, t: Fighter, dmg: number): boolean {
   if (w.crit <= 0 || a === t || t.crit > 0 || dmg < CRIT.least || t.critW > w.tick) return false
@@ -179,7 +202,7 @@ export function rollCrit(w: World, a: Fighter, t: Fighter, dmg: number): boolean
   return next(w.rng) < w.crit
 }
 
-export function blowAway(w: World, a: Fighter, t: Fighter, dx: number, dz: number, p: Throw = THROW.crit): void {
+export function blowAway(w: World, a: Fighter, t: Fighter, dx: number, dz: number, p: Throw = THROW.crit, carry = false): void {
   const l = Math.sqrt(dx * dx + dz * dz)
   if (l > 0.05) throwFar(w, t, dx / l, dz / l, p)
   else throwFar(w, t, 1, 0, p)
@@ -192,7 +215,7 @@ export function blowAway(w: World, a: Fighter, t: Fighter, dx: number, dz: numbe
   t.invuln = Math.max(t.invuln, 3)
   t.cmbT = t.cmbN = 0
   if (a.follow === t.id + 1) a.follow = 0
-  if (l > 0.05) skyThrow(w, a, t, dx / l, dz / l)
+  if (l > 0.05 && carry) skyThrow(w, a, t, dx / l, dz / l)
 }
 
 /** He is on the floor: he slides, lies or gets up. */

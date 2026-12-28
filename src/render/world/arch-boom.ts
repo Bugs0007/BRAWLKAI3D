@@ -8,7 +8,9 @@ import { boxGap } from '../../sim/level/landmarks'
 import { terrainAt, type Obb } from '../../sim/physics/geom'
 import type { World } from '../../sim/world'
 import type { N } from './nature-tsl'
-import { BT, BURN, burns, G, Ruin, type Piece } from './ruin'
+import { BT, BURN, burns, G, Ruin, type Piece, type RuinPhys } from './ruin'
+import { IDS, Phys } from '../phys'
+import { DIRS } from '../phys/shape'
 import { fireSeconds } from '../../sim/level/landmarks'
 import { solidParts } from './arch-solid'
 import type { Gust } from '../../sim/physics/gust'
@@ -19,6 +21,8 @@ const CELL = 2.2 // large surfaces break into parts of about this size, metres
 const YARD = 100000 // piece owner: YARD + index of a chunk building
 const LOOSE = 200000 // piece owner: LOOSE + index of a cell with things that stand on nothing breakable
 const CELLS = 2.4
+/** corner points that are kept of every piece, for the shape of the body in the physics engine */
+const ND = DIRS.length
 const LONG = 6.5 // a beam up to this length stays one piece
 
 /** How far this piece has burned, 0..1; below 0: it is out and stays black. Written by boomNode, read by archMaterial */
@@ -81,6 +85,10 @@ export class Boom {
   smoke: (x: number, y: number, z: number, n: number, size: number, speed: number) => void = () => {}
   readonly time = uniform(0) as unknown as N
   ruin!: Ruin
+  /** the fight is this much larger than the map */
+  k = 1
+  private far = new Float32Array(W * ROWS * ND).fill(-1e9)
+  private tip = new Int16Array(W * ROWS * ND * 3)
   private pieces: Piece[] = [{ x: 0, y: 0, z: 0, r: 0, box: -1, hx: 0, hy: 0, hz: 0, flat: false, layer: 0, c: [1, 1, 1] }]
   private byBox = new Map<number, number[]>()
   /** chunk buildings (village) with hanging lanterns and ropes: index, box and first chunk count */
@@ -114,6 +122,7 @@ export class Boom {
       smoke: (x, y, z, k, size, speed) => this.smoke(x, y, z, k, size, speed),
       rubble: (x, y, z, size, layer, r, g, b) => this.rubble(x, y, z, size, layer, r, g, b),
       thump: (x, y, z, big) => this.thump(x, y, z, big),
+      phys: () => this.engine(),
     })
     const lm = world.level.landmarks
     if (lm) lm.solids.forEach((s, i) => {
@@ -132,6 +141,57 @@ export class Boom {
       }
       if (q.y1 > 3) this.yards.push(q)
     })
+  }
+
+  private link: RuinPhys | null = null
+  private linked: Phys | null = null
+  /** The bridge to the physics engine: it counts in metres of the fight. */
+  private engine(): RuinPhys | null {
+    const p = Phys.current
+    if (!p?.on) return null
+    if (this.linked === p) return this.link
+    this.linked = p
+    const K = this.k, r = this.ruin, S = 0.93
+    p.owner(IDS.ruin, IDS.heap, id => r.onMove(id), (id, hard) => r.onHit(id, hard / K), id => r.onRest(id))
+    this.link = {
+      add: (slot, ids, mid, half, c, q, v, w, mass) => {
+        const pts = this.corners(ids, mid, half, K * S)
+        p.add(slot, pts, c.x * K, c.y * K, c.z * K, [q.x, q.y, q.z, q.w], [v.x * K, v.y * K, v.z * K], [w.x, w.y, w.z], mass, mass < 0.05)
+      },
+      del: slot => p.del(slot),
+      vel: (slot, v, w, wait) => p.vel(slot, [v.x * K, v.y * K, v.z * K], [w.x, w.y, w.z], wait),
+      float: (slot, sec) => p.float(slot, sec),
+      read: (slot, c, q, v) => {
+        const d = p.pose, o = slot * 13
+        c.set(d[o]! / K, d[o + 1]! / K, d[o + 2]! / K)
+        q.set(d[o + 3]!, d[o + 4]!, d[o + 5]!, d[o + 6]!)
+        v.set(d[o + 7]! / K, d[o + 8]! / K, d[o + 9]! / K)
+      },
+      clear: () => {
+        for (let i = 0; i < IDS.heap; i++) p.del(i)
+      },
+    }
+    return this.link
+  }
+  /** The outer points of a set of pieces around its middle: this is the shape that the engine knows. */
+  private corners(ids: readonly number[], mid: THREE.Vector3, half: THREE.Vector3, k: number): Float32Array {
+    const out = new Float32Array(ND * 3), best = new Float32Array(ND).fill(-1e9)
+    let any = false
+    for (const id of ids) {
+      const p = this.pieces[id]!
+      for (let d = 0; d < ND; d++) {
+        const i = id * ND + d
+        if (this.far[i]! < -1e8) break
+        any = true
+        const D = DIRS[d]!, x = p.x + this.tip[i * 3]! / 500 - mid.x, y = p.y + this.tip[i * 3 + 1]! / 500 - mid.y, z = p.z + this.tip[i * 3 + 2]! / 500 - mid.z, s = x * D[0] + y * D[1] + z * D[2]
+        if (s <= best[d]!) continue
+        best[d] = s
+        out[d * 3] = x * k
+        out[d * 3 + 1] = y * k
+        out[d * 3 + 2] = z * k
+      }
+    }
+    return any ? out : Float32Array.of(half.x * k, half.y * k, half.z * k)
   }
 
   /** The breakable box a part belongs to, or -1 for parts that never break. */
@@ -280,6 +340,21 @@ export class Boom {
     for (let i = 0; i < n; i++) ids[i] = Math.max(0, id[i]!)
     ids.set(extraId, n)
     r.setAttribute('piece', new THREE.BufferAttribute(ids, 1))
+    // the outer points of every piece
+    const Q = r.getAttribute('position').array as Float32Array
+    for (let v = 0; v < ids.length; v++) {
+      const id = ids[v]!
+      if (id === 0) continue
+      const p = this.pieces[id]!, x = Q[v * 3]! - p.x, y = Q[v * 3 + 1]! - p.y, z = Q[v * 3 + 2]! - p.z
+      for (let d = 0; d < ND; d++) {
+        const D = DIRS[d]!, s = x * D[0] + y * D[1] + z * D[2], i = id * ND + d
+        if (s <= this.far[i]!) continue
+        this.far[i] = s
+        this.tip[i * 3] = x * 500
+        this.tip[i * 3 + 1] = y * 500
+        this.tip[i * 3 + 2] = z * 500
+      }
+    }
     r.setIndex(new THREE.BufferAttribute(out, 1))
     r.computeBoundingSphere()
     r.boundingSphere!.radius += 20 // pieces fly out

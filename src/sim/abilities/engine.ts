@@ -3,7 +3,9 @@
 // Slots: 0 = E, 1 = F, 2 = R (super), 3 = V (dragon, chord, special), 4 to 7 = keys 1 to 4.
 import { heroDef } from '../../data/heroes'
 import { callDragon, DRAGON_STAY, GROW, stepDragons } from './dragon'
-import type { Ability, AreaBlast, Beam, Blink, Buff, Counter, DashStrike, Elem, Flurry, Guardian, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
+import type { FinaleRush, Ability, AreaBlast, Beam, Blink, Buff, Counter, DashStrike, Elem, Flurry, Guardian, Obj as ObjP, Pattern, Projectile, Strikes, Stretch, Summon, Transform } from '../../data/heroes/types'
+import { FINALES } from '../../data/heroes/finales'
+import { beginFinale, catchable } from '../combat/finale'
 import { chain, flare, stepBooms, type BlastFn } from '../combat/boom'
 import { attract, lock, stepClashes, superClash } from '../combat/clash'
 import { douse, feedWinds, meet, press, soak } from './elements'
@@ -20,6 +22,7 @@ import { impactHurt, alive, deal } from '../combat/combat'
 import { AIM, faceMark, markOf, shaken } from '../combat/aim'
 import { footing } from '../level/nav'
 import { FROM, tally } from '../combat/tally'
+import { fromAbove } from '../combat/crit'
 import { thump } from './rocks'
 import { drawNature } from './nature'
 import { castForce } from '../level/force'
@@ -102,7 +105,7 @@ export const SLOT_KEYS = [BTN.SKILL1, BTN.SKILL2, BTN.ULT, BTN.SPECIAL, BTN.ART1
 
 const sq = (x: number): number => x * x
 const AIM_Y = 1.1
-const rangeOf = (p: Pattern): number => (p.kind === 'dash' && p.lift && !p.back ? AIM.leap : p.kind === 'projectile' ? 34 : 'range' in p && p.range !== undefined ? Math.max(12, p.range + 6) : 24)
+const rangeOf = (p: Pattern): number => (p.kind === 'dash' && p.lift && !p.back ? AIM.leap : p.kind === 'projectile' ? 34 : p.kind === 'finale' ? p.speed * p.time + 5 : 'range' in p && p.range !== undefined ? Math.max(12, p.range + 6) : 24)
 
 /** How far away a skill can still hit, metres. Bots use a skill only when it can. 0: it is not an attack. */
 export function reachOf(ab: Ability): number {
@@ -111,7 +114,8 @@ export function reachOf(ab: Ability): number {
     if (p.kind === 'dash') {
       run += p.speed * p.time * (p.back ? -1 : 0.9)
       if (p.radius > 0) best = Math.max(best, run + p.radius)
-    } else if (p.kind === 'blink') run += 'range' in p && typeof p.range === 'number' ? p.range : 6
+    } else if (p.kind === 'finale') best = Math.max(best, p.speed * p.time * 0.92 + p.radius)
+    else if (p.kind === 'blink') run += 'range' in p && typeof p.range === 'number' ? p.range : 6
     else if (p.kind === 'projectile') best = Math.max(best, p.sky ? 24 : run + Math.min(24, p.speed * p.life * 0.85) + (p.explode ?? 0) * 0.5)
     else if (p.kind === 'blast') best = Math.max(best, (p.at === 'aim' || p.at === 'foe' ? (p.range ?? 10) + (p.at === 'foe' ? 4 : 1) : run) + p.radius * 0.75)
     else if (p.kind === 'strikes') best = Math.max(best, run + (p.reach ?? p.hits[0]?.reach ?? 2) + (p.hits[0]?.radius ?? 1) + (p.marked ? 3 : 0) + (p.lunge ? 2 : 0))
@@ -466,7 +470,7 @@ export function smashDown(w: World, f: Fighter, fall: number): void {
   const r = 3 + Math.min(3, Math.max(0, fall - 2) * 0.3)
   if (fall > 6) flare(w, f.id, f.pos.x, f.pos.y + 0.6, f.pos.z, r * 0.75, f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0))
   const el = f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0)
-  blastAt(w, f, f.pos.x, f.pos.y + 0.6, f.pos.z, r, (9 + Math.min(17, fall * 1.3)) * dmgMul(f), 9 + Math.min(9, fall * 0.6), 6, 0.45, true, 0, 0, undefined, el, fall > 5 ? 0.5 : 0)
+  fromAbove(true, () => blastAt(w, f, f.pos.x, f.pos.y + 0.6, f.pos.z, r, (9 + Math.min(17, fall * 1.3)) * dmgMul(f), 9 + Math.min(9, fall * 0.6), 6, 0.45, true, 0, 0, undefined, el, fall > 5 ? 0.5 : 0))
 }
 
 function spawnShot(w: World, f: Fighter, p: Projectile, ab: Ability, dx: number, dy: number, dz: number, ox: number, oy: number, oz: number): void {
@@ -670,6 +674,8 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
     }
     case 'dash':
       return tickDash(w, f, p, held, t, form)
+    case 'finale':
+      return tickFinale(w, f, p, t)
     case 'blast': {
       const pulses = p.pulses ?? 1
       if (p.grow && t > 0) {
@@ -722,7 +728,8 @@ function tickPattern(w: World, f: Fighter, ab: Ability, p: Pattern, held: Held):
         // out of a greater height it hits harder and wider
         if (p.onLand) f.leapT = 0
         const high = p.onLand ? Math.min(1, Math.max(0, f.leapY - f.pos.y - 4) / 16) : 0
-        blastAt(w, f, x, y, z, r * (1 + 0.25 * high), (p.damage + (p.dpf ?? 0) * form) * artMul(f) * (1 + 0.5 * high), p.knockback ?? 8, p.up ?? 4, p.stun ?? 0.35, p.fall !== false, p.burn ?? 0, p.pull ?? 0, undefined, p.elem ? ELEM[p.elem] : 0, p.crater ?? 0)
+        // a dive and a bolt out of the sky come from above
+        fromAbove(p.onLand === true || (at !== 'self' && p.elem === 'lightning'), () => blastAt(w, f, x, y, z, r * (1 + 0.25 * high), (p.damage + (p.dpf ?? 0) * form) * artMul(f) * (1 + 0.5 * high), p.knockback ?? 8, p.up ?? 4, p.stun ?? 0.35, p.fall !== false, p.burn ?? 0, p.pull ?? 0, undefined, p.elem ? ELEM[p.elem] : 0, p.crater ?? 0))
         const big = p.damage >= 10 && r >= 3.5
         if (big && f.cast === 3) {
           flare(w, f.id, x, y, z, Math.min(11, r), superElem(f))
@@ -799,6 +806,42 @@ function shotAt(w: World, f: Fighter, p: Projectile, ab: Ability, k: number, n: 
     dz = 0
   }
   spawnShot(w, f, p, ab, dx, dy, dz, ox, oy, oz)
+}
+
+/** The first blow of a super: he shoots at his enemy, up and down too. Who rolls or uses Shift in time gets out of its way. */
+function tickFinale(w: World, f: Fighter, p: FinaleRush, t: number): boolean {
+  const e = markOf(w, f, p.speed * p.time + 6)
+  if (e) {
+    const dx = e.pos.x + e.vel.x * 0.06 - f.pos.x, dy = e.pos.y - f.pos.y, dz = e.pos.z + e.vel.z * 0.06 - f.pos.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz)
+    const slips = shaken(e) && d < AIM.shake
+    if (d > 0.4 && !slips && f.castK === 0) {
+      f.cdx += (dx / d - f.cdx) * 0.45
+      f.cdy += (dy / d - f.cdy) * 0.45
+      f.cdz += (dz / d - f.cdz) * 0.45
+      const l = Math.sqrt(f.cdx * f.cdx + f.cdy * f.cdy + f.cdz * f.cdz) || 1
+      f.cdx /= l
+      f.cdy /= l
+      f.cdz /= l
+      f.facing = atan2(-f.cdx, -f.cdz)
+    }
+    // he got out of the way: it flies past him and does not turn round
+    if (slips) f.castK = 1
+  }
+  if (f.grounded && f.cdy < 0.05) f.cdy = 0
+  f.kbX = f.cdx * p.speed
+  f.kbZ = f.cdz * p.speed
+  f.kbT = 3
+  f.vel.y = f.cdy * p.speed
+  f.airTopY = f.pos.y
+  if (t % 3 === 0) hurtWorld(w, f.pos.x + f.cdx, f.pos.y + 1 + f.cdy, f.pos.z + f.cdz, 1.2, 60, FINALES[f.hero]?.elem ?? 0, false, castForce(f, false, 40))
+  for (const o of foes(w, f)) {
+    if (!catchable(f, o) || shaken(o)) continue
+    const dx = o.pos.x - f.pos.x, dy = o.pos.y - f.pos.y, dz = o.pos.z - f.pos.z
+    if (dx * dx + dy * dy + dz * dz > sq(p.radius)) continue
+    beginFinale(w, f, o, p.damage * (1 + 0.2 * f.nat))
+    return true
+  }
+  return t >= ticks(p.time)
 }
 
 function tickDash(w: World, f: Fighter, p: DashStrike, held: Held, t: number, form: number): boolean {
@@ -1255,10 +1298,11 @@ function doTransform(w: World, f: Fighter, p: Transform): void {
 }
 
 /** Patterns that move the caster themselves: no air hold. */
-const ownMotion = (p: Pattern | undefined): boolean => p !== undefined && (p.kind === 'dash' || p.kind === 'blink' || (p.kind === 'blast' && p.onLand === true))
+const ownMotion = (p: Pattern | undefined): boolean => p !== undefined && (p.kind === 'dash' || p.kind === 'finale' || p.kind === 'blink' || (p.kind === 'blast' && p.onLand === true))
 
 /** The element of the super that he throws now. */
 function superElem(f: Fighter): number {
+  if (FINALES[f.hero]) return FINALES[f.hero]!.elem
   for (const p of abilityOf(f, 2)?.do ?? []) if ('elem' in p && p.elem) return ELEM[p.elem as Elem]
   return f.element === 'none' ? 0 : (ELEM[f.element as Elem] ?? 0)
 }
@@ -1308,6 +1352,7 @@ export function castTick(w: World, f: Fighter, i: Intent): number {
   while (f.castI >= 0 && f.castI < ab.do.length) {
     const p = ab.do[f.castI]!
     const done = tickPattern(w, f, ab, p, held)
+    if (f.act !== ACT.CAST) return 0 // the super landed: now the scene runs
     if (p.kind === 'dash') mv = 0
     if (!done) return mv
     f.castI += 1
@@ -1574,7 +1619,7 @@ function stepShots(w: World): void {
           break
         }
         s.hit.push(t.id)
-        hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun)
+        fromAbove(s.dy < -0.25, () => hurt(w, o, t, s.dmg, s.dx, s.dz, s.kb, s.up, s.stun))
         // all shots of a fan find him: the ones after the first do less, or one super would be the whole fight
         if (s.slot !== undefined) for (const q of w.shots) if (q !== s && q.owner === s.owner && q.slot === s.slot) q.dmg *= s.dmg > 60 ? 0.55 : 0.86
         const wet = t.wetT > 0
@@ -1597,7 +1642,7 @@ function stepShots(w: World): void {
     }
     if (dead) {
       if (s.explode > 0) {
-        blastAt(w, o, s.x, s.y, s.z, s.explode, s.dmg * 0.85, s.kb, s.up, s.stun, true, s.burn, 0, s.hit, s.elem, s.crater)
+        fromAbove(s.dy < -0.25, () => blastAt(w, o, s.x, s.y, s.z, s.explode, s.dmg * 0.85, s.kb, s.up, s.stun, true, s.burn, 0, s.hit, s.elem, s.crater))
         flare(w, o.id, s.x, s.y, s.z, s.explode, s.elem)
         if (s.explode > 5) chain(w, o, s.x, s.y, s.z, s.explode, s.elem, 5)
       } else if (s.dmg >= 20) flare(w, o.id, s.x, s.y, s.z, Math.min(2.6, 1.1 + s.r), s.elem)

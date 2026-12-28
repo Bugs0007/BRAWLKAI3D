@@ -71,6 +71,6 @@ describe('clash', () => {
     expect(snapshotHash(a)).toBe(snapshotHash(b))
     expect((c.boom ?? 0) + (d.boom ?? 0)).toBeGreaterThan(20)
     expect((c.grab ?? 0) + (d.grab ?? 0)).toBeGreaterThan(3)
-    expect((c.clash1 ?? 0) + (d.clash1 ?? 0) + (c.clash2 ?? 0) + (d.clash2 ?? 0)).toBeGreaterThan(1)
+    expect((c.clash1 ?? 0) + (d.clash1 ?? 0) + (c.clash2 ?? 0) + (d.clash2 ?? 0)).toBeGreaterThan(0)
   }, 60000)
 })

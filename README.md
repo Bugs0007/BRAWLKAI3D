@@ -58,7 +58,7 @@ Open http://localhost:5173 and click the game to lock the mouse. Esc frees the m
 | Right mouse | Heavy bolt. Hold to charge. |
 | E / F | Hero moves 1 and 2 |
 | 1 2 3 4 | Attack skills, cost mana |
-| R | Ultimate (needs form 1 or higher) |
+| R | Super (needs form 1 or higher): the first blow has to land, then a scene plays |
 | V | Chord special |
 | T | Reset (training room) |
 

@@ -1,4 +1,5 @@
 // GALE: air, speed (references/heroes/gale). Messy lavender-silver hair, open hooded vest, baggy trousers.
+import { finale } from './finales'
 import type { HeroDef } from './types'
 import { GALE_FORMS } from './awaken'
 import { airString, hit, mv, paced, type MoveSet } from './moves'
@@ -40,7 +41,7 @@ export const gale: HeroDef = {
     q: { name: 'STORM DRAGON', cd: 30, windup: 0.9, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0xa8e6f4, accent: 0xffffff }, do: [{ kind: 'dragon', elem: 'air', speed: 19, life: 4.5, radius: 1.5, damage: 3.4, tail: 1.3, knockback: 4, up: 6, stun: 0.25, explode: 6, boom: 8 }], note: 'A dragon circles you. You hit: it bites. You block: it curls around you. You cast: it breathes storm wind. It ends in a dive.', status: 'ported' },
     e: { name: 'AIR CANNON', cd: 5, charges: 2, windup: 0.26, recover: 0.2, anim: 'kick', tint: { main: 0xbfe3ee, accent: 0xffffff }, do: [{ kind: 'projectile', speed: 38, damage: 16, radius: 0.9, life: 1, homing: 0.3, knockback: 20, up: 5, stun: 0.4, explode: 2.6, elem: 'air', shape: 'orb', size: 1.7 }], note: 'A ball of pressed air. It throws the enemy across the island. Two shots.', status: 'ported' },
     f: { name: 'TORNADO', cd: 8, windup: 0.58, recover: 0.3, anim: 'kick', tint: { main: 0x9fd6e6, accent: 0xffffff }, do: [{ kind: 'blast', grow: { time: 1.1, size: 1.9 }, at: 'aim', range: 9, radius: 3.5, damage: 2.3, pulses: 8, every: 0.3, pull: 5, up: 5, stun: 0.3, elem: 'air', knockback: 2 }], note: 'A tornado at the aim point. It pulls and lifts. Hold to make it bigger.', status: 'approximated' },
-    ult: [{ name: 'TORNADO FIELD', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0xd8f1ff, accent: 0x7fc0d8 }, do: [{ kind: 'blast', at: 'self', radius: 10, damage: 5, dpf: 1.5, pulses: 10, every: 0.3, pull: 8, up: 6, stun: 0.3, elem: 'air', knockback: 2 }], note: 'A field of wind around you for 3 s.', status: 'approximated' }, ...GALE_FORMS.ult],
+    ult: finale('SKY CUT', { main: 0xd8f1ff, accent: 0x7fc0d8 }, [540, 640, 800, 1300], 'Rush at the enemy. If it lands: eight cuts that nobody sees, and then the sky itself is cut in two.'),
     forms: GALE_FORMS.forms,
     evo: GALE_FORMS.evo,
   },

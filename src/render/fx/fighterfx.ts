@@ -24,6 +24,7 @@ import { Buildup } from './buildup'
 import { SpecialShots } from './shots'
 import type { Hub } from './hub'
 import { PLATE, WALL } from './shapes'
+import { FinaleFx } from '../finale/fx'
 import { Supers } from './supers'
 import { Spirit } from './spirit'
 import { Auras } from './auras'
@@ -95,6 +96,8 @@ export type Place = { x: number; y: number; z: number; scale: number; visible: b
 
 export class FighterFx {
   private st: St[] = []
+  /** the scenes of the supers */
+  private fin: FinaleFx
   private queue: SimEvent[] = []
   private stones: Stone[] = Array.from({ length: 130 }, () => ({ on: false }) as Stone)
   private nextStone = 0
@@ -132,6 +135,8 @@ export class FighterFx {
     this.mix = new Mix(h, v)
     this.clashes = new ClashFx(h, v)
     this.sup = new Supers(h, v, this.atk)
+    this.fin = new FinaleFx(h, v, this.atk, this.dragons)
+    h.group.add(this.fin.sky.group)
     this.auras = new Auras(h, v)
     this.spirit = new Spirit(h, v)
     this.special = new SpecialShots(h, v, this.atk, this.def)
@@ -254,6 +259,7 @@ export class FighterFx {
     this.road.update(world)
     this.atk.update(world, dt)
     this.sup.update(world, dt)
+    this.fin.update(world, dt, this.h.alpha, at)
     this.awk.update(world.fighters, dt)
     this.dragons.update(world, dt, this.h.alpha)
     for (let k = this.later.length - 1; k >= 0; k--) {
@@ -1253,7 +1259,7 @@ export class FighterFx {
       // the super: power is pulled in from everywhere around
       h.funnels.now(FUNNEL.AURA, x, y - 0.03, z, 0.95, 3.1, pal.kind === 'earth' ? GOLD : pal, s.seed + 2, 0.4 + u * 0.6, 0.3, 0, 0.08)
       this.gather(x, y + 1, z, pal, 3, dt * 60)
-      h.light(x, y + 1.4, z, pal.light, 20 + u * 50, 11)
+      h.light(x, y + 2.6, z, pal.light, 8 + u * 14, 11)
       if (emitN(dt * 14)) this.v.pebbles(x + S() * 1.2, y, z + S() * 1.2, 1, 2.2, 0.06)
       if (emitN(dt * 5)) this.v.groundRing(x, y, z, 1.6 + u * 2, pal, 0.4)
       if (pal.kind === 'earth') for (let k = 0; k < 12; k++) {

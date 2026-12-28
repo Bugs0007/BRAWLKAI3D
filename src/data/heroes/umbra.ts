@@ -1,5 +1,6 @@
 // UMBRA: shadow, control (Claude's design, Bhagath asked for more elemental fighters on 25 Dec 2026). Long night-violet hair with a
 // moon-red inside, a torn coat, golden crescents, claws of shadow. She pulls you in, takes from you, and is not there when you strike.
+import { finale } from './finales'
 import type { HeroDef } from './types'
 import { UMBRA_FORMS } from './awaken'
 import { airString, hit, mv, paced, type MoveSet } from './moves'
@@ -41,7 +42,7 @@ export const umbra: HeroDef = {
     q: { name: 'ABYSS DRAGON', cd: 30, windup: 0.9, recover: 0.4, anim: 'spin_kick', guarded: true, tint: T, do: [{ kind: 'dragon', elem: 'shadow', speed: 17.5, life: 5, radius: 1.6, damage: 4.4, tail: 1.8, knockback: 4, up: 3, stun: 0.3, explode: 6.5, boom: 14, slow: 1 }], note: 'A dragon out of the dark. You hit: it bites. You block: it curls around you. It ends in a black sun.', status: 'ported' },
     e: { name: 'GRASP', cd: 6.5, windup: 0.42, recover: 0.25, anim: 'kick', tint: T, do: [{ kind: 'blast', at: 'foe', range: 14, radius: 3.2, damage: 4, pulses: 3, every: 0.2, pull: 9, stun: 0.45, elem: 'shadow', fall: false }, { kind: 'blast', at: 'foe', range: 14, radius: 3.4, wait: 0.5, damage: 10, knockback: 3, up: 11, stun: 0.6, elem: 'shadow' }], note: 'Hands come out of the ground, hold the enemy and throw him up.', status: 'ported' },
     f: { name: 'SINGULARITY', cd: 8.5, windup: 0.55, recover: 0.3, anim: 'kick', tint: T, do: [{ kind: 'blast', grow: { time: 1.1, size: 1.9 }, at: 'aim', range: 9, radius: 3.6, damage: 2.3, pulses: 8, every: 0.28, pull: 10, up: 1, stun: 0.3, elem: 'shadow', knockback: 1 }], note: 'A black hole at the aim point. It pulls everything in. Hold to make it bigger.', status: 'ported' },
-    ult: [{ name: 'TOTAL ECLIPSE', cd: 16.65, windup: 1.2, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: T, do: [{ kind: 'blast', at: 'self', radius: 10, damage: 5, dpf: 1.2, pulses: 7, every: 0.24, pull: 9, stun: 0.35, elem: 'shadow', fall: false }, { kind: 'blast', at: 'self', radius: 10.5, damage: 26, knockback: 18, up: 9, stun: 0.7, elem: 'shadow', crater: 1 }], note: 'The sun goes out. Everything falls towards her, and then away from her.', status: 'ported' }, ...UMBRA_FORMS.ult],
+    ult: finale('RED MOON', T, [660, 790, 940, 1200], 'Rush at the enemy. If it lands: the night takes him, three claws, and the moon shuts its eye.'),
     forms: UMBRA_FORMS.forms,
     evo: UMBRA_FORMS.evo,
   },

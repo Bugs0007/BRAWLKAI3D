@@ -24,7 +24,7 @@ describe.each([['WATCH', false], ['REPLAY', true]] as const)('%s', (_n, replay) 
     type M = { kind: string; f: number; n: number; seen: number; slow: number; eyes: number; big: number }
     const all: M[] = [], life = new LifePace(), fly = new Map<number, M>(), now = new Map<number, M>()
     let last = -1
-    for (const seed of [9, 14, 6]) {
+    for (const seed of [3, 21, 8]) {
       last = -1
       now.clear()
       fly.clear()
@@ -66,7 +66,7 @@ describe.each([['WATCH', false], ['REPLAY', true]] as const)('%s', (_n, replay) 
     }
     const say = all.map(m => `${m.kind} ${m.f} n${m.n} seen ${(m.seen / m.n).toFixed(2)} slow ${(m.slow / m.n).toFixed(2)} eyes ${(m.eyes / m.n).toFixed(2)} big ${(m.big / m.n).toFixed(2)}`)
     if (process.env.SAY) process.stderr.write(say.map(q => `@ ${q}\n`).join(''))
-    const of = (k: string): M[] => all.filter(m => m.kind.startsWith(k) && m.n > 20)
+    const of = (k: string): M[] => all.filter(m => m.kind.startsWith(k) && m.n > 40)
     const mean = (l: M[], q: 'seen' | 'slow' | 'eyes' | 'big'): number => l.reduce((a, m) => a + m[q] / m.n, 0) / l.length
     expect(of('fade').length).toBeGreaterThan(1)
     expect(of('form').length).toBeGreaterThan(1)

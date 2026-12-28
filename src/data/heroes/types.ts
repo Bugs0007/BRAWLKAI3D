@@ -140,7 +140,9 @@ export type Guardian = {
 export type Counter = { kind: 'counter'; time: number; radius: number; damage: number; knockback?: number; up?: number; stun?: number; elem?: Elem; burn?: number; slow?: number; crater?: number }
 /** A spirit dragon that hunts (src/sim/abilities/dragon.ts). */
 export type DragonCall = { kind: 'dragon'; elem: Elem; speed: number; life: number; radius: number; damage: number; tail: number; knockback: number; up: number; stun: number; explode: number; boom: number; burn?: number; slow?: number; crater?: number }
-export type Pattern = Guardian | Counter | DragonCall | Obj | Projectile | DashStrike | AreaBlast | Beam | Blink | Stretch | Flurry | Strikes | Buff | Summon | Transform
+/** A super: he shoots at his enemy. If he gets him, both play a scene (finales.ts). damage: health points of the whole scene */
+export type FinaleRush = { kind: 'finale'; speed: number; time: number; radius: number; damage: number }
+export type Pattern = FinaleRush | Guardian | Counter | DragonCall | Obj | Projectile | DashStrike | AreaBlast | Beam | Blink | Stretch | Flurry | Strikes | Buff | Summon | Transform
 
 export type Ability = {
   name: string

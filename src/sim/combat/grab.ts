@@ -15,6 +15,7 @@ import { blastAt, lockOn } from '../abilities/engine'
 import { hurtWorld } from '../level/living'
 import { heroCombat } from './tuning'
 import { flare } from './boom'
+import { keepScene, SCENE } from './finale'
 import { hurtBy } from './combat'
 import { MOVES } from './moves'
 import type { World } from '../world'
@@ -418,6 +419,7 @@ export function heldTick(w: World, t: Fighter, buttons: number): void {
     t.stagger = 8
     return
   }
+  if (f.holdM === SCENE) return // nobody gets out of a scene
   t.holdT += 1
   t.cmbGap = 0
   const pressed = buttons & ~t.prevButtons
@@ -436,6 +438,7 @@ export function heldTick(w: World, t: Fighter, buttons: number): void {
 export function carry(w: World): void {
   for (const f of w.fighters) {
     if (f.noHold > 0) f.noHold -= 1
+    if (keepScene(w, f)) continue
     if (f.hold === 0) continue
     const t = w.fighters[f.hold - 1]
     if (!t || t.held !== f.id + 1) {

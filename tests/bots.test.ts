@@ -25,7 +25,7 @@ describe('a duel of bots', () => {
         }
       }
     }
-    expect(isles.size).toBeGreaterThanOrEqual(3)
+    expect(isles.size).toBeGreaterThanOrEqual(2) // since 2026-12-28 only strong blows forward or up send him there
     expect(sky).toBeGreaterThan(0) // rare since 2026-12-25: a flight to another island stops the fight for some seconds
     // a pad is only for the way back to an enemy who is somewhere else
     expect(pads).toBeLessThan(sky + 3)

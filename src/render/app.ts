@@ -27,7 +27,7 @@ import { Pov } from './pov'
 import { WatchHud, type MatchHud } from './watch-hud'
 import { PlayHud } from './hud'
 import { InputHub } from '../input/hub'
-import { binds } from '../input/binds'
+import { binds, nameOf } from '../input/binds'
 import { inputSettings } from '../input/device'
 import { aimPlay, aimSee, fadeProps } from './see'
 import { RuleFx } from './rulefx'
@@ -54,12 +54,18 @@ import { sound } from '../audio/sound'
 import { KeyCam } from './keycam'
 import { LifePace } from './lifepace'
 import { SlowMo } from './slowmo'
+import { setForm } from '../sim/abilities/forms'
+import { beginFinale, SCENE } from '../sim/combat/finale'
+import { FinaleFx } from './finale/fx'
+import { Stage, StageSheet } from './finale/stage'
 import { Boom } from './world/arch-boom'
 import { uFocus } from './fx/gpu'
 import { terrainAt, raycast } from '../sim/physics/geom'
 import { wallUp } from '../sim/movement/flow'
 import { FighterViews, type Prev } from './fighters'
 import { LivingView } from './living'
+import { Phys } from './phys'
+import { leavesOf, sightOf } from './sight'
 import { ChunkView } from './chunks'
 import { pencilAll } from './world/pencil'
 import { impact } from '../sim/physics/impact'
@@ -110,8 +116,12 @@ export type Probe = {
   fighter: (i?: number) => { state: string; x: number; y: number; z: number; speed: number; grounded: boolean }
   advance: (n: number, intent?: Partial<Intent>) => void
   blow?: (x: number, y: number, z: number, r: number, dmg: number, elem?: number) => void
+  /** dev: the scene of a super */
+  scene?: (form?: number, x?: number, z?: number, far?: number) => void
   /** dev: three destruction events at the yard (frame-gap check) */
   boom?: () => void
+  /** dev: the film camera */
+  crew?: unknown
 }
 
 export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
@@ -138,7 +148,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const terrain = world3d.ground.terrain
     arena = {
       group: world3d.group, edges: new THREE.Group(), terrainGeo: terrain.geometry, boxMat: new THREE.MeshStandardMaterial({ color: 0x9a8f82, roughness: 1, flatShading: true }),
-      collidables: [terrain, ...world3d.solids.collidables], obbMeshes: world3d.solids.obbMeshes as THREE.Mesh[], onTerrain: () => world3d.terrainChanged(),
+      collidables: [terrain, ...world3d.solids.collidables], obbMeshes: world3d.solids.obbMeshes as THREE.Mesh[], onTerrain: () => {
+        world3d.terrainChanged()
+        Phys.current?.groundChanged()
+      },
     }
   } else {
     arena = buildArena(world.level)
@@ -147,30 +160,22 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   }
   const views = new FighterViews(world)
   scene.add(views.group)
+  // the weight of broken things: a physics engine in its own thread (films and pictures: in this one, frame by frame)
+  const phys = new Phys()
+  await phys.start(opts.capture || opts.cine?.make)
   const lview = new LivingView(world, arena)
   scene.add(lview.group)
   const cview = new ChunkView()
   const cd = new THREE.Vector3()
-  // camera ray: only solids near the ray, and nothing thinner than a post (thin things must not make the view jump)
-  const nearGeo = { hf: world.geo.hf, obbs: [] as typeof world.geo.obbs }
-  const clear = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => {
-    const list = nearGeo.obbs
-    list.length = 0
-    nearGeo.hf = world.geo.hf
-    // pillars and walls from skills come and go: the camera does not jump because of them
-    const skill = world.living.objs
-    for (const b of world.geo.obbs) {
-      if (skill.length > 0 && skill.some(o => o.obb >= 0 && world.geo.obbs[o.obb] === b)) continue
-      const h = b.half
-      const thin = (h.x < 0.3 ? 1 : 0) + (h.y < 0.3 ? 1 : 0) + (h.z < 0.3 ? 1 : 0)
-      if (thin > 1) continue
-      const r = max + h.x + h.y + h.z
-      const x = b.c.x - o.x, y = b.c.y - o.y, z = b.c.z - o.z
-      if (x * x + y * y + z * z < r * r) list.push(b)
-    }
-    const t = raycast(nearGeo, o, d, max)
-    return t < 0 ? max : t
-  }
+  // camera ray (sight.ts)
+  const clear = sightOf(world), posts = sightOf(world, true)
+  // the plants are kept in the units of the map
+  const mk = world.level.k ?? 1, plants = (world3d?.ground.live.plants ?? []).map(p => Object.assign(Object.create(p) as typeof p, { x: p.x * mk, y: p.y * mk, z: p.z * mk, h: p.h * mk, s: p.s * mk }))
+  const leaves = leavesOf(plants)
+  /** for the film cameras: posts and leaves stand in the way too */
+  const all = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => leaves(o, d, posts(o, d, max))
+  /** the film camera sees large broken parts too */
+  const open = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => phys.free(o, d, all(o, d, max))
   let wasWall = false
   const wallN = new THREE.Vector3()
   const wallU = new THREE.Vector3()
@@ -227,6 +232,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const cine = opts.cine?.crew ?? null
   const director: Director | null = cine ?? (opts.watch ? new Director() : null)
   const recorder = !cine && !opts.capture && !opts.script && opts.setup && !lab && !opts.train && !opts.tutorial && filmed(opts.setup) ? new Recorder(opts.setup) : null
+  if (director) probe.crew = director
   // the film camera looks through props: only the ground stops it
   const bare = { hf: world.geo.hf, obbs: [] as typeof world.geo.obbs }
   const hard = (o: THREE.Vector3, d: THREE.Vector3, max: number): number => {
@@ -241,6 +247,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     fadeProps(cview.group, skip)
   }
   const asEyes = new URLSearchParams(location.search).get('view') === 'eyes' // pictures (?capture)
+  let wasShot = '', wasScene = false
   const pov = new Pov(rig, views), povAt = new THREE.Vector3()
   film.teams = director !== null
   const replayHud = cine ? new ReplayHud(document.body, cine, opts.cine!.make) : null
@@ -316,6 +323,10 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   let holdT = 0
   let lastWallYaw = 0
   const slowmo = new SlowMo()
+  // a super that lands is a scene of its own (render/finale)
+  const stage = new Stage(), sheet = cine ? null : new StageSheet(document.body)
+  FinaleFx.view = stage
+  if (replayHud) replayHud.overlay.stage = stage
   // a match of the player: the enemy goes and comes back in slow motion, and the lens goes to him
   const life = new LifePace(), keyCam = new KeyCam()
   const keyOn = (): boolean => inputSettings.keyCam && !opts.net && !lab && !tp && !tut && !opts.capture && !opts.script
@@ -437,6 +448,11 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     if (all) all.forEach((q, i) => (intents[i] = q))
     else for (let i = 0; i < intents.length; i++) intents[i] = opts.script ? opts.script(world.tick, i) : i === 0 ? (tut ? tut.player(player) : player) : tp && i === 1 ? tp.dummyIntent() : tut && i === 1 ? tut.partner() : NO_INPUT
     step(world, intents)
+    // from one place to another within a scene: nobody sees a way between them
+    world.fighters.forEach((f, i) => {
+      const p = prev[i]
+      if (p && f.holdM === SCENE && Math.abs(f.pos.x - p.x) + Math.abs(f.pos.y - p.y) + Math.abs(f.pos.z - p.z) > 11) Object.assign(p, { x: f.pos.x, y: f.pos.y, z: f.pos.z, facing: f.facing })
+    })
     recorder?.tick(world, intents[0]!)
     if (cine && cine.skip > 0) {
       // nobody sees these ticks: only what stays (holes, walls, ice) is kept
@@ -475,6 +491,24 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     explodeEnv(world, { x: -27, y: 0.5, z: -8, r: 6, dmg: 40, kb: 30, fire: 1 })
     const st = world.phys.structs.find(s => s.name === 'yard building')
     if (st) for (const i of [...st.chunks]) if (world.phys.chunks[i]!.y < 3.0) breakChunk(world, i, 0, 0, 0)
+  }
+  // dev: the scene of a super now, in this form (pictures and film)
+  probe.scene = (form = 2, x = 0, z = 12, far = 0) => {
+    const f = world.fighters[0]!, t = world.fighters[1]!
+    Object.assign(t.pos, { x, y: floorAt(x, z) + 0.02, z })
+    Object.assign(f.pos, { x: x + 0.8, y: floorAt(x, z) + 0.02, z: z + 1.6 })
+    if (form > 0) setForm(f, form)
+    t.hp = t.maxHp
+    if (far > 0) {
+      // only ready for it: press R
+      f.pos.z = z + far
+      f.facing = f.aimYaw = km.yaw = 0
+      f.mana = 100
+      f.ch[2] = 1
+      f.cd[2] = 0
+      return
+    }
+    beginFinale(world, f, t, 200)
   }
   // dev: a blow against the buildings at a point, for pictures of the destruction (?capture)
   probe.blow = (x, y, z, r, dmg, elem = 0) => void hurtWorld(world, x, y, z, r, dmg, elem)
@@ -583,7 +617,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       probe.tick = world.tick
     } else if (!opts.capture && !playHud.paused && !entrance.active && !curtain) {
       if (holdT > 0) holdT -= dt
-      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : director ? director.time * flowOf() : Math.min(slowmo.update(dt), lifePace()))
+      else acc += dt * (lab?.state.slowmo || tp?.slowmo ? 0.25 : stage.on ? stage.pace * flowOf() : director ? director.time * flowOf() : Math.min(slowmo.update(dt), lifePace()))
       const player = km.sample()
       const rollCam = storedWallCam() === 'roll'
       let ticked = false
@@ -610,7 +644,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     viewTick = world.tick
     // a transformation near the player: dark moment, shake, and the picture (not the sim) runs slower for some frames
     if (!director) moment.update(world, alpha, fxdt)
-    const vdt = entrance.active || net ? dt : fxdt * moment.slow * (director ? director.time * flowOf() : opts.capture ? 1 : Math.min(slowmo.pace, lifePace()))
+    const vdt = entrance.active || net ? dt : fxdt * (stage.on ? (opts.capture ? 1 : stage.pace * flowOf()) : moment.slow) * (stage.on ? 1 : director ? director.time * flowOf() : opts.capture ? 1 : Math.min(slowmo.pace, lifePace()))
     if (net) slowmo.began = slowmo.deep = 0
     if (!director && slowmo.began > 0) {
       // the world holds its breath: the music steps back, the lens moves in
@@ -619,7 +653,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     }
     if (!director && slowmo.deep > 0.05) rig.slow = slowmo.deep
     else rig.slow = 0
-    post.dim.value = moment.dim
+    post.dim.value = stage.on ? 0 : moment.dim
     post.dimTint.value.setRGB(moment.tint[0], moment.tint[1], moment.tint[2])
     if (moment.shake > 0) rig.shake(moment.shake)
     if (moment.burst > 0) rig.punch(moment.burst * 4 + 6)
@@ -667,12 +701,13 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       sound.collapse(q.x, q.y, q.z, q.k)
       boom.slam.k = 0
     }
+    phys.frame(world, vdt)
     cview.update(world, dt)
     hb.update(world, dt)
     tp?.update()
     const me = world.fighters[ME.id]
     // health and glow over the fighters: not in an entrance, not when the viewer hides everything
-    film.hide = entrance.active || (watchHud?.plain ?? false) || (cine?.bare ?? false)
+    film.hide = entrance.active || (watchHud?.plain ?? false) || (cine?.bare ?? false) || stage.on
     if (entrance.active) {
       // nobody's eyes: a replay may have begun behind the eyes of the first fighter, and then he had no head here
       pov.stop()
@@ -689,7 +724,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     } else if (director) {
       director.shakeK = inputSettings.shake * 0.45 // a film: calmer than in the hands of a player
       const cdt = opts.capture ? fxdt : dt
-      director.update(world, drawnAt, cdt, rig.camera, clear, floorAt, hard)
+      director.update(world, drawnAt, cdt, rig.camera, open, floorAt, hard)
       // thrown to another island, or far: a cut into his eyes (dive.ts)
       const into = dive.step(director, world)
       if (into === 'ready') {
@@ -722,7 +757,9 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         const shot = `${director.cuts} ${director.pov ? (director.eyes ? 'e' : 'p') + director.who : ''}`
         if (!ours) keeper.reset()
         keeper.patience = director.patient ? 1e9 : 0.3
-        if (director.patient && director.snap) glide.reset()
+        // the crew cuts, it does not travel through houses
+        if (ours && (director.snap || shot !== wasShot)) glide.reset()
+        wasShot = shot
         steady.calm = director.patient
         const kept = ours && !director.held ? keeper.before(world, drawnAt, director.shot.a, director.shot.b, mine, shot, dt, rig.camera, clear, floorAt) : shot
         glide.apply(rig.camera, a, kept, dt, hard, floorAt, keeper.snap)
@@ -813,6 +850,37 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       if (cview.shake > 0.05) rig.shake(cview.shake * dt * 4)
     }
 
+    // the scene of a super: this camera goes before all others
+    const scene = !entrance.active && !curtain && stage.update(world, director ? -1 : ME.id, drawnAt, alpha, opts.capture ? fxdt : dt, rig.camera, clear, all, inputSettings.shake)
+    if (scene) {
+      pov.stop()
+      EYE.on = false
+      if (views.headless >= 0) {
+        views.headless = eyesOf = -1
+        views.heads()
+      }
+      drawnAt(stage.who, target)
+      for (const q of stage.due) sound.scene(q[1], q[2], world, stage.who)
+      uFocus.value = 0
+    } else if (wasScene) {
+      rig.camera.near = 0.08
+      glide.reset()
+      steady.reset()
+      keeper.reset()
+      wasShot = ''
+      // from the end of the scene he looks at the one he has hit
+      if (!director && me && me.act !== ACT.DEAD) km.yaw = me.facing
+    }
+    wasScene = scene
+    post.ink01.value = stage.ink
+    post.inkSeed.value = Math.floor(now / 70) % 97 * 0.173
+    if (scene) {
+      post.inkAt.value.set(stage.mid.x, 1 - stage.mid.y)
+      post.inkFar.value = stage.far
+      post.inkTint.value.setHex(stage.film.tint)
+    }
+    sheet?.draw(stage, !director && stage.who === ME.id ? `${nameOf('SPACE')}: FASTER` : '')
+
     for (let i = 0; i < world.fighters.length; i++) if (views.fearOf(i)) sound.cryAt(i, drawnAt(i, cryPos), views.headless === i)
 
     if (me) {
@@ -855,9 +923,9 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
       }
     }
 
-    if (!director) lockMark.update(world, km.lock, prev, alpha, rig.camera, playHud.paused)
-    foeMarks?.update(world, ME.id, km.lock.hard ? km.lock.id : -1, drawnAt, rig.camera, playHud.paused || entrance.active || curtain || keyCam.who >= 0 || world.winner >= 0 || !inputSettings.foeMark, dt)
-    nameTags?.update(world, drawnAt, rig.camera, world.winner >= 0)
+    if (!director) lockMark.update(world, km.lock, prev, alpha, rig.camera, playHud.paused || stage.on)
+    foeMarks?.update(world, ME.id, km.lock.hard ? km.lock.id : -1, drawnAt, rig.camera, playHud.paused || entrance.active || curtain || stage.on || keyCam.who >= 0 || world.winner >= 0 || !inputSettings.foeMark, dt)
+    nameTags?.update(world, drawnAt, rig.camera, world.winner >= 0 || stage.on)
     playHud.menuCamera(rig.camera, now)
     ruleFx.update(world, floorAt, opts.watch ? 0 : (me?.team ?? 0), rig.camera.position, dt)
     ruleBar?.update(entrance.active || world.winner >= 0, dt)

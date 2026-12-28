@@ -194,8 +194,17 @@ export class Music {
   }
 
   /** A title comes on the screen: down (a drum and a dark horn), back (it climbs), form (the choir opens). No voice. */
-  sting(kind: 'down' | 'back' | 'form'): void {
+  sting(kind: 'down' | 'back' | 'form', root: number | null = null): void {
     const t = this.synth.ctx.currentTime + 0.03
+    if (root !== null) {
+      // over a song: its key, and only root and fifth, they fit to every chord
+      const r = root > 5 ? root - 12 : root
+      this.note('taiko', t, 0.85, kind === 'down' ? -7 : -3)
+      if (kind === 'down') this.note('taiko', t + 0.34, 0.6, -9)
+      else this.note('cymbal', t, 0.2)
+      for (const [k, q] of (kind === 'down' ? [-12, -5, 0] : [0, 7, 12]).entries()) this.note(kind === 'form' ? 'choir' : 'brass', t + (kind === 'back' ? k * 0.13 : 0), 0.2, r + q, 1.4, (k - 1) * 0.3, kind === 'down' ? 1500 : 2600)
+      return
+    }
     this.note('taiko', t, 0.85, kind === 'down' ? -7 : -3)
     if (kind === 'down') {
       this.note('taiko', t + 0.34, 0.6, -9)

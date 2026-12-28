@@ -65,7 +65,7 @@ describe('power', () => {
       }
     }
   })
-  it('every form has its own super, and every super and changed skill hits a near enemy', () => {
+  it('the super is stronger with every form, and every super and changed skill hits a near enemy', () => {
     const report: string[] = []
     for (const h of HEROES) for (const lv of [1, 2, 3, 4]) for (const slot of [2, 4, 5]) {
       const w = mk(h, 6)
@@ -81,7 +81,14 @@ describe('power', () => {
       expect(f!.act === ACT.CAST, name).toBe(false)
     }
     if (process.env.SHOW) console.log(report.join('\n'))
-    expect(new Set([1, 2, 3, 4].map(l => abilityOf({ hero: 'tide', cast: 0, formHp: l * layerOf('tide') } as never, 2)!.name)).size).toBe(4)
+    for (const h of HEROES) {
+      const dmg = [1, 2, 3, 4].map(l => {
+        const p = abilityOf({ hero: h, cast: 0, formHp: l * layerOf(h) } as never, 2)!.do[0]!
+        return p.kind === 'finale' ? p.damage : 0
+      })
+      expect(dmg[0], h).toBeGreaterThan(400)
+      for (let k = 1; k < 4; k++) expect(dmg[k], h).toBeGreaterThan(dmg[k - 1]!)
+    }
   })
   it('a form that breaks during its super does not change the super', () => {
     const w = mk('ember', 8)

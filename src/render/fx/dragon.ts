@@ -455,6 +455,8 @@ type Vis = {
   lv: number
   /** how far the wings are open, 0..1 */
   open: number
+  /** metres of body it may have (the leviathan), 0 = the usual */
+  long?: number
 }
 
 export class Dragons {
@@ -545,8 +547,20 @@ export class Dragons {
     }
   }
 
+  private readonly giants = new Map<number, Vis>()
+  private readonly now: { s: Vis; grow: number; melt: number }[] = []
+  /** A giant one of a super scene (render/finale). It has no life in the sim: call it in every frame, before update(). pts: head first. */
+  serpent(id: number, elem: number, lv: number, big: number, long: number, pts: Float32Array, n: number, jaw: number, grow: number, melt: number): void {
+    let s = this.giants.get(id)
+    if (!s) this.giants.set(id, (s = { id, elem, pal: BY_ELEM[elem] ?? HIT, seed: 1.3, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, tick: 0, pts, n, len: 0, jaw: 0, bite: 0, side: new THREE.Vector3(1, 0, 0), roar: true, gone: -1, t: 60, life: 999, ox: 0, oy: 0, oz: 0, step: 0, big, lv, open: 0.25 }))
+    Object.assign(s, { pts, n, big, lv, long, jaw: s.jaw + (jaw - s.jaw) * 0.25 })
+    this.now.push({ s, grow, melt })
+  }
+
   update(world: World, dt: number, alpha: number): void {
     this.solid.n = this.clear.n = 0
+    for (const q of this.now) this.draw(q.s, q.grow, q.melt)
+    this.now.length = 0
     for (const d of world.dragons) this.live(world, d, dt, alpha)
     for (const [id, s] of this.vis) {
       if (world.dragons.some(d => d.id === id)) continue
@@ -639,7 +653,7 @@ export class Dragons {
     // length table of the path
     CUM[0] = 0
     for (let i = 1; i < n; i++) CUM[i] = CUM[i - 1]! + Math.hypot(P[i * 3]! - P[i * 3 - 3]!, P[i * 3 + 1]! - P[i * 3 - 2]!, P[i * 3 + 2]! - P[i * 3 - 1]!)
-    const L = Math.max(0.5, Math.min(LENGTH * (0.36 + 0.64 * Math.min(1.1, s.big)), CUM[n - 1]!))
+    const L = Math.max(0.5, Math.min(s.long || LENGTH * (0.36 + 0.64 * Math.min(1.1, s.big)), CUM[n - 1]!))
     s.len = L
     const size = (0.35 + 0.65 * grow) * (0.55 + 0.45 * Math.min(1, L / (8 * Math.min(1, s.big)))) * s.big
     let seg = 0

@@ -1,5 +1,6 @@
 // VOLT: lightning, tempo (Claude's design, Bhagath asked for more elemental fighters on 25 Dec 2026). Blond hair like a discharge,
 // a short racing jacket, goggles on the forehead, coils on the arms. Many fast blows and short steps; every third one bites.
+import { finale } from './finales'
 import type { HeroDef } from './types'
 import { VOLT_FORMS } from './awaken'
 import { airString, hit, mv, paced, type MoveSet } from './moves'
@@ -42,7 +43,7 @@ export const volt: HeroDef = {
     q: { name: 'THUNDER DRAGON', cd: 30, windup: 0.9, recover: 0.4, anim: 'spin_kick', guarded: true, tint: T, do: [{ kind: 'dragon', elem: 'lightning', speed: 21, life: 4.5, radius: 1.4, damage: 4, tail: 1.6, knockback: 4, up: 4, stun: 0.35, explode: 6, boom: 13 }], note: 'A dragon of lightning. You hit: it bites. You block: it curls around you. It ends in a thunderclap.', status: 'ported' },
     e: { name: 'THUNDER CALL', cd: 6, windup: 0.5, recover: 0.25, anim: 'kick', tint: T, do: [{ kind: 'blast', at: 'foe', range: 17, radius: 3, damage: 21, knockback: 5, up: 9, stun: 0.6, elem: 'lightning', shape: 'column', crater: 0.4 }], note: 'He points, and the sky answers: a bolt falls on the enemy.', status: 'ported' },
     f: { name: 'TESLA FIELD', cd: 8, windup: 0.45, recover: 0.3, anim: 'kick', tint: T, do: [{ kind: 'blast', grow: { time: 1.1, size: 1.8 }, at: 'aim', range: 9, radius: 3.2, damage: 2.6, pulses: 8, every: 0.25, pull: 3, stun: 0.35, elem: 'lightning', knockback: 1.5 }], note: 'A field of arcs at the aim point. Who stands in it can hardly move. Hold to make it bigger.', status: 'ported' },
-    ult: [{ name: 'HEAVEN FALL', cd: 16.65, windup: 1.1, recover: 0.4, anim: 'spin_kick', guarded: true, minForm: 1, tint: T, do: [{ kind: 'blast', at: 'foe', range: 20, radius: 6, damage: 7, pulses: 4, every: 0.16, stun: 0.4, elem: 'lightning', fall: false }, { kind: 'blast', at: 'foe', range: 20, radius: 7.5, damage: 38, knockback: 15, up: 10, stun: 0.8, elem: 'lightning', crater: 1.3 }], note: 'Four bolts, and then the whole storm in one.', status: 'ported' }, ...VOLT_FORMS.ult],
+    ult: finale('ZERO SECOND', T, [520, 620, 750, 900], 'Rush at the enemy. If it lands: nine corners of lightning, and he comes down as the storm.'),
     forms: VOLT_FORMS.forms,
     evo: VOLT_FORMS.evo,
   },

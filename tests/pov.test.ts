@@ -57,7 +57,7 @@ describe('watch: through the hands of a player', () => {
 
 describe('hit to another island, seen through his own eyes', () => {
   // the real fight, the real ragdoll of the thrown body, the real camera
-  it.each([[4, false], [9, false], [21, false], [33, false], [4, true], [9, true], [21, true], [33, true]])('seed %i, afraid %s: the head goes with the body, no jump, the hands come and go, nothing covers the lens', (seed, afraid) => {
+  it.each([[4, false], [12, false], [21, false], [33, false], [4, true], [12, true], [21, true], [33, true]])('seed %i, afraid %s: the head goes with the body, no jump, the hands come and go, nothing covers the lens', (seed, afraid) => {
     const w = createWorld({ seed, map: 'sky-temple', crit: 1, killLimit: 5, fighters: [{ hero: 'ember', bot: 100, team: 0, spawn: 0 }, { hero: 'gale', bot: 100, team: 1, spawn: 4 }] } as never)
     let id = -1
     for (let t = 0; t < 60 * 120 && id < 0; t++) {

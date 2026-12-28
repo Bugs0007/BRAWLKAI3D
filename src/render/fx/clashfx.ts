@@ -1,4 +1,5 @@
 // Explosions (event 'boom') and attacks that stand against each other (world.clashes, sim/combat/clash.ts). Render only.
+import { SCENE } from '../../sim/combat/finale'
 import type { SimEvent } from '../../sim/events'
 import type { Clash } from '../../sim/combat/clash'
 import type { Fighter } from '../../sim/fighter'
@@ -117,7 +118,7 @@ export class ClashFx {
   update(w: World, dt: number, own: (f: Fighter) => Pal): void {
     const h = this.h
     for (const c of w.clashes) this.clash(w, c, dt)
-    for (const f of w.fighters) if (f.hold > 0) this.grip(w, f, own)
+    for (const f of w.fighters) if (f.hold > 0 && f.holdM !== SCENE) this.grip(w, f, own)
     for (const id of this.seen.keys()) if (!w.clashes.some(c => c.id === id)) this.seen.delete(id)
     for (let i = this.comets.length - 1; i >= 0; i--) {
       const q = this.comets[i]!

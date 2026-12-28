@@ -33,7 +33,7 @@ export const COURSE: Record<string, Course> = {
       ['FIRE STORM', [6, 0, 'LL'], 11, 'Rocks from above, fly in while they fall, then your fists.'],
       ['BURNING FISTS', ['LL', 1], 3, 'Two blows, and the ring of fire before he can go away.'],
     ],
-    sup: 'SUN FALL throws a sun. It is slow, so use it when he lies on the floor or is stunned.',
+    sup: '<b>LAST SUNRISE</b>: you shoot at him. If the first blow <b>lands</b>, the great attack begins. If he rolls away in time, it is gone. Use it right after his attack, when he cannot roll.',
   },
   tide: {
     win: 'Tide is <b>control</b>. Her arms are long. Make him slow, keep him two steps away, and hit from there.',
@@ -50,7 +50,7 @@ export const COURSE: Record<string, Course> = {
       ['COLD FEET', [1, 6], 6, 'Freeze the floor. He cannot leave the springs now.'],
       ['LONG ARMS', ['LL', 7], 3, 'Two blows of the whip, then the water jet while he flies back.'],
     ],
-    sup: 'KRAKEN holds everybody near him. Hit them while they are in its arms.',
+    sup: '<b>LEVIATHAN</b>: you shoot at him. If the first blow <b>lands</b>, the great attack begins. If he rolls away in time, it is gone. Freeze the floor first: then he is too slow to get away.',
   },
   boulder: {
     win: 'Boulder is <b>power</b>. Light blows do not stop him while he hits. Walk in, take one, and give back three.',
@@ -67,7 +67,7 @@ export const COURSE: Record<string, Course> = {
       ['STONE GRAVE', [7, 4], 9, 'The ground holds him. The next rock cannot miss.'],
       ['QUARRY', ['LL', 5], 3, 'Two blows, and the spikes throw him into the air.'],
     ],
-    sup: 'METEOR SLAM: you jump and come down on him. Everything around breaks.',
+    sup: '<b>WORLD FIST</b>: you shoot at him. If the first blow <b>lands</b>, the great attack begins. If he rolls away in time, it is gone. Hold him with the ground first, then he cannot get away.',
   },
   gale: {
     win: 'Gale is <b>speed</b>. Hit, go away, come back from the other side. He is at his best in the air.',
@@ -84,7 +84,7 @@ export const COURSE: Record<string, Course> = {
       ['SKY HUNT', [5, 'LL'], 8, 'Drill him up, then fists in the air.'],
       ['EYE OF THE WIND', [1, 4], 7, 'The storm holds him, the blades find him.'],
     ],
-    sup: 'TORNADO FIELD: a storm around you. Stand in the middle of them.',
+    sup: '<b>SKY CUT</b>: you shoot at him. If the first blow <b>lands</b>, the great attack begins. If he rolls away in time, it is gone. You are fast: use it when he has just used a skill.',
   },
   volt: {
     win: 'Volt is <b>tempo</b>. He has the fastest hands. Stun him for a moment, and use that moment.',
@@ -101,7 +101,7 @@ export const COURSE: Record<string, Course> = {
       ['CAGE', [1, 6], 6, 'The field holds him, then the three steps.'],
       ['SHORT CIRCUIT', ['LLL', 0], 3, 'Three quick blows, and the bolt from above.'],
     ],
-    sup: 'HEAVEN FALL: four bolts, then the whole storm. It follows him.',
+    sup: '<b>ZERO SECOND</b>: you shoot at him. If the first blow <b>lands</b>, the great attack begins. If he rolls away in time, it is gone. Stun him first, then he cannot get away.',
   },
   umbra: {
     win: 'Umbra is <b>tricks</b>. Pull him to you, hold him, and let your shadow fight with you.',
@@ -118,7 +118,7 @@ export const COURSE: Record<string, Course> = {
       ['COME HERE', [7, 'LLL'], 12, 'The chain brings him to you. Your claws wait.'],
       ['NO WAY OUT', [0, 1], 7, 'The hands hold him, the black hole takes him.'],
     ],
-    sup: 'TOTAL ECLIPSE pulls everybody to you and throws them away.',
+    sup: '<b>RED MOON</b>: you shoot at him. If the first blow <b>lands</b>, the great attack begins. If he rolls away in time, it is gone. Hold him with the hands first, then he cannot get away.',
   },
 }
 

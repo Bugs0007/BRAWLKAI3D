@@ -42,6 +42,7 @@ export type EventKind =
   | 'grab' // a = 0 he reaches out, 1 f is caught by src
   | 'grabhit' // a blow against the held f. a = number of the blow
   | 'grabbreak' // f is out of the hands of src
+  | 'finale' // a super landed, f plays a scene with src (combat/finale.ts). a = 0 it begins, 1.. a blow, 50 he meets the ground
   | 'heave' // the throw begins: a = 0 round and away, 1 over the head
   | 'breakout' // out of a combo with a shock wave. a = 0 paid with power, 1 by himself
   | 'breath' // free again after a beating: a = ticks in which nobody can hit him

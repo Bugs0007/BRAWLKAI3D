@@ -23,6 +23,8 @@ import { feelPose } from './feel-poses'
 import { Life, NOBODY, type Around } from './life'
 import { BEATS, grabPose, gripPose, heldPose, heldTurn } from './grab-poses'
 import { GRAB, HOLD } from '../../sim/combat/grab'
+import { SCENE } from '../../sim/combat/finale'
+import { rushPose, scenePose } from '../finale/poses'
 import { RISE_QUICK, RISE_T, risePose } from './rise'
 import { limitJoints } from './limits'
 import type { Ragdoll } from './ragdoll'
@@ -857,6 +859,18 @@ export class Actor {
       case 'held': {
         const g = i.grab
         if (!g) break
+        if (g.m === SCENE) {
+          // a super that landed: both play a scene
+          if (this.grabPart !== SCENE) {
+            this.grabPart = SCENE
+            this.start.set(this.prm)
+            this.carry = true
+            this.fade = 0
+            this.fadeLen = 0.06
+          }
+          scenePose(o, h, (g.held ? g.by ?? 'ember' : h) as HeroId, g.t, g.held, this.clock, this.stretch)
+          break
+        }
         // every part of a grab starts from the last pose, with its speed
         const part = g.m * 10 + (g.m === HOLD.beat ? g.n : 0) + (g.held ? 500 : 0)
         if (part !== this.grabPart) {
@@ -915,6 +929,10 @@ export class Actor {
           }
         }
         this.endT += dt
+        if (i.castKind === 'finale') {
+          rushPose(o, h, part === 'wind' ? clamp(i.castT / Math.max(0.05, i.castWind), 0, 1) : part === 'end' ? -2 : -1, part === 'end' ? this.endT : actT, this.start, this.clock)
+          break
+        }
         if (part === 'wind') castPose(o, h, slotI, 'wind', clamp(i.castT / Math.max(0.05, i.castWind), 0, 1), this.start, this.clock, this.stretch)
         else if (part === 'end' && !this.answer) {
           // nobody hit the stance: he only lets it go

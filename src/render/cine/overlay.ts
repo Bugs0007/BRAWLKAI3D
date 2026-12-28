@@ -6,6 +6,7 @@ import { ACT } from '../../sim/fighter'
 import type { World } from '../../sim/world'
 import { CRITICAL, GameMaster, onScreen } from '../master'
 import { lineOf } from '../entrance'
+import type { Stage } from '../finale/stage'
 import type { Cine } from './cine'
 
 const sat = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x)
@@ -17,6 +18,8 @@ export class Overlay {
   /** the game master of this film, and the fight itself for the health bars */
   readonly master = new GameMaster()
   world: World | null = null
+  /** the scene of a super takes the whole picture */
+  stage: Stage | null = null
   private readonly shown: number[] = []
   private won = -1
 
@@ -46,6 +49,10 @@ export class Overlay {
     if (c.fade > 0) {
       g.fillStyle = `rgba(0,0,0,${c.fade.toFixed(3)})`
       g.fillRect(0, 0, w, h)
+    }
+    if (this.stage?.paints) {
+      this.stage.paint(g, w, h)
+      if (this.stage.on) return
     }
     g.fillStyle = '#000'
     g.fillRect(0, 0, w, bar)

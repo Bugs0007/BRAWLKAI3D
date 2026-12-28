@@ -8,6 +8,7 @@ import { vantage } from '../vantage'
 import type { Hand } from '../steady'
 import type { World } from '../../sim/world'
 import { Director } from '../director'
+import type { Look } from '../framer'
 import type { Cut, Script } from './script'
 import type { Tape } from './tape'
 
@@ -18,6 +19,8 @@ const sat = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x)
 const ease = (x: number): number => { const t = sat(x); return t * t * (3 - 2 * t) }
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
 const CHEST = 1.15
+/** pictures that the crew of framer.ts makes: it finds a free place, a fixed recipe does not */
+const CREW: Partial<Record<Cut['kind'], Look>> = { side: 'mid', low: 'low', orbit: 'mid', shoulder: 'over', over: 'over', crane: 'epic', hero: 'low' }
 
 /** ticks of a jump that one picture may cost */
 const PORTION = 50
@@ -403,13 +406,16 @@ export class Cine extends Director {
       return
     }
     this.mode = 'director'
-    if (c.kind === 'calm' || c.kind === 'power' || c.kind === 'ko') {
-      // the calm camera (director.ts, dolly.ts). A jump of the film is a new beginning
+    const crew = c.hit === undefined ? CREW[c.kind] : undefined
+    if (c.kind === 'calm' || c.kind === 'power' || c.kind === 'ko' || crew) {
+      // the crew (director.ts, framer.ts). A jump of the film is a new beginning
       this.hard = hard
-      const kind = c.kind === 'power' ? 'reveal' : c.kind, t = this.film - this.since
+      const kind = c.kind === 'power' ? 'reveal' : c.kind === 'ko' ? 'ko' : 'calm', t = this.film - this.since
       if (this.fade > 0.9) this.anew()
       if (fresh || this.shot.kind !== kind) this.begin({ kind, a: c.who, b: c.foe, t: 0, dur: 4.4, prio: 0, az: 0, turn: 0, side: 1, elev: 0.16, fov: 40 })
       this.shot.t = t
+      if (fresh && crew) this.frame.ask(crew, true)
+      this.frame.aspect = cam.aspect
       this.calm(w, seen, dt, clear, floor, true)
       this.apply(cam)
       this.p.copy(cam.position)

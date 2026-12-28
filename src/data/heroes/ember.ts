@@ -1,4 +1,5 @@
 // EMBER: fire, pressure. Style master of the Elementalists (references/heroes/ember).
+import { finale } from './finales'
 import type { HeroDef } from './types'
 import { EMBER_FORMS } from './awaken'
 import { airString, hit, mv, paced, type MoveSet } from './moves'
@@ -33,7 +34,7 @@ export const ember: HeroDef = {
   kit: {
     e: { name: 'PROPEL', cd: 3.5, windup: 0.08, recover: 0.16, anim: 'backflip', tint: { main: 0xff8a2a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 26, time: 0.25, hold: 0.8, aimed: true, damage: 6, radius: 1.5, knockback: 4, up: 2, stun: 0.35, invuln: true }, { kind: 'blast', radius: 4.6, damage: 14, burn: 2, knockback: 8, up: 4, elem: 'fire', stun: 0.4 }], note: 'Jet through the enemy, also in the air: nothing can hit you on the way. Ends in a burst of fire.', status: 'ported' },
     f: { name: 'FIRE RING', cd: 6, windup: 0.22, recover: 0.2, anim: 'kick', tint: { main: 0xff5a1f, accent: 0xffc23a }, do: [{ kind: 'object', what: 'fire-ring', at: 'self', size: 1, grow: { time: 0.9, size: 1.6 } }, { kind: 'blast', grows: true, radius: 6, damage: 28, burn: 3, knockback: 9, up: 6, elem: 'fire', stun: 0.6 }], note: 'A ring of fire on the ground. Hold to make it wider.', status: 'ported' },
-    ult: [{ name: 'SUN FALL', cd: 16.65, windup: 0.85, recover: 0.3, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0xffb02e, accent: 0xff4a1f }, do: [{ kind: 'projectile', speed: 25, homing: 0.4, damage: 46, dpf: 8, radius: 1.7, life: 2.5, knockback: 14, up: 6, explode: 8, epf: 1.5, burn: 4, elem: 'fire', crater: 1.2, shape: 'orb', size: 2 }], note: 'A sun thrown where you look. Leaves a crater and fire.', status: 'ported' }, ...EMBER_FORMS.ult],
+    ult: finale('LAST SUNRISE', { main: 0xffb02e, accent: 0xff4a1f }, [540, 640, 760, 900], 'Rush at the enemy. If it lands: seven burning blows in the sky, and a sun that buries him.'),
     forms: EMBER_FORMS.forms,
     evo: EMBER_FORMS.evo,
     a1: { name: 'PHOENIX VOLLEY', cd: 6, windup: 0.32, recover: 0.2, anim: 'kick', tint: { main: 0xff7a1f, accent: 0xffe08a }, do: [{ kind: 'projectile', count: 5, spread: 14, speed: 24, damage: 8, radius: 0.55, life: 2, homing: 0.8, knockback: 3, up: 1.5, stun: 0.2, burn: 1, elem: 'fire', shape: 'firebird' }], note: 'Five fire birds spread out and hunt the enemy.', status: 'ported' },

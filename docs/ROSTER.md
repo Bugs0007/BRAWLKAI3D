@@ -21,7 +21,7 @@ Stats: hp 100, speed 1, damage x1.1, reach x1, knockback x1, poise 0, attack spe
 | LMB / RMB | light string / charged heavy | - | shared | shared melee set (3D combat core) | ported |
 | E | PROPEL | 4 | 6 | dash strike (back) invuln + self blast r3 burn — Jet backwards with a burst of fire. | ported |
 | F | FIRE RING | 7 | 9 | fire-ring + self blast r4.5 burn — A ring of fire on the ground. It burns and spreads. | ported |
-| R (form 1) | SUN FALL | 16.7 | 40 | orb shot explodes burn (needs form 1) — A sun thrown where you look. Leaves a crater and fire. | ported |
+| R (form 1+) | LAST SUNRISE | 16.7 | scene | rush, 31 m/s for 0.55 s. If it lands: a scene, uppercut into the sky, seven blows out of the fire, a sun that grows over his hands and buries the enemy. | new in 3D |
 
 ### TIDE (tide) | original | status: ported
 Stats: hp 100, speed 1, damage x1.12, reach x1.3, knockback x1.1, poise 0, attack speed 1.15. Shift element: water. Form names: none.
@@ -31,7 +31,7 @@ Stats: hp 100, speed 1, damage x1.12, reach x1.3, knockback x1.1, poise 0, attac
 | LMB / RMB | light string / charged heavy | - | shared | shared melee set (3D combat core) | ported |
 | E | ICE WALL | 6 | 0 | ice-wall — Raises an ice wall. Fire melts it, heavy earth shatters it. | approximated |
 | F | FROST POOL | 8 | 0 | frost-pool — A pool that slows everyone inside and puts out fire. | ported |
-| R (form 1) | KRAKEN | 16.7 | 36 | foe blast r5 x6 pull (needs form 1) — Water arms grab and hold foes (pulls, stuns). | approximated |
+| R (form 1+) | LEVIATHAN | 16.7 | scene | rush, 31 m/s for 0.55 s. If it lands: a scene, a ball of the sea carries the enemy up, the leviathan goes through him three times, all of it freezes, she snaps her fingers. | new in 3D |
 
 ### BOULDER (boulder) | original | status: ported
 Stats: hp 100, speed 1, damage x1.2, reach x1, knockback x1.1, poise 10, attack speed 0.9. Shift element: earth. Form names: none.
@@ -41,7 +41,7 @@ Stats: hp 100, speed 1, damage x1.2, reach x1, knockback x1.1, poise 10, attack 
 | LMB / RMB | light string / charged heavy | - | shared | shared melee set (3D combat core) | ported |
 | E | STONE PILLAR | 5 | 0 | pillar — A pillar rises under the target and lifts it. | ported |
 | F | WALL OF STONE | 7 | 0 | stone-wall — A wide stone wall in front of you. | ported |
-| R (form 1) | METEOR SLAM | 16.7 | 32 | dash strike + self blast r8 slam crater (needs form 1) — Leap, slam down, crater and debris. | approximated |
+| R (form 1+) | WORLD FIST | 16.7 | scene | rush, 31 m/s for 0.55 s. If it lands: a scene, a pillar throws the enemy into the sky, two hands of stone close on him, a planet of rocks, a giant fist sends it home. | new in 3D |
 
 ### GALE (gale) | original | status: ported
 Stats: hp 100, speed 1, damage x1.18, reach x1.1, knockback x1.4, poise 0, attack speed 1.2. Shift element: air. Form names: none.
@@ -51,7 +51,7 @@ Stats: hp 100, speed 1, damage x1.18, reach x1.1, knockback x1.4, poise 0, attac
 | LMB / RMB | light string / charged heavy | - | shared | shared melee set (3D combat core) | ported |
 | E | WIND GUARD | 6 | 0 | ward — A wind shell that catches shots and throws them back. | ported |
 | F | TORNADO | 8 | 32 | aim blast r3.5 x8 pull — A tornado at the aim point. It pulls and lifts. | approximated |
-| R (form 1) | TORNADO FIELD | 16.7 | 50 | self blast r10 x10 pull (needs form 1) — A field of wind around you for 3 s. | approximated |
+| R (form 1+) | SKY CUT | 16.7 | scene | rush, 31 m/s for 0.55 s. If it lands: a scene, a tornado up, eight cuts that nobody sees, a breath, all of them open at once, a sword of wind cuts the sky in two. | new in 3D |
 
 ### ASH KETCHUM (ash) | Pokemon | status: approximated
 Stats: hp 90, speed 1.06, damage x0.88, reach x1, knockback x1, poise 0, attack speed 1.2. Shift element: fire. Form names: CHARMELEON > CHARIZARD > MEGA CHARIZARD X.

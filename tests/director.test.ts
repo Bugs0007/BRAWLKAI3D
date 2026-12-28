@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import { Director } from '../src/render/director'
+import { inScene } from '../src/sim/combat/finale'
 import { ACT } from '../src/sim/fighter'
 import { NO_INPUT } from '../src/sim/input'
 import { raycast, terrainAt } from '../src/sim/physics/geom'
@@ -20,6 +21,7 @@ function film(a: string, b: string, seed: number, sec: number) {
   const at = (i: number, out: THREE.Vector3): THREE.Vector3 => out.copy(w.fighters[i]!.pos as THREE.Vector3)
   const s = { n: 0, lead: 0, both: 0, clearLead: 0, jump: 0, under: 0, nan: 0, slow: 0, eyes: 0, looks: 0, dead: 0, kinds: {} as Record<string, number>, miss: {} as Record<string, number>, cuts: 0, sec }
   const last = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Vector3()
+  let sceneCuts = 0, scene = 0, all = 0
   let cuts = 0, acc = 0, was = false
   for (let k = 0; k < sec * 60; k++) {
     for (acc += d.time; acc >= 1; acc--) {
@@ -27,6 +29,15 @@ function film(a: string, b: string, seed: number, sec: number) {
       d.onEvents(w.events, w)
     }
     d.update(w, at, 1 / 60, cam, clear, ground)
+    // the scene of a super has its own camera (render/finale/stage.ts)
+    if (w.fighters.some(inScene)) {
+      sceneCuts += d.cuts - all
+      scene++
+      all = d.cuts
+      cuts = -1
+      continue
+    }
+    all = d.cuts
     // first person: pov.ts holds the camera
     if (d.pov) {
       s.eyes++
@@ -55,13 +66,15 @@ function film(a: string, b: string, seed: number, sec: number) {
     if (clear(q, v.divideScalar(l || 1), l) >= l - 0.4) s.clearLead++
     if (!Number.isFinite(cam.position.x + cam.quaternion.w + cam.fov)) s.nan++
     if (cam.position.y < ground(cam.position.x, cam.position.z)) s.under++
-    if (d.cuts === cuts && s.n > 1) s.jump = Math.max(s.jump, cam.position.distanceTo(last))
+    if (d.cuts === cuts && !d.snap && s.n > 1) // the crew cuts to another place, it does not travel
+      s.jump = Math.max(s.jump, cam.position.distanceTo(last))
     cuts = d.cuts
     last.copy(cam.position)
     if (d.time < 0.6) s.slow++
     s.kinds[d.shot.kind] = (s.kinds[d.shot.kind] ?? 0) + 1
   }
-  s.cuts = d.cuts
+  s.cuts = d.cuts - sceneCuts
+  s.sec = sec - scene / 60
   return s
 }
 
@@ -79,8 +92,8 @@ describe('director', () => {
     expect(s.lead / s.n).toBeGreaterThan(0.8) // the raw shot. What the viewer sees: watch.test.ts
     expect(s.both / s.n).toBeGreaterThan(0.5) // big throws take them far apart, and a knocked-out one goes away
     expect(s.clearLead / s.n).toBeGreaterThan(0.85)
-    expect(s.jump).toBeLessThan(1.8) // the raw place, before the stabilizer
-    expect(s.sec / s.cuts).toBeGreaterThan(3.2) // calm: the camera travels, and then it rests
+    expect(s.jump).toBeLessThan(3) // the raw place, before the stabilizer
+    expect(s.sec / s.cuts).toBeGreaterThan(2.4) // every cut counts: the calm pictures and the big moments between them
     expect(Object.keys(s.kinds).length).toBeGreaterThan(3)
   }, 120000)
 })

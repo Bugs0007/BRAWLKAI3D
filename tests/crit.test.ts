@@ -102,8 +102,11 @@ describe('over the void to another island', () => {
       Object.assign(a!.pos, { x: 0, y: 1.2, z: 14 })
       Object.assign(t!.pos, { x: 0, y: 1.2, z: 12.4 })
       t!.crit = t!.critW = 0
-      blow(w)
+      t!.hp = 1e6
+      // a skill with power behind it: a light blow never carries him there
+      deal(w, a!, t!, 90, 0, -1, 12, 5, 20, 5, true)
     }
+    t!.hp = t!.maxHp
     expect(t!.crit).toBe(SKY)
     const from = navIsle(n, t!.pos.x, t!.pos.z), y0 = t!.pos.y
     let high = 0, ticks = 0

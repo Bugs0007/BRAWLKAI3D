@@ -13,6 +13,7 @@ import { Synth, type Out } from './synth'
 import { sfx, type ElementSound } from './sfx'
 import { makeRoom } from './heavy'
 import { Music } from './music'
+import { Tracks, type SongKey, type TrackChoice } from './tracks'
 import { binds } from '../input/binds'
 import { bufferOf, storedVoice, take } from './voice'
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from './settings'
@@ -46,6 +47,7 @@ class Sound {
   private talk: { src: AudioBufferSourceNode; g: GainNode; prio: number; end: number } | null = null
   private waiting: [string, number] | null = null
   private music: Music | null = null
+  private tracks: Tracks | null = null
   private analyser: AnalyserNode | null = null
   /** fixed spatial buses (pan x distance), so no node is built per sound for placement */
   private buses: Bus[][] = []
@@ -74,6 +76,8 @@ class Sound {
 
   constructor() {
     if (typeof window === 'undefined') return
+    // the title page: its own song from the first moment, not one of a fight
+    if (location.search === '') this.game = false
     const unlock = (): void => this.unlock()
     window.addEventListener('pointerdown', unlock)
     window.addEventListener('keydown', e => {
@@ -110,10 +114,12 @@ class Sound {
   private early: AudioContext | null = null
   private pulses = 0
   /** Build everything in an offline context. Call it before the first click. */
-  record(ctx: OfflineAudioContext): void {
+  record(ctx: OfflineAudioContext, song: { key: SongKey; stems: [AudioBuffer, AudioBuffer] } | null = null): void {
     if (this.synth) return
     this.off = true
     this.build(ctx as unknown as AudioContext)
+    this.tracks = new Tracks(ctx, this.musicBus, song)
+    this.tracks.failed = song === null
     if (this.waiting) this.say(this.waiting[0], this.waiting[1])
   }
   /** One picture of a film that is made. */
@@ -209,6 +215,7 @@ class Sound {
       }),
     )
     this.music = new Music(this.synth, this.musicBus)
+    this.tracks = new Tracks(ctx, this.musicBus)
     this.wind(ctx)
     this.buildFlights(ctx)
     for (let i = 0; i < 4; i++) this.hums.push(this.loop(ctx))
@@ -423,7 +430,8 @@ class Sound {
   private tick(): void {
     const s = this.synth
     if (!s || (s.ctx.state !== 'running' && !this.off) || !this.music) return
-    if (this.settings.music > 0 && !this.settings.muted) this.music.pump()
+    const m = this.music
+    if (this.settings.music > 0 && !this.settings.muted && !this.tracks?.update(this.settings.track, !this.game, m.battle, m.intensity, m.fury)) m.pump()
     this.music.intensity *= 0.988
     this.bird -= 0.06
     if (this.bird <= 0) {
@@ -449,6 +457,14 @@ class Sound {
   setMusic(v: number): void {
     this.settings.music = v
     this.save()
+  }
+  setTrack(k: TrackChoice): void {
+    this.settings.track = k
+    this.save()
+  }
+  /** the song that plays now */
+  get song(): SongKey | null {
+    return this.tracks?.now ?? null
   }
   setMuted(m: boolean): void {
     this.settings.muted = m
@@ -480,13 +496,16 @@ class Sound {
   fanfare(win: boolean): void {
     const s = this.ready()
     if (!s) return
-    if (this.music && this.settings.music > 0) this.music.finale(win)
+    if (this.music && this.settings.music > 0) {
+      this.music.finale(win)
+      this.tracks?.rest(3.2)
+    }
     else sfx.fanfare(s, this.ui, win)
   }
 
   /** A big title comes on the screen (master.ts). */
   title(kind: 'down' | 'back' | 'form'): void {
-    if (this.ready()) this.music?.sting(kind)
+    if (this.ready()) this.music?.sting(kind, this.tracks?.root ?? null)
   }
 
   /**
@@ -587,6 +606,45 @@ class Sound {
     src.connect(g).connect(this.voiceBus)
     src.start(s.ctx.currentTime + at, c0[1], c0[3])
     src.onended = () => g.disconnect()
+  }
+
+  /** A sound of a super scene (render/finale/shots.ts). k: how strong. */
+  scene(what: 'gather' | 'whoosh' | 'roar' | 'crack' | 'power' | 'hush' | 'gust' | 'thunder' | 'stone' | 'blade' | 'boom' | 'ice', k: number, w: World, who: number): void {
+    const s = this.ready()
+    if (!s || !this.game) return
+    const o = this.valley ?? this.ui, e = this.element(w, who)
+    if (what === 'gather') sfx.gather(s, o, e, 1.2)
+    else if (what === 'whoosh') {
+      s.hit(o, 'gust', 0.7 * k, 1.1)
+      sfx.whoosh(s, o, k)
+    } else if (what === 'roar') {
+      if (e !== 'water' || !this.clip('roar-water', o, 1.1 * k, 0.85)) s.hit(o, 'roar', 0.8 * k, 0.6)
+      s.hit(o, 'boom', 0.4 * k, 0.6, 0.2)
+    } else if (what === 'crack') {
+      sfx.shatter(s, o, k)
+      sfx.crack(s, o, k)
+      sfx.smash(s, o, k)
+    } else if (what === 'power') sfx.awaken(s, o, e, 3)
+    else if (what === 'hush') this.room(0.9, 0.06)
+    else if (what === 'gust') s.hit(o, 'gust', k, 0.7)
+    else if (what === 'thunder') {
+      sfx.crack(s, o, k)
+      s.hit(o, 'boom', 0.7 * k, 1.1, 0.03)
+      s.hit(o, 'boom', 0.4 * k, 0.6, 0.35)
+    } else if (what === 'stone') {
+      s.hit(o, 'stone', 0.9 * k, 0.6)
+      s.hit(o, 'slam', 0.5 * k, 0.6, 0.1)
+    } else if (what === 'blade') {
+      s.hiss(o, { f: 7000, to: 1800, dur: 0.22, gain: 0.3 * k, q: 3 })
+      s.tone(o, { f: 2600, to: 1500, dur: 0.35, gain: 0.07 * k, type: 'triangle' })
+      sfx.whoosh(s, o, 0.8 * k)
+    } else if (what === 'boom') {
+      s.hit(o, 'boom', k, 0.5)
+      s.tone(o, { f: 90, to: 25, dur: 1.6, gain: 0.5 * k, type: 'sine', attack: 0.004 })
+    } else {
+      sfx.shatter(s, o, 0.6 * k)
+      s.hiss(o, { f: 5200, to: 9000, dur: 0.8, gain: 0.12 * k, q: 2 })
+    }
   }
 
   /** Music down for a moment, so the hit has the room for itself. */
@@ -836,6 +894,30 @@ class Sound {
           if (e.a === 0 || e.a === 3) {
             this.room(e.a === 3 ? 3.6 : 2.6, 0.12)
             this.growlAt = s.ctx.currentTime + 4.5
+          }
+          break
+        }
+        case 'finale': {
+          // a super that landed: its blows, and the end (render/finale has the other sounds)
+          const kind = this.element(w, e.f), near = this.valley ?? o
+          if (e.a === 0) {
+            sfx.smash(s, near, 1)
+            sfx.cast(s, near, kind, 1)
+            s.tone(near, { f: 120, to: 30, dur: 0.9, gain: 0.5, type: 'sine', attack: 0.004 })
+            this.music?.sting('form', this.tracks?.root ?? null)
+            this.room(4.5, 0.42)
+          } else if (e.a === 50) {
+            sfx.explosion(s, near, 1)
+            sfx.burstOf(s, near, kind)
+            s.hit(near, 'boom', 1, 0.5)
+            s.hit(near, 'slam', 0.9, 0.55, 0.05)
+            s.hit(near, 'stone', 0.7, 0.6, 0.25)
+            s.tone(near, { f: 70, to: 22, dur: 2.4, gain: 0.55, type: 'sine', attack: 0.005 })
+            this.room(1.6, 0.2)
+          } else {
+            sfx.punch(s, near, 1)
+            sfx.smash(s, near, 0.8)
+            sfx.cast(s, near, kind, 0.6)
           }
           break
         }

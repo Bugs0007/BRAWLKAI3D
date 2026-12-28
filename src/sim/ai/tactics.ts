@@ -124,6 +124,10 @@ export function worth(w: World, f: Fighter, t: Fighter, ab: Ability, slot: numbe
     case 'summon':
       if (dist < 24 && !w.fighters.some(c => c.owner === f.id && c.clone > 0 && c.act !== ACT.DEAD)) sum += 26
       break
+    case 'finale':
+      // the first blow of a super has to land. Best when he cannot get away: he staggers, he builds something up, his Shift is used
+      if (sight && dist < p.speed * p.time * 0.92 + p.radius) sum += 105 * hit(late + dist / p.speed, p.radius) + (t.shiftCd > 30 ? 12 : 0) - (w.fighters.some(o => o.skT[2]! > 0 && w.tick - o.skT[2]! < 1500) ? 48 : 0) // not one after the other
+      break
     default:
       if (dist < reachOf(ab)) sum += 10
   }

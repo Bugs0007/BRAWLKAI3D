@@ -1,4 +1,5 @@
 // BOULDER: earth, weight (references/heroes/boulder). Heavy build, rock plates, headband.
+import { finale } from './finales'
 import type { HeroDef } from './types'
 import { BOULDER_FORMS } from './awaken'
 import { airString, hit, mv, paced, type MoveSet } from './moves'
@@ -38,7 +39,7 @@ export const boulder: HeroDef = {
     q: { name: 'STONE DRAGON', cd: 28, windup: 1, recover: 0.4, anim: 'spin_kick', guarded: true, tint: { main: 0x8a6a48, accent: 0x8cf05a }, do: [{ kind: 'dragon', elem: 'earth', speed: 14, life: 5.5, radius: 1.8, damage: 8, tail: 3, knockback: 7, up: 7, stun: 0.4, explode: 7, boom: 21, crater: 1.6 }], note: 'A dragon circles you. You hit: it bites. You block: it curls around you. You cast: it breathes rocks. It ends in a dive.', status: 'ported' },
     e: { name: 'STONE PILLAR', cd: 5, windup: 0.45, recover: 0.3, anim: 'kick', tint: { main: 0xa07a4a, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'pillar', at: 'self', size: 0.85, hp: 40, life: 6, twin: 12, grow: { time: 1.1, size: 2.4 } }], note: 'A pillar lifts you up, a second one throws the target into the air. Hold to grow them. Punch a pillar to shoot it.', status: 'ported' },
     f: { name: 'WALL OF STONE', cd: 7, windup: 0.45, recover: 0.3, anim: 'kick', tint: { main: 0x8a7a68, accent: 0xd8c3a5 }, do: [{ kind: 'object', what: 'stone-wall', at: 'aim', range: 4, hp: 60, life: 10, grow: { time: 1.1, size: 2.3 } }], note: 'A wide stone wall in front of you. Hold to grow it. Punch it to shoot the stones.', status: 'ported' },
-    ult: [{ name: 'METEOR SLAM', cd: 16.65, windup: 0.8, recover: 0.5, anim: 'spin_kick', guarded: true, minForm: 1, tint: { main: 0x9a6a3a, accent: 0xffd35a }, do: [{ kind: 'dash', speed: 8, time: 0.55, lift: 14, damage: 0, radius: 0 }, { kind: 'blast', radius: 8, damage: 32, dpf: 6, knockback: 16, up: 8, stun: 0.7, elem: 'earth', crater: 2.2, onLand: true }], note: 'Leap, slam down, crater and debris.', status: 'approximated' }, ...BOULDER_FORMS.ult],
+    ult: finale('WORLD FIST', { main: 0x9a6a3a, accent: 0xffd35a }, [540, 660, 780, 940], 'Rush at the enemy. If it lands: a planet of rocks around him, and a fist as large as a house.'),
     forms: BOULDER_FORMS.forms,
     evo: BOULDER_FORMS.evo,
   },

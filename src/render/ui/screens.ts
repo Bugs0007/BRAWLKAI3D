@@ -6,6 +6,7 @@ import { portrait } from './portraits'
 import { nameOf } from '../../input/binds'
 import { heroDef } from '../../data/heroes'
 import { sound } from '../../audio/sound'
+import { CHOICES, nameOfTrack } from '../../audio/tracks'
 import { QUALITY_KEY, remember, type Tier } from '../quality'
 import { ANNOUNCER, rememberVoice, storedVoice } from '../master'
 import { firstPerson, rememberFirstPerson, rememberPowerCam, rememberWallCam, storedPowerCam, storedWallCam } from '../wallcam'
@@ -70,12 +71,34 @@ export function storedQuality(): Tier | 'auto' {
   }
 }
 
+/** Which song plays: one step back, one step on. It starts at once. */
+function songRow(box: HTMLElement): void {
+  el('span', '', 'Song', box)
+  const row = el('div', 'bk-seg', '', box)
+  const step = (d: number): void => {
+    const i = CHOICES.indexOf(sound.settings.track)
+    sound.setTrack(CHOICES[(i + d + CHOICES.length) % CHOICES.length]!)
+    sound.uiClick()
+    paint()
+  }
+  const back = el('button', 'bk-btn', '\u2039', row), name = el('button', 'bk-btn on', '', row), on = el('button', 'bk-btn', '\u203a', row)
+  back.setAttribute('aria-label', 'Song before')
+  on.setAttribute('aria-label', 'Next song')
+  name.style.minWidth = '11.5em'
+  name.dataset['song'] = ''
+  const paint = (): void => void (name.textContent = nameOfTrack(sound.settings.track).toUpperCase())
+  back.onclick = () => step(-1)
+  on.onclick = name.onclick = () => step(1)
+  paint()
+}
+
 /** Volume, music, mute and quality. Quality applies from the next match or reload. */
 export function settingsBlock(): HTMLDivElement {
   css()
   const box = el('div', 'bk-set')
   slider(box, 'Volume', sound.settings.volume, v => sound.setVolume(v))
   slider(box, 'Music', sound.settings.music, v => sound.setMusic(v))
+  songRow(box)
   el('span', '', 'Sound', box)
   const mute = el('div', 'bk-seg', '', box)
   const mb = el('button', 'bk-btn', '', mute)

@@ -1,7 +1,8 @@
 // The bodies of a building that breaks. A body is a set of pieces (arch-boom.ts) that move as one solid part: half a roof, a wall
 // slab, a beam. It falls, meets the floor, cracks into smaller bodies, and what is left stays as a ruin. A fight that goes
 // through the ruin throws the parts about, and a transformation lifts them into the air.
-// All pieces of a body share one row of numbers in a small texture; the vertex shader does the flight (boomNode). Picture only.
+// When the physics engine is there (render/phys), every loose body is a real rigid body: the parts hit each other, pile up and lean.
+// Without it they fly on a curve that is worked out before (fly, down). All pieces of a body share one row of numbers in a small texture; the vertex shader does the flight (boomNode). Picture only.
 import * as THREE from 'three/webgpu'
 
 export const BODIES = 6144
@@ -43,9 +44,27 @@ type Body = {
   main: boolean
   /** tonnes */
   mass: number
+  /** the engine moves it */
+  phys: boolean
+  /** hardest hit since it cracked last */
+  hitAt: number
+}
+
+/** The physics engine in the units of the map. */
+export type RuinPhys = {
+  /** ids: the pieces, mid: their middle in the whole building */
+  add(slot: number, ids: readonly number[], mid: THREE.Vector3, half: THREE.Vector3, c: THREE.Vector3, q: THREE.Quaternion, v: THREE.Vector3, w: THREE.Vector3, mass: number): void
+  del(slot: number): void
+  vel(slot: number, v: THREE.Vector3, w: THREE.Vector3, wait: number): void
+  float(slot: number, sec: number): void
+  /** reads place, turn and speed of now */
+  read(slot: number, c: THREE.Vector3, q: THREE.Quaternion, v: THREE.Vector3): void
+  clear(): void
 }
 
 export type RuinHost = {
+  /** null: no engine */
+  phys?(): RuinPhys | null
   floor(x: number, z: number, y: number): number
   smoke(x: number, y: number, z: number, n: number, size: number, speed: number): void
   rubble(x: number, y: number, z: number, size: number, layer: number, r: number, g: number, b: number): void
@@ -80,6 +99,8 @@ export class Ruin {
   private next = 1
   /** in time order is not needed: the list of what moves is short */
   private moving = new Set<Body>()
+  /** bodies that the engine moves now */
+  private loose = new Set<Body>()
   private lying: Body[] = []
   /** height of the heap on the floor, by cells of a metre */
   private heap = new Map<number, number>()
@@ -114,6 +135,8 @@ export class Ruin {
     this.bodies.length = this.free.length = this.lying.length = this.embers.length = 0
     this.next = 1
     this.moving.clear()
+    this.loose.clear()
+    this.host.phys?.()?.clear()
     this.heap.clear()
     this.dirtyOwner = true
   }
@@ -140,9 +163,17 @@ export class Ruin {
   private vanish(o: Body): void {
     // its pieces go to a body that is not drawn: number 0 of the table stands for "whole", so they get an own hidden one
     for (const id of o.ids) this.own(id, -1)
+    this.release(o)
+    this.dirtyOwner = true
+  }
+
+  /** The place of a body in the table is free again. */
+  private release(o: Body): void {
+    if (o.phys) this.host.phys?.()?.del(o.slot)
+    o.phys = false
+    this.loose.delete(o)
     this.bodies[o.slot] = undefined
     this.free.push(o.slot)
-    this.dirtyOwner = true
   }
 
   private body(ids: number[], from?: Body): Body | null {
@@ -158,7 +189,7 @@ export class Ruin {
     }
     const mid = new THREE.Vector3().addVectors(lo, hi).multiplyScalar(0.5), half = new THREE.Vector3().subVectors(hi, lo).multiplyScalar(0.5)
     const q = from ? from.q.clone() : new THREE.Quaternion(), off = from ? from.off.clone() : new THREE.Vector3()
-    const o: Body = { slot, ids, q, off, mid, half, c: mid.clone().applyQuaternion(q).add(off), v: new THREE.Vector3(), axis: UP.clone(), spin: 0, g: 1, start: this.now, land: 1, state: 'fly', gen: from ? from.gen + 1 : 0, kick: null, main: from?.main ?? false, mass: 0 }
+    const o: Body = { slot, ids, q, off, mid, half, c: mid.clone().applyQuaternion(q).add(off), v: new THREE.Vector3(), axis: UP.clone(), spin: 0, g: 1, start: this.now, land: 1, state: 'fly', gen: from ? from.gen + 1 : 0, kick: null, main: from?.main ?? false, mass: 0, phys: false, hitAt: -9 }
     let den = 0, sum = 0
     for (const id of ids) {
       const p = this.pieces[id]!, k = Math.max(p.hx * p.hy, p.hy * p.hz, p.hx * p.hz) + 0.01
@@ -231,6 +262,23 @@ export class Ruin {
 
   /** The part flies with speed v and comes to lie on its broad side. turns: whole turns on the way. */
   private fly(o: Body, wait: number, turns = 0): void {
+    const P = this.host.phys?.()
+    if (P) {
+      // heavy parts hardly turn, small ones tumble
+      const w = (turns > 0 ? 3 + R() * 5 : 0.9) / (0.55 + o.mass * 0.9)
+      u.set((R() - 0.5) * 2 * w, (R() - 0.5) * w, (R() - 0.5) * 2 * w)
+      o.state = 'fly'
+      o.start = this.now
+      this.moving.delete(o)
+      if (o.phys) P.vel(o.slot, o.v, u, wait)
+      else {
+        o.phys = true
+        P.add(o.slot, o.ids, o.mid, o.half, o.c, o.q, o.v, u, o.mass)
+        this.pose(o)
+      }
+      this.loose.add(o)
+      return
+    }
     const h = o.half
     // the thin side of the part, as it is turned now
     const k = h.x <= h.y && h.x <= h.z ? 0 : h.y <= h.z ? 1 : 2
@@ -278,6 +326,63 @@ export class Ruin {
     o.state = 'fly'
     this.moving.add(o)
     this.write(o)
+  }
+
+  /** The engine says where it is. */
+  private pose(o: Body): void {
+    a.copy(o.mid).applyQuaternion(o.q)
+    o.off.copy(o.c).sub(a)
+    this.table.set([o.c.x, o.c.y, o.c.z, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, NEVER, 0, 0, o.q.x, o.q.y, o.q.z, o.q.w, o.off.x, o.off.y, o.off.z, 0], o.slot * BT * 4)
+    this.dirtyTable = true
+  }
+  onMove(slot: number): void {
+    const o = this.bodies[slot], P = this.host.phys?.()
+    if (!o?.phys || !P) return
+    P.read(slot, o.c, o.q, o.v)
+    this.pose(o)
+    if (o.c.y < -34) {
+      this.leave(o)
+      this.vanish(o)
+    }
+  }
+  /** It hit something: dust and a thud, and a large part cracks. hard: metres per second, in map units */
+  onHit(slot: number, hard: number): void {
+    const o = this.bodies[slot]
+    if (!o?.phys || hard < 1.6) return
+    const r = o.half.length()
+    if (this.now - o.hitAt > 0.16) {
+      o.hitAt = this.now
+      const low = o.c.y - Math.min(o.half.x, o.half.y, o.half.z)
+      if (r > 0.8 && hard > 2.4) this.host.smoke(o.c.x, low + 0.2, o.c.z, r > 1.2 && hard > 5 ? 3 : 1, 0.8 + Math.min(2.2, r) * 0.8, 0.3 + Math.min(1, r * 0.3))
+      if (r > 0.6) this.host.thump(o.c.x, low, o.c.z, Math.min(1, (r * 0.18 + o.mass * 0.18) * Math.min(1, hard / 8)))
+    }
+    if (o.gen < 2 && o.ids.length > 3 && r > 0.75 && hard > 4.6 + o.gen * 2) this.crack(o, hard)
+  }
+  private crack(o: Body, hard: number): void {
+    const groups = this.split(o.ids, Math.max(0.8, o.half.length() * (o.gen === 0 ? 0.92 : 0.75)))
+    if (groups.length < 2) {
+      o.gen = 2
+      return
+    }
+    const parent = { ...o, c: o.c.clone(), q: o.q.clone(), off: o.off.clone(), v: o.v.clone() }
+    this.leave(o)
+    this.release(o)
+    for (const g of groups) {
+      const c = this.body(g, parent)
+      if (!c) continue
+      const dx = c.c.x - parent.c.x, dz = c.c.z - parent.c.z, l = Math.hypot(dx, dz) || 1, away = ((0.3 + R() * 0.7) * Math.min(1.4, hard * 0.1)) / (1 + parent.mass * 0.3)
+      c.v.copy(parent.v).multiplyScalar(0.7)
+      c.v.x += (dx / l) * away
+      c.v.z += (dz / l) * away
+      c.hitAt = this.now
+      this.fly(c, 0)
+    }
+    this.crumbs(o, 1)
+  }
+  onRest(slot: number): void {
+    const o = this.bodies[slot]
+    if (!o?.phys || o.state === 'rest') return
+    this.rest(o)
   }
 
   /** The phase is over: where the part is now becomes its pose. */
@@ -401,6 +506,7 @@ export class Ruin {
 
   private rest(o: Body): void {
     this.moving.delete(o)
+    this.loose.delete(o)
     o.state = 'rest'
     o.v.set(0, 0, 0)
     o.spin = 0
@@ -411,6 +517,15 @@ export class Ruin {
     const thinOne = o.ids.length < 3 && o.ids.every(id => this.pieces[id]!.flat)
     const goes = thinOne ? 0.01 : r < 0.42 ? 1.5 + R() * 4 : NEVER
     if (thinOne) this.crumbs(o, 1)
+    if (o.phys && goes === NEVER) {
+      this.pose(o)
+      this.lying.push(o)
+      return
+    }
+    if (o.phys) {
+      this.host.phys?.()?.del(o.slot)
+      o.phys = false
+    }
     this.write(o, goes)
     if (goes < NEVER) {
       o.state = 'float'
@@ -510,8 +625,7 @@ export class Ruin {
         const parts = this.split(o.ids, Math.max(0.7, size * 0.8))
         if (parts.length > 1) {
           const parent = { ...o }
-          this.bodies[o.slot] = undefined
-          this.free.push(o.slot)
+          this.release(o)
           for (const g of parts) {
             const c = this.body(g, parent)
             if (c) shove(c, wait)
@@ -528,6 +642,10 @@ export class Ruin {
       if (!go(o)) continue
       k++
       if (i > this.lying.length) i = this.lying.length
+    }
+    if (force >= 2 && k < most) for (const o of [...this.loose]) {
+      if (k >= most) break
+      if (this.now - o.start > (force >= 8 ? 0.05 : 0.3) && go(o)) k++
     }
     if (force >= 2 && k < most) for (const o of [...this.moving]) {
       if (k >= most) break
@@ -547,6 +665,7 @@ export class Ruin {
   /** Out of the lists: it gets a new flight, or it goes. */
   private leave(o: Body): void {
     this.moving.delete(o)
+    this.loose.delete(o)
     if (o.state === 'rest') {
       const i = this.lying.indexOf(o)
       if (i >= 0) this.lying.splice(i, 1)
@@ -560,6 +679,10 @@ export class Ruin {
       const o = this.lying[i]!
       if ((o.c.x - x) ** 2 + (o.c.z - z) ** 2 > r * r || Math.abs(o.c.y - y) > 4 || o.mass > 5) continue
       this.lying.splice(i, 1)
+      if (o.phys) {
+        this.host.phys?.()?.del(o.slot)
+        o.phys = false
+      }
       const d = Math.hypot(tx - o.c.x, ty - o.c.y, tz - o.c.z), T = 0.34 + d * 0.035 + R() * 0.16
       o.g = 0.5
       o.v.set((tx - o.c.x) / T, (ty - o.c.y) / T + (G / 2) * o.g * T, (tz - o.c.z) / T)
@@ -639,7 +762,7 @@ export class Ruin {
     if (!o || this.owner[id]! <= 0) return out
     const t = Math.max(0, Math.min(this.now - o.start, o.land))
     out.applyQuaternion(o.q).add(o.off)
-    if (o.state === 'rest') return out
+    if (o.state === 'rest' || o.phys) return out
     out.sub(o.c).applyQuaternion(q1.setFromAxisAngle(o.axis, o.spin * t))
     return out.set(out.x + o.c.x + o.v.x * t, out.y + o.c.y + o.v.y * t - (G / 2) * o.g * t * t, out.z + o.c.z + o.v.z * t)
   }
@@ -683,6 +806,14 @@ export class Ruin {
       if (d > r) continue
       this.lying.splice(i, 1)
       const s = 1 - d / r
+      if (o.phys) {
+        // the engine takes its weight away for a moment, the heavy parts rise less
+        o.v.set((R() - 0.5) * 0.6, ((1.2 + 2.2 * s * (0.5 + R())) / (0.7 + o.mass * 0.25)), (R() - 0.5) * 0.6)
+        this.fly(o, 0)
+        this.host.phys?.()?.float(o.slot, 0.7 + R() * 0.5)
+        k++
+        continue
+      }
       o.v.set(0, 0.9 + 1.5 * s * (0.5 + R()), 0)
       o.axis.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize()
       o.spin = (R() - 0.5) * 2.4
@@ -697,6 +828,6 @@ export class Ruin {
   }
 
   get count(): { bodies: number; lying: number; moving: number } {
-    return { bodies: this.next - 1 - this.free.length, lying: this.lying.length, moving: this.moving.size }
+    return { bodies: this.next - 1 - this.free.length, lying: this.lying.length, moving: this.moving.size + this.loose.size }
   }
 }

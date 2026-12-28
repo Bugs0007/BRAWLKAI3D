@@ -82,6 +82,7 @@ export function buildArchitecture(ctx: WorldCtx): Solids {
   reseed(11)
   const boom = new Boom(ctx.world)
   const K = ctx.live.level.k ?? 1
+  boom.k = K
   boom.smoke = (x, y, z, ...a) => chunkView()?.blowUp(x * K, y * K, z * K, ...a)
   boom.rubble = (x, y, z, ...a) => chunkView()?.rubble(x * K, y * K, z * K, ...a)
   const mat = archMaterial()

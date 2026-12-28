@@ -48,6 +48,7 @@ const FFA = ['#ffd35a', '#ff5d4d', '#b07cff', '#57e08a', '#ff9a3d', '#ff6fb5', '
 
 const CSS = `
 .bk-hud{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+body.bk-scene .bk-hud,body.bk-scene #bk-master{opacity:0;transition:opacity .12s}
 body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-corner{position:absolute;transform:scale(var(--ui));text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.6)}
 #combathud{left:14px;bottom:12px;transform-origin:left bottom;width:400px;height:112px}

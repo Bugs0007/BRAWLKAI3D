@@ -1,12 +1,14 @@
 // The script of the film. It reads the whole tape first and then decides: which moments matter, from where each one is seen, where
 // time slows down (before the impact, because the script knows that it comes) and which idle seconds are cut out.
 // Pure data in, pure data out: no three.js, no clock, no chance. The same fight always gives the same film.
+import { FINALES } from '../../data/heroes/finales'
+import { FILMS } from '../finale/shots'
 import { ACT } from '../../sim/fighter'
 import { fadePace, formPace, FADE, FORM } from '../lifepace'
 import type { Tape, TapeEvent } from './tape'
 
 export type CutKind =
-  | 'calm' // most of the film: one long picture that goes with them (dolly.ts)
+  | 'calm' // most of the film: the crew of framer.ts: near, wide, from below, with cuts
   | 'open' | 'side' | 'low' | 'orbit' | 'shoulder' | 'play' | 'eyes' | 'crane' // while they fight
   | 'launch' | 'chase' | 'catch' | 'inside' | 'land' // one is thrown
   | 'power' | 'hero' | 'over' // transformation, big attack
@@ -93,6 +95,12 @@ export function findMoments(tp: Tape): Moment[] {
     if (!base(e.f)) continue
     // the first time a form wakes it is a big moment, later a smaller one
     if (e.kind === 'transform') add({ t0: e.t - 56, t1: e.t + 62, t: e.t, kind: 'power', who: e.f, score: out.some(q => q.kind === 'power' && q.who === e.f) ? 13 : 15, at: at(e) })
+    else if (e.kind === 'finale' && e.a === 0) {
+      // a super that landed: a scene with its own camera (render/finale). The film shows all of it
+      const len = FINALES[tp.heroes[e.f]!]?.len ?? 400
+      const out = kos.find(k => k.f === e.src && k.t > e.t && k.t < e.t + len)?.t, to = out ? out - 30 : e.t + len
+      add({ t0: e.t - 50, t1: to + (out ? 0 : 30), t: e.t, ti: to - 12, kind: 'super', who: e.f, foe: base(e.src) ? e.src : other(e.f), score: 18, at: at(e) })
+    } else if (e.kind === 'cast' && e.a === 2 && tp.ev.some(q => q.kind === 'finale' && q.f === e.f && q.a === 0 && q.t > e.t && q.t < e.t + 80)) continue
     else if (e.kind === 'cast' && (e.a === 2 || e.a === 3)) add({ t0: e.t - 4, t1: e.t + 150, t: e.t + 55, kind: 'super', who: e.f, score: 9, at: at(e) })
     else if (e.kind === 'cast' && (e.a < 2 || e.a === 4 || e.a === 5)) {
       const hit = tp.ev.find(q => q.kind === 'hitfx' && q.src === e.f && q.t > e.t + 18 && q.t < e.t + 95 && q.a > 14)
@@ -171,7 +179,7 @@ function settle(full: Cut[], sec: (a: number, b: number) => number, dark: (t: nu
 /** ticks of calm between two loud pictures, and around a big moment */
 const BREATH = 900, AWAY = 280
 /** Always shown: a knock-out, the way back, a flight to another island, a transformation, super against super. */
-const great = (q: Moment): boolean => q.ko || q.last || q.sky || q.kind === 'power' || q.kind === 'back' || (q.kind === 'clash' && q.score > 12)
+const great = (q: Moment): boolean => q.ko || q.last || q.sky || q.kind === 'power' || q.kind === 'back' || (q.kind === 'super' && q.score > 15) || (q.kind === 'clash' && q.score > 12)
 
 /**
  * The eye wants to rest and take in what it saw (Bhagath, 25 Dec 2026, late): the great moments always get their picture, the other
@@ -269,6 +277,7 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
     if (e.kind === 'ko' && e.a !== 1) for (let k = 0; k < (last ? FADE.lastTo : FADE.to); k++) speed[Math.min(n - 1, e.t + k)] = Math.min(speed[Math.min(n - 1, e.t + k)]!, fadePace(k, last))
     if (e.kind === 'gather') for (let k = 0; k < FORM.to + 24; k++) speed[Math.min(n - 1, e.t + k)] = Math.min(speed[Math.min(n - 1, e.t + k)]!, formPace(k))
   }
+  for (const e of tp.ev) if (e.kind === 'finale' && e.a === 0) for (const [a, b, v] of FILMS[tp.heroes[e.f]!]?.slow ?? []) for (let k = a; k < b; k++) speed[Math.min(n - 1, e.t + k)] = v
   for (const q of breathe(got)) {
     if (gone(q.t0, q.t1)) continue
     const { t0, t1, t, ti, who, foe } = q
@@ -276,8 +285,8 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
     if (q.ko && !q.last && tp.ev.some(e => e.kind === 'ko' && e.f === who && e.a === 1 && e.t === t)) continue
     if (q.ko) {
       // the last blow and the fall, in one picture that goes with him
-      slow(t - 2, t + 12, q.last ? 0.14 : 0.24, 6, 16)
-      if (ti > t + 26) slow(ti - 3, ti + 9, q.last ? 0.16 : 0.3, 8, 20)
+      slow(t - 2, t + 12, q.last ? 0.07 : 0.1, 6, 16)
+      if (ti > t + 26) slow(ti - 3, ti + 9, q.last ? 0.08 : 0.14, 8, 20)
       put(t0, t1, 'ko', who, foe, { at: q.at })
       continue
     }
@@ -286,20 +295,20 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
         // the whole way in one still picture: the blow, the wall, the place where he stops.
         // To another island: his own eyes, from the blow to the crash. He sees the other one come after him
         slow(t - 2, t + 5, 0.35, 5, 10)
-        if (ti >= 0) slow(ti - 3, ti + (q.through ? 9 : 6), 0.24, 8, 22)
+        if (ti >= 0) slow(ti - 3, ti + (q.through ? 9 : 6), 0.1, 8, 22)
         if (q.sky) put(t + 5, Math.min(t1, Math.max(t + 60, ti + 40)), 'eyes', who, foe, { flight: true })
         else put(t0, t1, 'wide', who, foe, { at: q.at, hit: ti >= 0 ? ti : t + 20 })
         break
       }
       case 'power':
-        slow(t - 1, t + 12, 0.24, 6, 26)
+        slow(t - 1, t + 12, 0.14, 6, 26)
         put(t0, t1, 'power', who, foe)
         break
       case 'super': {
         const go = Math.min(t1 - 30, t + 8)
-        slow(go - 6, go + 4, 0.4, 6, 14)
-        // over his shoulder, or through his eyes: the super leaves his own hands
-        put(t0, t1, rnd() < 0.5 ? 'eyes' : 'over', who, foe)
+        if (q.score < 15) slow(go - 6, go + 4, 0.4, 6, 14)
+        // over his shoulder: the super leaves his own hands
+        put(t0, t1, 'over', who, foe)
         break
       }
       case 'cast':
@@ -310,7 +319,7 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
         // both of them and the ball between them, from the side
         put(t0, t1, 'side', who, foe, { hit: t })
         slow(q.ti - 2, q.ti + 8, 0.35, 5, 12)
-        slow(t - 4, t + 14, 0.22, 8, 26)
+        slow(t - 4, t + 14, 0.1, 8, 26)
         break
       case 'grab':
         put(t0, t1, 'side', who, foe)
@@ -336,7 +345,7 @@ export function writeScript(tp: Tape, length: FilmLength = 'full'): Script {
       const s = skips.find(([x, y]) => (x > a && x < b) || (y > a && y < b))
       let to = s ? (s[0] > a ? s[0] : s[1]) : b
       const hidden = skips.some(([x, y]) => a >= x && a < y)
-      if (!hidden && to - a > 1500) {
+      if (!hidden && to - a > 1e9) { // since 28 Dec 2026 the crew of framer.ts keeps a long part alive, no eyes in between
         // a place in the middle of it where both stand near each other
         let at = -1
         for (let q = a + 540; q < Math.min(to - 420, a + 1300) && at < 0; q += 12) {

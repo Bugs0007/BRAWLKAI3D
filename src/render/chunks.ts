@@ -12,6 +12,7 @@ import { MATERIAL_IDS } from '../sim/physics/materials'
 import { LIMITS, type Chunk, type Debris } from '../sim/physics/phys'
 import { pushOf, type Gust } from '../sim/physics/gust'
 import type { World } from '../sim/world'
+import { IDS, Phys } from './phys'
 import { floorBelow } from './support'
 import { bevelBox, InstBatch, Q0, UVM } from './world/arch-inst'
 import { awning, latticePanel, lump, ridgeEnd, ridgePiece, roofPanel, shard } from './world/arch-pieces'
@@ -42,7 +43,7 @@ const RAW_ROOF = look(0x8b5a34, L.PLANK, 0.16, 0.02)
 const DUST = [0xd3cbbf, 0xd9a48c, 0xd8b88c, 0xffe6c4, 0xe3f4ff, 0xffd98a, 0xb89a78, 0xf0e8da]
 
 type Rec = { look: Look; part: Part | null; whole: boolean; kind: '' | 'roof' | 'ridge' | 'lattice' | 'cloth'; r: number; g: number; b: number; seed: number; mode: number; q: THREE.Quaternion | null; edge: number }
-type Spin = { ref: Debris; q: THREE.Quaternion; ax: THREE.Vector3; w: number; shape: number; s: number }
+type Spin = { ref: Debris; q: THREE.Quaternion; ax: THREE.Vector3; w: number; shape: number; s: number; /** the engine moves it: its place */ phys?: boolean; x?: number; y?: number; z?: number }
 type Chip = { x: number; y: number; z: number; vx: number; vy: number; vz: number; q: THREE.Quaternion; ax: THREE.Vector3; w: number; s: number; shape: number; life: number; r: number; g: number; b: number }
 
 const CHIPS = 320
@@ -170,7 +171,7 @@ export class ChunkView {
   private spins: (Spin | undefined)[] = []
   private chips: Chip[] = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), ax: new THREE.Vector3(1, 0, 0), w: 0, s: 0, shape: 0, life: 0, r: 1, g: 1, b: 1 }))
   private chipHead = 0
-  private heap: { /** 3: a piece of a roof, timber with its tiles */ shape: 0 | 1 | 2 | 3; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number; /** the way up when it lies: it leans on other parts */ up?: THREE.Vector3; /** it flies (a storm took it, or its floor is gone) */ v?: { x: number; y: number; z: number; ax: THREE.Vector3; w: number; /** seconds until it has reached the fighter who called it */ end?: number } }[] = []
+  private heap: { /** 3: a piece of a roof, timber with its tiles */ shape: 0 | 1 | 2 | 3; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number; /** the way up when it lies: it leans on other parts */ up?: THREE.Vector3; /** it flies (a storm took it, or its floor is gone) */ v?: { x: number; y: number; z: number; ax: THREE.Vector3; w: number; /** seconds until it has reached the fighter who called it */ end?: number }; /** the engine moves it */ phys?: boolean }[] = []
   private heapLook = 0
   private heapHead = 0
   private heapNew = false
@@ -182,6 +183,37 @@ export class ChunkView {
   private v = new THREE.Vector3()
   /** camera shake amount 0..1 (read by the app) */
   shake = 0
+
+  /** the engine that moves the rubble and the stones, if it is there (render/phys) */
+  private linked: Phys | null = null
+  private get engine(): Phys | null {
+    const p = Phys.current
+    if (!p?.on) return null
+    if (this.linked !== p) {
+      this.linked = p
+      p.owner(IDS.heap, IDS.stone, () => void (this.heapNew = true))
+      p.owner(IDS.stone, IDS.bit, () => void (this.heapNew = true))
+    }
+    return p
+  }
+  /** A new thing on the heap. The oldest one goes when there is no room. */
+  private lay(item: (typeof this.heap)[number], v?: { x: number; y: number; z: number }, spin = 0): void {
+    let i = this.heap.length
+    if (i < RUBBLE) this.heap.push(item)
+    else {
+      i = this.heapHead
+      this.heap[i] = item
+      this.heapHead = (i + 1) % RUBBLE
+    }
+    this.heapNew = true
+    const p = this.engine
+    if (!p) return
+    const { hx, hy, hz } = item, ball = item.shape === 1 || item.shape === 2, k = ball ? 0.8 : 1
+    delete item.v
+    const m = hx * hy * hz * 8 * (item.shape === 0 || item.shape === 3 ? 0.6 : 2) * (ball ? 0.5 : 1)
+    p.add(IDS.heap + i, Float32Array.of(hx * k, hy * k, hz * k), item.x, item.y, item.z, [item.q.x, item.q.y, item.q.z, item.q.w], v ? [v.x, v.y, v.z] : [0, 0, 0], [(Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin], m, m < 0.12)
+    item.phys = true
+  }
 
   constructor() {
     this.group.name = 'chunks'
@@ -273,13 +305,10 @@ export class ChunkView {
         hz = hx * (0.8 + R() * 0.5)
       }
       const item = { shape: shape as 0 | 1 | 2, x: x + Math.cos(a) * d, y: y + hy * 0.75 + Math.sin(lean) * hz * 0.45, z: z + Math.sin(a) * d, hx, hy, hz, q, r: r * t, g: g * t, b: b * t, layer }
-      if (this.heap.length < RUBBLE) this.heap.push(item)
-      else {
-        this.heap[this.heapHead] = item
-        this.heapHead = (this.heapHead + 1) % RUBBLE
-      }
+      // several bits of one part do not start in one place
+      if (this.engine) item.y += k * hy * 2.2 + 0.05
+      this.lay(item, { x: (R() - 0.5) * 2, y: 0.6 + R(), z: (R() - 0.5) * 2 }, 5)
     }
-    this.heapNew = true
   }
 
   /** The part itself falls: a panel of a wall, a piece of the roof. It turns over and stays on the floor. */
@@ -294,12 +323,9 @@ export class ChunkView {
     const a = R() * 6.283, sp = 1 + R() * 3.4, lean = 0.1 + R() * 0.3, k = 0.8 + R() * 0.12
     const item = { shape: (roof ? 3 : 0) as 0 | 3, x: c.x, y: c.y, z: c.z, hx: hx * k, hy: Math.max(0.05, Math.min(hy, hx * 0.5) * k), hz: hz * k, q, r: r.r, g: r.g, b: r.b, layer: roof ? L.TILE : r.look.layer, up: new THREE.Vector3(Math.cos(a * 3) * lean, 1, Math.sin(a * 3) * lean).normalize(),
       v: { x: Math.cos(a) * sp, y: 0.8 + R() * 2.4, z: Math.sin(a) * sp, ax: new THREE.Vector3(R() - 0.5, (R() - 0.5) * 0.4, R() - 0.5).normalize(), w: (R() - 0.5) * (5 / (0.4 + most)) } }
-    if (this.heap.length < RUBBLE) this.heap.push(item)
-    else {
-      this.heap[this.heapHead] = item
-      this.heapHead = (this.heapHead + 1) % RUBBLE
-    }
-    this.heapNew = true
+    const v = item.v
+    this.lay(item, v, 2.5 / (0.4 + most))
+    if (!this.engine) item.v = v
   }
 
   /** A big part of a building goes: a cloud, stones and splinters. */
@@ -338,7 +364,25 @@ export class ChunkView {
     const heap = this.heap
     if (list.length === 0 || heap.length === 0) return
     let n = 0
-    for (const q of heap) {
+    const p = this.engine
+    if (p) this.pushStones(p, list)
+    for (let i = 0; i < heap.length; i++) {
+      const q = heap[i]!
+      if (q.phys && p) {
+        if (p.state[IDS.heap + i] === 1) {
+          const o = (IDS.heap + i) * 13, a = p.pose
+          if (a[o + 7]! ** 2 + a[o + 8]! ** 2 + a[o + 9]! ** 2 > 14) continue
+        }
+        for (const g of list) {
+          if (Math.abs(q.x - g.x) > g.r || Math.abs(q.z - g.z) > g.r) continue
+          if (!pushOf(g, q.x, q.y, q.z, Math.min(1, (q.hx + q.hz) * 1.1), this.air)) continue
+          const own = 0.7 + Math.random() * 0.6, s = () => (Math.random() - 0.5) * 9
+          p.vel(IDS.heap + i, [this.air.x * own, this.air.y * own, this.air.z * own], [s(), s(), s()], g.force >= 8 ? Math.hypot(q.x - g.x, q.z - g.z) / 60 : 0)
+          if (++n > 160) return
+          break
+        }
+        continue
+      }
       // what flies already, or was thrown in this moment, is left alone
       if (q.v && q.v.x * q.v.x + q.v.y * q.v.y + q.v.z * q.v.z > 6) continue
       for (const g of list) {
@@ -356,11 +400,31 @@ export class ChunkView {
     }
   }
 
+  /** The stones of the sim are drawn where the engine has them. */
+  private pushStones(p: Phys, list: readonly Gust[]): void {
+    for (let i = 0; i < LIMITS.debris; i++) {
+      const id = IDS.stone + i
+      if (p.state[id] === 0) continue
+      const o = id * 13, a = p.pose, x = a[o]!, y = a[o + 1]!, z = a[o + 2]!
+      if (a[o + 7]! ** 2 + a[o + 8]! ** 2 + a[o + 9]! ** 2 > 14) continue
+      for (const g of list) {
+        if (Math.abs(x - g.x) > g.r || !pushOf(g, x, y, z, 0.45, this.air)) continue
+        p.vel(id, [this.air.x, this.air.y, this.air.z], [Math.random() * 6, Math.random() * 6, Math.random() * 6], g.force >= 8 ? Math.hypot(x - g.x, z - g.z) / 60 : 0)
+        break
+      }
+    }
+  }
+
   /** Boulder calls the stones that lie there: they fly to him and are gone. */
   gather(x: number, y: number, z: number, r: number, tx: number, ty: number, tz: number): void {
-    let n = 0
+    let n = 0, at = -1
     for (const q of this.heap) {
+      at++
       if (q.y < -90 || q.v?.end !== undefined || Math.abs(q.y - y) > 5 || (q.x - x) ** 2 + (q.z - z) ** 2 > r * r) continue
+      if (q.phys) {
+        this.engine?.del(IDS.heap + at)
+        q.phys = false
+      }
       const T = 0.3 + Math.hypot(tx - q.x, tz - q.z) * 0.03 + Math.random() * 0.2
       q.v = { x: (tx - q.x) / T, y: (ty - q.y) / T, z: (tz - q.z) / T, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 8 + Math.random() * 8, end: T }
       if (++n > 80) return
@@ -373,15 +437,43 @@ export class ChunkView {
     const heap = this.heap
     if (heap.length === 0 || dt <= 0) return false
     let any = false
+    const p = this.engine
+    if (p) for (let i = 0; i < heap.length; i++) {
+      const q = heap[i]!
+      if (!q.phys || p.state[IDS.heap + i] === 0) continue
+      const o = (IDS.heap + i) * 13, a = p.pose
+      q.x = a[o]!
+      q.y = a[o + 1]!
+      q.z = a[o + 2]!
+      q.q.set(a[o + 3]!, a[o + 4]!, a[o + 5]!, a[o + 6]!)
+      if (p.state[IDS.heap + i] === 1) any = true
+      if (q.y < -60) {
+        p.del(IDS.heap + i)
+        q.phys = false
+        q.hx = q.hy = q.hz = 0.0001
+      }
+    }
     const loose = (q: (typeof heap)[number]): NonNullable<(typeof heap)[number]['v']> => (q.v ??= { x: 0, y: 0, z: 0, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 4 + Math.random() * 8 })
     // the floor under it
     for (let n = Math.min(14, heap.length); n > 0; n--) {
       const q = heap[(this.heapLook = (this.heapLook + 1) % heap.length)]!
-      if (!q.v && floorBelow(world, q.x, q.y, q.z) < q.y - q.hy - 0.35) loose(q)
+      if (!q.phys && !q.v && floorBelow(world, q.x, q.y, q.z) < q.y - q.hy - 0.35) loose(q)
     }
     if (world.zones.some(z => (z.elem === 4 || z.elem === 6) && z.pull > 0 && z.every > 0)) {
       let n = 0
-      for (const q of heap) {
+      for (let i = 0; i < heap.length; i++) {
+        const q = heap[i]!
+        if (q.phys && p) {
+          const id = IDS.heap + i, o = id * 13, a = p.pose, v = this.air, lies = p.state[id] === 2
+          if (n > 150 || (lies && Math.random() > dt * 6)) continue
+          v.x = a[o + 7]!
+          v.y = a[o + 8]!
+          v.z = a[o + 9]!
+          if (!hub().whirl(q.x, q.y, q.z, 0.7 + ((q.hx * 97) % 1) * 0.6, v, dt)) continue
+          n++
+          p.vel(id, [v.x, v.y + 8 * dt, v.z], lies ? [Math.random() * 8 - 4, Math.random() * 8 - 4, Math.random() * 8 - 4] : [a[o + 10]!, a[o + 11]!, a[o + 12]!])
+          continue
+        }
         const was = q.v, v = was ?? this.air
         if (!was) v.x = v.y = v.z = 0
         // not all at once
@@ -448,6 +540,7 @@ export class ChunkView {
       this.refs.length = this.recs.length = this.spins.length = 0
       this.lastLive = -1
       this.heap.length = this.heapHead = 0
+      if (this.engine) for (let i = IDS.heap; i < IDS.bit; i++) this.engine.del(i)
       for (let i = 0; i < p.chunks.length; i++) {
         const c = p.chunks[i]!
         if (!c.alive) continue
@@ -490,6 +583,28 @@ export class ChunkView {
         s = this.spins[i] = { ref: d, q: new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.28), ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 5 + Math.random() * 8, shape: 0, s: 0.8 + Math.random() * 0.5 }
         s.shape = d.mat === 2 ? 0 : d.mat === 1 || d.mat === 3 || d.mat === 4 ? 1 : 2
         moving = true
+        const p = this.engine
+        if (p && d.alive) {
+          // it starts like the stone of the sim, then it meets the other parts
+          const R = d.r * s.s, h = s.shape === 0 ? [R * 0.75, R * 0.32, R * 2.3] : [R * 0.78, R * 0.6, R * 0.78]
+          p.add(IDS.stone + i, Float32Array.from(h), d.x, d.y, d.z, [s.q.x, s.q.y, s.q.z, s.q.w], [d.vx, d.vy, d.vz], [s.ax.x * s.w, s.ax.y * s.w, s.ax.z * s.w], h[0]! * h[1]! * h[2]! * 8 * (s.shape === 0 ? 0.6 : 2.2), true)
+          s.phys = true
+        }
+      }
+      if (s.phys) {
+        const p = this.engine, id = IDS.stone + i
+        if (!d.alive || !p) {
+          p?.del(id)
+          s.phys = false
+        } else {
+          const o = id * 13, a = p.pose
+          s.x = a[o]!
+          s.y = a[o + 1]!
+          s.z = a[o + 2]!
+          s.q.set(a[o + 3]!, a[o + 4]!, a[o + 5]!, a[o + 6]!)
+          if (p.state[id] === 1) moving = true
+        }
+        continue
       }
       if (!d.alive || d.sleep >= 45) continue
       moving = true
@@ -544,6 +659,11 @@ export class ChunkView {
       const l = BY_MAT[d.mat] ?? BY_MAT[0]!
       const k = 0.75 + 0.3 * s.s
       const R = d.r * s.s
+      if (s.phys) {
+        if (s.shape === 0) this.box.add(s.x!, s.y!, s.z!, R * 0.75, R * 0.32, R * 2.3, 0.015, s.q, l.col.r * k, l.col.g * k, l.col.b * k, UVM.OWN, L.WOOD, 0, 0, s.s)
+        else (s.shape === 1 ? this.tile : this.stone).add(s.x!, s.y!, s.z!, R, R, R, 0, s.q, l.col.r * k, l.col.g * k, l.col.b * k, UVM.OWN, 0, 0, 0, s.s)
+        continue
+      }
       if (s.shape === 0) this.box.add(d.x, d.y - d.r * 0.55, d.z, R * 0.75, R * 0.32, R * 2.3, 0.015, s.q, l.col.r * k, l.col.g * k, l.col.b * k, UVM.OWN, L.WOOD, 0, 0, s.s)
       else (s.shape === 1 ? this.tile : this.stone).add(d.x, d.y - d.r * 0.25, d.z, R, R, R, 0, s.q, l.col.r * k, l.col.g * k, l.col.b * k, UVM.OWN, 0, 0, 0, s.s)
     }

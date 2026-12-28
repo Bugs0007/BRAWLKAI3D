@@ -27,22 +27,22 @@ Keys: E / F moves, R super (form 1+), V chord special, LMB light, RMB heavy, Cap
 ### EMBER (ember)  (`?mode=train&hero=ember`)
 - [ ] **E** PROPEL (cd 4, dmg 6, ported): look for dash strike (back) invuln + self blast r3 burn. Hits the dummy, cooldown shows, effect colour matches the hero.
 - [ ] **F** FIRE RING (cd 7, dmg 9, ported): look for fire-ring + self blast r4.5 burn. Hits the dummy, cooldown shows, effect colour matches the hero.
-- [ ] **R (form 1)** SUN FALL (cd 16.7, dmg 40, ported): look for orb shot explodes burn (needs form 1). Hits the dummy, cooldown shows, effect colour matches the hero.
+- [ ] **R (form 1+)** LAST SUNRISE: the first blow lands -> scene (uppercut into the sky, seven blows out of the fire, a sun that grows over his hands and buries the enemy). Roll or Shift in time: it misses. Hold jump: faster. After it the camera is behind you again.
 
 ### TIDE (tide)  (`?mode=train&hero=tide`)
 - [ ] **E** ICE WALL (cd 6, dmg 0, approximated): look for ice-wall. Hits the dummy, cooldown shows, effect colour matches the hero.
 - [ ] **F** FROST POOL (cd 8, dmg 0, ported): look for frost-pool. Hits the dummy, cooldown shows, effect colour matches the hero.
-- [ ] **R (form 1)** KRAKEN (cd 16.7, dmg 36, approximated): look for foe blast r5 x6 pull (needs form 1). Hits the dummy, cooldown shows, effect colour matches the hero.
+- [ ] **R (form 1+)** LEVIATHAN: the first blow lands -> scene (a ball of the sea carries the enemy up, the leviathan goes through him three times, all of it freezes, she snaps her fingers). Roll or Shift in time: it misses. Hold jump: faster. After it the camera is behind you again.
 
 ### BOULDER (boulder)  (`?mode=train&hero=boulder`)
 - [ ] **E** STONE PILLAR (cd 5, dmg 0, ported): look for pillar. Hits the dummy, cooldown shows, effect colour matches the hero.
 - [ ] **F** WALL OF STONE (cd 7, dmg 0, ported): look for stone-wall. Hits the dummy, cooldown shows, effect colour matches the hero.
-- [ ] **R (form 1)** METEOR SLAM (cd 16.7, dmg 32, approximated): look for dash strike + self blast r8 slam crater (needs form 1). Hits the dummy, cooldown shows, effect colour matches the hero.
+- [ ] **R (form 1+)** WORLD FIST: the first blow lands -> scene (a pillar throws the enemy into the sky, two hands of stone close on him, a planet of rocks, a giant fist sends it home). Roll or Shift in time: it misses. Hold jump: faster. After it the camera is behind you again.
 
 ### GALE (gale)  (`?mode=train&hero=gale`)
 - [ ] **E** WIND GUARD (cd 6, dmg 0, ported): look for ward. Hits the dummy, cooldown shows, effect colour matches the hero.
 - [ ] **F** TORNADO (cd 8, dmg 32, approximated): look for aim blast r3.5 x8 pull. Hits the dummy, cooldown shows, effect colour matches the hero.
-- [ ] **R (form 1)** TORNADO FIELD (cd 16.7, dmg 50, approximated): look for self blast r10 x10 pull (needs form 1). Hits the dummy, cooldown shows, effect colour matches the hero.
+- [ ] **R (form 1+)** SKY CUT: the first blow lands -> scene (a tornado up, eight cuts that nobody sees, a breath, all of them open at once, a sword of wind cuts the sky in two). Roll or Shift in time: it misses. Hold jump: faster. After it the camera is behind you again.
 
 ### ASH KETCHUM (ash)  (`?mode=train&hero=ash`)
   - Known gap: NOT ported: the 7 other species (squirtle, bulbasaur, pikachu, froakie, treecko, riolu, gible), ball cycling and Poke Ball release, mounting a partner, partner HP and the damage shield it gives Ash, recall, the 18 s faint lock, evolution by orb (here a form level stands for the stage), orb dash, and the stage 0 Charmander. Ash is a trainer with weak punches; his moves are the Charmander line partn

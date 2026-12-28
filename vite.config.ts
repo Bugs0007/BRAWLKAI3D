@@ -31,6 +31,7 @@ export default defineConfig({
   plugins: [devNet],
   server: { port: 5173 },
   build: { target: 'es2022', sourcemap: !process.env['VERCEL'] }, // no source maps on the public site
+  worker: { format: 'es' },
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',

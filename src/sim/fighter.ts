@@ -241,6 +241,7 @@ export type Fighter = {
   holdT: number // ticks in this part (the held one: ticks since he was caught)
   holdN: number // the holder: blows so far. The held one: ticks that his presses took from the hold
   holdA: number // yaw of the throw
+  sceneD: number // health points of the super whose scene he plays (combat/finale.ts)
   noHold: number // ticks in which nobody can grab him
   duel: number // 1: his super stands against another super (combat/clash.ts)
   castL: number // form level at the start of the cast, so a lost form does not change the running skill
@@ -319,6 +320,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     holdT: 0,
     holdN: 0,
     holdA: 0,
+    sceneD: 0,
     noHold: 0,
     duel: 0,
     born: 0,

@@ -13,7 +13,7 @@ import { combat as C, heroCombat, ticks } from './tuning'
 import { hurtWorld } from '../level/living'
 import { meleeForce } from '../level/force'
 import { hangUp, LAUNCH, launchFighter, launchVel } from '../physics/launch'
-import { blowAway, CRIT, rollCrit } from './crit'
+import { blowAway, canCarry, CRIT, rollCrit } from './crit'
 import { duelSpot } from '../level/nav'
 import { gather, plunge, REBIRTH, rescue } from './rebirth'
 import { abilityInput, cancelCast, castRecovering, castTick, skillReady } from '../abilities/engine'
@@ -25,6 +25,7 @@ import { THROW, WEIGHT, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/t
 import { knockedOut, ROYALE } from '../rules'
 import { flare } from './boom'
 import { FROM, tally } from './tally'
+import { finaleTick, SCENE } from './finale'
 import { grabTick, holdToGrab, startGrab } from './grab'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
@@ -147,6 +148,10 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
   if (f.act !== ACT.GUARD && f.guardHp < C.guard.max) f.guardHp = Math.min(C.guard.max, f.guardHp + C.guard.regen / 60)
 
   if (f.act === ACT.GRAB) {
+    if (f.holdM === SCENE) {
+      finaleTick(w, f, pressed, i.buttons)
+      return { buttons: 0, mx: 0, mz: 0, yaw: i.yaw, pitch: i.pitch }
+    }
     // the hands are full: no jump, no Shift, no skill
     const k = grabTick(w, f, i, pressed, yaw)
     return { buttons: 0, mx: Math.round(i.mx * k), mz: Math.round(i.mz * k), yaw: i.yaw, pitch: i.pitch }
@@ -383,6 +388,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
     return
   }
   const crit = rollCrit(w, a, t, dmg)
+  const carry = crit && canCarry(a, t, dmg, kb, up, art || heavy)
   if (crit) {
     dmg *= CRIT.damage
     heavy = true // no armour holds this
@@ -434,7 +440,7 @@ export function deal(w: World, a: Fighter, t: Fighter, dmgIn: number, kx: number
   applyDamage(w, a, t, dmg)
   emit(w, 'hit', t, dmg)
   if (crit && alive(t)) {
-    blowAway(w, a, t, kx, kz)
+    blowAway(w, a, t, kx, kz, undefined, carry)
     t.hitstop = Math.max(t.hitstop, 15)
     if (gx2 * gx2 + gz2 * gz2 < 20) a.hitstop = Math.max(a.hitstop, 12)
     w.events.push({ kind: 'crit', f: t.id, x: t.pos.x, y: t.pos.y + 1.1, z: t.pos.z, a: dmg, src: a.id })

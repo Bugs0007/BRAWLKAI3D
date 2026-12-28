@@ -33,28 +33,28 @@ export class SlowMo {
       const near = Math.hypot(e.x - p.pos.x, e.y - p.pos.y, e.z - p.pos.z)
       switch (e.kind) {
         case 'ko':
-          this.ask(mine ? { to: 0.16, sec: 1.15, gap: 0 } : { to: 0.4, sec: near < 14 ? 0.35 : 0, gap: 3 })
+          this.ask(mine ? { to: 0.07, sec: 1.5, gap: 0 } : { to: 0.4, sec: near < 14 ? 0.35 : 0, gap: 3 })
           break
         case 'crit':
-          if (mine) this.ask({ to: 0.14, sec: 0.6, gap: 0.8 })
+          if (mine) this.ask({ to: 0.07, sec: 0.9, gap: 0.8 })
           break
         case 'smash':
-          if (mine) this.ask({ to: 0.2, sec: 0.42, gap: 1.5 })
+          if (mine) this.ask({ to: 0.1, sec: 0.6, gap: 1.5 })
           break
         case 'through':
-          if (mine || near < 12) this.ask({ to: 0.24, sec: 0.34, gap: 1.2 })
+          if (mine || near < 12) this.ask({ to: 0.12, sec: 0.5, gap: 1.2 })
           break
         case 'throw':
           if (mine && e.a > 22) this.ask({ to: 0.32, sec: 0.2, gap: 3 })
           break
         case 'hitfx':
           // a super that lands
-          if (mine && e.a > 45) this.ask({ to: 0.18, sec: 0.5, gap: 1 })
+          if (mine && e.a > 45) this.ask({ to: 0.08, sec: 0.8, gap: 1 })
           else if (mine && e.a > 26) this.ask({ to: 0.3, sec: 0.24, gap: 3.5 })
           break
         case 'clash':
           if ((e.a === 1 || e.a === 2) && mine) this.ask({ to: 0.32, sec: 0.3, gap: 1 })
-          else if (e.a > 2 && (mine || near < 25)) this.ask({ to: e.a === 4 ? 0.14 : 0.24, sec: e.a === 4 ? 0.9 : 0.4, gap: 0 })
+          else if (e.a > 2 && (mine || near < 25)) this.ask({ to: e.a === 4 ? 0.07 : 0.14, sec: e.a === 4 ? 1.3 : 0.6, gap: 0 })
           break
         case 'grab':
           if (e.a === 1 && mine) this.ask({ to: 0.3, sec: 0.16, gap: 2 })
@@ -63,7 +63,7 @@ export class SlowMo {
           if (e.a > 6.5 && near < 24) this.ask({ to: 0.3, sec: 0.28, gap: 4 })
           break
         case 'dragon':
-          if (e.a === 4 && near < 45) this.ask({ to: 0.16, sec: 0.8, gap: 0 })
+          if (e.a === 4 && near < 45) this.ask({ to: 0.08, sec: 1.2, gap: 0 })
           else if (e.a === 0 && e.f === me) this.ask({ to: 0.35, sec: 0.5, gap: 2 })
           else if (e.a === 2 && near < 12) this.ask({ to: 0.32, sec: 0.25, gap: 2.5 })
           break
@@ -71,7 +71,7 @@ export class SlowMo {
           if (e.a === 4 && mine) this.ask({ to: 0.2, sec: 0.45, gap: 0.8 })
           break
         case 'slip':
-          if (e.f === me) this.ask({ to: 0.22, sec: 0.32, gap: 0.5 })
+          if (e.f === me) this.ask({ to: 0.12, sec: 0.5, gap: 0.5 })
           break
         case 'pound':
           if (e.f === me && e.a > 3.8) this.ask({ to: 0.25, sec: 0.22, gap: 1.2 })
