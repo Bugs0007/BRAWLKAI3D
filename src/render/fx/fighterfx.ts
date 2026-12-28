@@ -420,6 +420,11 @@ export class FighterFx {
           v.shell(e.x, e.y + 1, e.z, 1.7, pal, 0.35)
           h.flash(e.x, e.y + 1, e.z, pal.light, 40, 8, 0.3)
           break
+        case 'boost':
+          // full power in the flight: he breaks through a ring
+          for (let k = 0; k < 2; k++) h.cards.ring.add(e.x, e.y + 0.9, e.z, { life: 0.3 + k * 0.1, delay: k * 0.05, w0: 0.6, w1: 4.2 + k * 1.6, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: f ? f.vel.x : 0, ay: (f?.vel.y ?? 0) + 0.001, az: f ? f.vel.z : 1, add: 0.4 })
+          v.shell(e.x, e.y + 0.9, e.z, 1.5, pal, 0.2)
+          break
         case 'lunge':
           v.dust(e.x, e.y, e.z, 0.6)
           h.cards.ring.add(e.x, e.y + 0.9, e.z, { life: 0.22, w0: 0.4, w1: 2.2, a: pal.core, b: pal.edge, mode: MODE.FLAT, ax: f ? -Math.sin(f.facing) : 0, ay: 0.001, az: f ? -Math.cos(f.facing) : 1, add: 0.5 })
@@ -659,11 +664,14 @@ export class FighterFx {
     const own = f && f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined
     let from: ReturnType<Supers['shotKey']>
     for (const s of this.shots.values()) if (s.boom && s.key && Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z) < 4) from = s.key
-    if (this.sup.blast(world, e, f, own, from, this.h.groundAt(e.x, e.z, e.y - 0.9))) return
+    // a real floor, or none: a blast in the air leaves no mark on a floor that is not there
+    const floor = this.h.floorUnder(e.x, e.y, e.z, Math.max(2.4, Math.min(8, e.a * 0.9)))
+    if (floor === null ? this.sup.sky(e, f, own, from) : this.sup.blast(world, e, f, own, from, floor)) return
     // a zone hits again and again at one place: small pulse, the zone draws itself
     for (const [z] of this.zones) if (Math.abs(z.x - e.x) < 0.7 && Math.abs(z.z - e.z) < 0.7) return this.pulse(z, pal)
     for (const z of world.zones) if (Math.abs(z.x - e.x) < 0.7 && Math.abs(z.z - e.z) < 0.7) return this.pulse(z, pal)
-    const g = this.h.groundAt(e.x, e.z, e.y - 0.9)
+    if (floor === null) return this.v.blast(e.x, e.y, e.z, Math.max(0.7, e.a), pal)
+    const g = floor
     const ab = f && f.cast > 0 ? abilityOf(f, f.cast - 1) : undefined
     if (pal.kind === 'fire' && ab?.do.some(q => q.kind === 'object' && q.what === 'fire-ring')) {
       // FIRE RING: the hero stays visible, the wall runs outward
@@ -808,6 +816,14 @@ export class FighterFx {
             vx: f.cdx * v + sx * cx * 2.6, vy: f.cdy * v + cy * 2.6 - 0.3, vz: f.cdz * v + sz * cx * 2.6, drag: 1.1, stretch: 1.1,
           })
         }
+        // the root of the fire: slow and small, so there is no gap between his mouth and the storm
+        for (let k = 0; k < 14; k++) {
+          const v = 9 + R() * 17, sx = -f.cdz, sz = f.cdx, u = S() * 1.2
+          this.h.blobs.add(e.x + f.cdx * 0.3, e.y + 0.3 + f.cdy * 0.3, e.z + f.cdz * 0.3, {
+            pal: s.beamPal, r0: 0.09 + R() * 0.05, r1: 0.3 + R() * 0.16, life: 0.13 + R() * 0.07, delay: (k / 14) * 0.1,
+            vx: f.cdx * v + sx * u, vy: f.cdy * v + S() * 0.9, vz: f.cdz * v + sz * u, stretch: 1.2,
+          })
+        }
         this.h.cards.ring.add(e.x + f.cdx * 0.5, e.y + 0.32, e.z + f.cdz * 0.5, { life: 0.16, w0: 0.25, w1: 1.0, a: s.beamPal.core, b: s.beamPal.mid, mode: MODE.FLAT, ax: f.cdx, ay: f.cdy + 0.001, az: f.cdz, add: 0.7 })
       }
     } else s.beamT = s.beamMax = s.stretch && s.beamPal.kind === 'shadow' ? 0.5 : 0.24
@@ -892,6 +908,7 @@ export class FighterFx {
     // the safe moment after a beating: the same shield, thin. It blinks out at the end
     const safe = f.brT > 0 && f.act !== ACT.DEAD ? 0.42 * Math.min(1, f.brT / 14) : 0
     if (Math.max(s.guard, safe) > 0.03) this.guards.now(f, x, y, z, Math.max(s.guard, safe), s.flash, s.seed, pal, p.scale, dt)
+    if (f.fly === 2) this.trail(s, pal, 0.34, [[0.4, 0.6], [-0.4, 0.9], [0, 1.3]], 0.95)
     if (f.rushN > 0) this.trail(s, pal, 0.26, [[0.22, 0.5], [-0.22, 0.8], [0, 1.4]], 0.9)
 
     // charge: energy flows to the hand and grows

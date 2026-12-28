@@ -1,9 +1,12 @@
 // Picture effects: contact shadows (high), bloom, colour grade, vignette. Render only.
 import * as THREE from 'three/webgpu'
-import { dot, float, mix, pass, renderOutput, saturate, screenUV, smoothstep, uniform, vec3, vec4 } from 'three/tsl'
+import { cameraFar, cameraNear, dot, float, max, mix, mrt, output, pass, renderOutput, saturate, screenSize, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import type { Tier } from './quality'
+
+// biome-ignore lint: graph nodes, typed loosely
+type Nd = any
 
 export class Post {
   private pipe: THREE.RenderPipeline | null = null
@@ -27,13 +30,21 @@ export class Post {
     if (tier === 'low') return
     const pipe = new THREE.RenderPipeline(this.renderer)
     const scenePass = pass(this.scene, this.camera, { samples: 4 })
+    // a second picture says where the ink may go: 1 on stone and wood, 0 on fighters, leaves, sky. Fire and smoke in front wipe it out
+    const strength = (uniform(0) as unknown as { onObjectUpdate(f: (q: { material?: THREE.Material | null }) => number): ReturnType<typeof float> }).onObjectUpdate(({ material }) => (material?.userData.ink as number | undefined) ?? 0)
+    // green: how much of a solid thing is seen here. Contact shadows shone through thick smoke as dark dots
+    const solid = (uniform(0) as unknown as { onObjectUpdate(f: (q: { material?: THREE.Material | null }) => number): ReturnType<typeof float> }).onObjectUpdate(({ material }) => (material?.transparent ? 0 : 1))
+    const both = mrt({ output, ink: vec4(strength, solid, 0, output.a) })
+    both.setBlendMode('ink', new THREE.BlendMode(THREE.MaterialBlending))
+    scenePass.setMRT(both)
     let c = scenePass.getTextureNode('output') as unknown as ReturnType<typeof vec4>
+    c = vec4(this.ink(c.rgb as never, scenePass) as never, 1) as unknown as ReturnType<typeof vec4>
     if (tier === 'high') {
       const a = ao(scenePass.getTextureNode('depth'), null as never, this.camera)
       a.resolutionScale = 0.5
       a.radius.value = 0.55
       a.samples.value = 10
-      c = vec4(c.rgb.mul(mix(vec3(0.42, 0.36, 0.5), vec3(1), a.getTextureNode().r)), 1) as unknown as ReturnType<typeof vec4>
+      c = vec4(c.rgb.mul(mix(vec3(0.42, 0.36, 0.5), vec3(1), mix(float(1), a.getTextureNode().r, scenePass.getTextureNode('ink').g))), 1) as unknown as ReturnType<typeof vec4>
     }
     const glow = bloom(c, 0.42, 0.55, 0.92)
     let rgb = c.rgb.add(glow.rgb)
@@ -50,6 +61,39 @@ export class Post {
     pipe.outputColorTransform = false
     pipe.outputNode = renderOutput(vec4(rgb, 1))
     this.pipe = pipe
+  }
+
+  /**
+   * Lines from the depth picture. One over the depth is linear on a flat face, so its bend is zero there and only shows at edges:
+   * strongly down at the rim of a thing (ink), a little down on an edge that sticks out (worn, light), up in a corner (ink).
+   */
+  private ink(rgb: Nd, scenePass: ReturnType<typeof pass>): Nd {
+    const depth = scenePass.getTextureNode('depth') as unknown as Nd, mask = scenePass.getTextureNode('ink') as unknown as Nd
+    const near = cameraNear as unknown as Nd, far = cameraFar as unknown as Nd
+    // 1 / distance
+    const at = (u: Nd): Nd => near.reciprocal().sub(depth.sample(u).r.mul(near.reciprocal().sub(far.reciprocal()))) as Nd
+    const uv0 = screenUV as unknown as Nd, px = vec2(1).div(screenSize as never) as unknown as Nd
+    const w = (screenSize as unknown as Nd).y.div(1080).max(0.8) as Nd // the same line on every screen
+    const c = at(uv0).toVar() as Nd
+    const bend = (x: number, y: number): Nd => {
+      const o = vec2(x, y).mul(px as never).mul(w as never) as unknown as Nd
+      return at(uv0.add(o)).add(at(uv0.sub(o))).sub(c.mul(2)).div(c) as Nd
+    }
+    const h = bend(1, 0).toVar() as Nd, v = bend(0, 1).toVar() as Nd
+    const lo = h.min(v) as Nd, hi = h.max(v) as Nd
+    const dist = c.reciprocal() as Nd
+    // the bend of a right angle is about the size of a pixel
+    const unit = (px.y.mul(1.2) as Nd).mul(w) as Nd
+    const rim = smoothstep(unit.mul(9), unit.mul(22), lo.negate()) as unknown as Nd
+    const worn = (smoothstep(unit.mul(0.5), unit.mul(1.4), lo.negate()) as unknown as Nd).mul(rim.oneMinus()) as Nd
+    const corner = (smoothstep(unit.mul(0.5), unit.mul(1.5), hi) as unknown as Nd).mul((smoothstep(unit.mul(6), unit.mul(14), hi) as unknown as Nd).oneMinus()) as Nd
+    const k = mask.sample(uv0).r as Nd
+    const close = smoothstep(46, 12, dist) as unknown as Nd, mid = smoothstep(130, 40, dist) as unknown as Nd
+    const dark = max(rim.mul(mid).mul(0.82) as never, corner.mul(close).mul(0.55) as never).mul(k as never) as unknown as Nd
+    const light = worn.mul(close).mul(k).mul(0.38) as Nd
+    let q = rgb.mul(light.add(1)).add(light.mul(vec3(0.055, 0.045, 0.03) as never)) as Nd
+    q = mix(q as never, q.mul(vec3(0.17, 0.12, 0.2) as never) as never, dark as never) as unknown as Nd
+    return q
   }
 
   render(dt: number): void {

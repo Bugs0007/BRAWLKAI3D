@@ -18,8 +18,9 @@ export const TIERS: Record<Tier, TierSpec> = {
 /** What the player chose himself in the settings. Missing: automatic. */
 export const QUALITY_KEY = 'bk3d.quality.user'
 /** What the automatic found on this computer. Only the start of the next match, and forgotten after some days. */
-const AUTO_KEY = 'bk3d.quality.auto'
-const KEEP = 3 * 24 * 3600 * 1000
+// (auto2: the first key kept "low" for three days on strong computers. One slow minute, a build next to the game, was enough.)
+const AUTO_KEY = 'bk3d.quality.auto2'
+const KEEP = 6 * 3600 * 1000
 
 const isTier = (v: unknown): v is Tier => v === 'high' || v === 'medium' || v === 'low'
 
@@ -44,7 +45,9 @@ export const rememberAuto = (t: Tier, now = Date.now()): void => write(AUTO_KEY,
 
 function foundBefore(now = Date.now()): Tier | null {
   const [t, at] = (read(AUTO_KEY) ?? '').split(' ')
-  return isTier(t) && now - Number(at) < KEEP ? t : null
+  if (!isTier(t) || now - Number(at) >= KEEP) return null
+  // never start on the lowest step because of an old measurement: one step better, and it goes down again if it must
+  return t === 'low' && !isTouchDevice() ? 'medium' : t
 }
 
 export function initialTier(params: URLSearchParams): { tier: Tier; auto: boolean } {
@@ -73,6 +76,8 @@ const WINDOW = 1500 // ms of frames for one look
 const SLOW = 21.5 // ms, median: under 46 frames per second
 const SMOOTH = 20 // ms, nine of ten frames
 const UP = 30000 // ms of smooth play before it tries the better scale again, one time
+const UP_TIER = 40000 // the same for a better tier. Its shaders are built then, so it waits longer
+const EASY = 13.5 // ms, nine of ten frames: only a computer with much time left goes up a tier
 
 /** Watches the frame times. Slow in three looks (two when it is very slow): one step down. Smooth for long: the scale goes up again. */
 export class AutoQuality {
@@ -120,9 +125,11 @@ export class AutoQuality {
       return this.slow < 3 ? null : this.down(median)
     }
     this.slow = 0
-    this.good = late < SMOOTH ? this.good + ms : 0
-    const up = this.at - 1
-    if (this.good < UP || up < 0 || (this.bad.get(up) ?? 0) > 1 || STEPS[up]!.tier !== STEPS[this.at]!.tier) return null
+    const up = this.at - 1, tierUp = up >= 0 && STEPS[up]!.tier !== STEPS[this.at]!.tier
+    // a screen of 60 pictures per second shows 16.7 ms on every computer: there the median says it
+    const easy = tierUp ? late < EASY || (median < 17.2 && late < 18.2) : late < SMOOTH
+    this.good = easy ? this.good + ms : 0
+    if (up < 0 || this.good < (tierUp ? UP_TIER : UP) || (this.bad.get(up) ?? 0) > (tierUp ? 0 : 1)) return null
     return this.go(up)
   }
 

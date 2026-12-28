@@ -10,10 +10,11 @@ import { Machine, type AnimIn, type AnimState } from './machine'
 import { toAnimIn } from './animator'
 import { AT, BI, Body, BONES, Bones, NB, NP, PARENT as RAG_PARENT, qAngles, qInvMul, qMul, qNlerp, type Params } from './actor-rig'
 import { Overlap } from './overlap'
-import { answered, both, isKick, attackFor, attackPose, AWAKEN, awakenPose, castPose, chargePose, HOLD_FROM, holdPose, guardPose, idlePose, movePose, releasePose, smooth, STANCE, victoryPose, type AttackOut, type HeroId, type MoveName } from './actor-poses'
+import { airCast, answered, both, isKick, attackFor, type AttackName, attackPose, AWAKEN, awakenPose, castPose, chargePose, HOLD_FROM, holdPose, guardPose, idlePose, movePose, releasePose, smooth, STANCE, victoryPose, type AttackOut, type HeroId, type MoveName } from './actor-poses'
 import { brake, dutyOf, gaitPose, strideOf } from './actor-gait'
 import { combat as C, heroCombat } from '../../sim/combat/tuning'
-import { MOVE_KINDS } from '../../data/heroes/moves'
+import { MOVE_KINDS, type Move } from '../../data/heroes/moves'
+import { heroDef } from '../../data/heroes'
 import { Springs } from './actor-springs'
 import { dressHero, neutralForm, wearForm, type FormLook } from './actor-look'
 import { enterPose } from './enter'
@@ -22,7 +23,7 @@ import { feelPose } from './feel-poses'
 import { Life, NOBODY, type Around } from './life'
 import { BEATS, grabPose, gripPose, heldPose, heldTurn } from './grab-poses'
 import { GRAB, HOLD } from '../../sim/combat/grab'
-import { RISE_T, risePose } from './rise'
+import { RISE_QUICK, RISE_T, risePose } from './rise'
 import { limitJoints } from './limits'
 import type { Ragdoll } from './ragdoll'
 import { lerpParams } from './actor-rig'
@@ -224,7 +225,7 @@ function load(url: string): Promise<Template> {
 }
 
 /** Where every hero is, so that heads can turn to the nearest enemy. Written by each Actor, stale entries are ignored. */
-const seen = new Map<number, { x: number; y: number; z: number; team: number; at: number; dead: boolean; loads: boolean; down: boolean; hero?: string }>()
+const seen = new Map<number, { x: number; y: number; z: number; team: number; at: number; dead: boolean; loads: boolean; down: boolean; hero?: string; chest?: [number, number, number] }>()
 
 const m4 = new THREE.Matrix4()
 const v3 = new THREE.Vector3()
@@ -474,6 +475,12 @@ export class Actor {
   }
 
   private grabPart = -1
+  /** he gets up because the player pressed a key: a kick, not a slow sit-up */
+  quick = false
+  /** for attackPose: the speed of the pose, and the next blow of the string */
+  private readonly flowing: { v: Params; next?: { name: AttackName; side: number } } = { v: new Float64Array(NP) }
+  private readonly prmWas: Params = new Float64Array(NP)
+  private stepDt = 0
 
   setForce(s: AnimState | null): void {
     this.machine.force = s
@@ -528,9 +535,20 @@ export class Actor {
       pitch = Math.atan2(f.pos.y - target.y, Math.hypot(dx, dz))
       if (Math.abs(yaw) > 1.9) yaw = pitch = 0
     }
+    // the enemy that this blow goes to: where his chest is drawn (reach)
+    this.foe = null
+    if (f.act === ACT.ATTACK) {
+      const o = seen.get(f.strV) ?? (target && 'chest' in target ? (target as { x: number; z: number; chest?: [number, number, number] }) : null)
+      if (o && o.chest && o !== me && (o.x - f.pos.x) ** 2 + (o.z - f.pos.z) ** 2 < 7) this.foe = o.chest
+    }
+    this.self = me
     const mv = currentMove(f)
     const kind = mv ? MOVE_KINDS[f.atkK]! : 'light'
     const ai = toAnimIn(f, yawRate)
+    // the next blow of the string: he loads it with the swing of this one
+    const after = mv && (kind === 'light' || kind === 'airLight') ? (heroDef(f.hero).moves?.[kind] as Move[] | undefined)?.[f.atkI + 1] : undefined
+    const limb = after?.hits[0]?.limb
+    this.flowing.next = after && limb ? { name: attackFor(this.hero, after.style, limb, `${kind}${f.atkI + 1}`), side: limb === 'lh' || limb === 'lf' ? -1 : limb === 'rh' || limb === 'rf' || limb === 'body' || limb === 'weapon' ? 1 : f.atkI % 2 === 0 ? -1 : 1 } : undefined
     if (ai.grab?.held) ai.grab.by = seen.get(f.held - 1)?.hero ?? ''
     // before the fight nobody has touched the ground yet: they stand
     if (this.still) Object.assign(ai, { grounded: true, move: 'ground', vx: 0, vy: 0, vz: 0 })
@@ -561,6 +579,7 @@ export class Actor {
     this.air += ((i.grounded ? 0 : 1) - this.air) * near(step, 16)
     this.life.update(state, i, this.around, dt)
     if (this.enter > 0.4) this.life.pride = 0.8 // he shows himself before the fight
+    if (i.act !== ACT.ATTACK) this.aim.w = 0
     // --- what plays
     let play = pickPlay(state, this.machine.t, i, body.leg)
     if (this.enter >= 0) play = { pose: 'enter', fade: 0.12, ground: true }
@@ -576,6 +595,7 @@ export class Actor {
       this.castPart = ''
       this.strong = Math.hypot(i.vx, i.vz) > 11 || i.vy > 9
       this.carry = true
+      this.take(play.pose === 'attack' && !(this.source in GAIT) && !this.clips.has(this.source) && this.source !== 'gait' && this.source !== '')
       this.fade = 0
       // a cast ends in a big pose: more time to come home
       this.fadeLen = play.pose === 'idle' ? (this.source === 'cast' ? (this.awake ? 0.5 : 0.28) : this.source === 'gait' ? 0.20 + 0.16 * this.braking : play.fade) : play.fade
@@ -620,9 +640,10 @@ export class Actor {
     const limp = this.rag?.on === true
     let show = limp ? this.ragPose(this.rag!) : this.out
     if (!limp && this.rag && this.rag.rise > 0) {
-      // he gets up from where he lies
-      this.rag.rise = Math.max(0, this.rag.rise - step / 0.24)
-      show = this.ragMix.copy(this.out).blend(this.ragOut, smooth(this.rag.rise))
+      // he gets up from where he lies, or catches himself in the air. The loose body goes on in its own world (fighters.ts runs it),
+      // and the muscles take it over part by part: the trunk first, then the arms, the legs last. No frame in which he snaps
+      this.rag.rise = Math.max(0, this.rag.rise - step / (i.grounded ? 0.46 : 0.36))
+      show = this.takeOver(this.ragMix.copy(this.out), this.ragPose(this.rag), this.rag.rise)
     }
     if (this.limp && !limp && !(this.rag && this.rag.rise > 0)) {
       // back in the match: no blend from the place where he lay
@@ -666,7 +687,22 @@ export class Actor {
     // a frozen hero shakes a little
     this.tilt.position.x = stop ? Math.sin(performance.now() * 0.11) * (state === 'stagger' || state === 'knock_fly' ? 0.022 : 0.007) : 0
     this.tilt.updateWorldMatrix(true, false)
+    if (this.self) {
+      const p = body.pos, k = BI['spine_03']! * 3
+      v3.set(p[k]!, p[k + 1]!, p[k + 2]!).applyMatrix4(this.tilt.matrixWorld)
+      const c = (this.self.chest ??= [0, 0, 0])
+      c[0] = v3.x
+      c[1] = v3.y
+      c[2] = v3.z
+    }
     this.springs!.update(body, m4.copy(this.tilt.matrixWorld), dt)
+  }
+
+  /** The speed of the pose goes into the blow that begins now. on: the poses follow each other without a gap, so no other blend is needed. */
+  private take(on: boolean): void {
+    const v = this.flowing.v
+    for (let k = 0; k < NP; k++) v[k] = on && this.stepDt > 1e-4 ? clamp((this.prm[k]! - this.prmWas[k]!) / this.stepDt, -16, 16) : 0
+    if (on) this.carry = false
   }
 
   /** now + what is left of the last motion -> out. */
@@ -722,15 +758,16 @@ export class Actor {
     }
   }
 
-  /** The figure is turned by -a about the vertical axis at the moment he begins to get up: the pose in which he lies turns back, so nothing jumps. */
-  turnRag(a: number): void {
-    const o = this.ragOut
-    qAngles(bq, 0, 0, a, 0)
-    for (let n = 0; n < 4; n++) cq[n] = o.q[n]!
-    qMul(o.q, 0, bq, 0, cq, 0)
-    const c = Math.cos(a), s = Math.sin(a), x = o.hips[0]!, z = o.hips[2]!
-    o.hips[0] = c * x + s * z
-    o.hips[2] = -s * x + c * z
+  /** r 1..0: how much of the loose body b is left in a. */
+  private takeOver(a: Bones, b: Bones, r: number): Bones {
+    for (let k = 0; k < NB; k++) {
+      const n = BONES[k]!, lo = n === 'pelvis' ? 0.12 : n.startsWith('spine') || n.startsWith('neck') || n === 'Head' ? 0.3 : n.startsWith('thigh') || n.startsWith('calf') || n.startsWith('foot') || n.startsWith('ball') ? 0 : 0.16
+      const w = smooth((r - lo) / (1 - lo))
+      if (w > 0) qNlerp(a.q, k * 4, a.q, k * 4, b.q, k * 4, w)
+    }
+    const w = smooth((r - 0.12) / 0.88)
+    for (let k = 0; k < 3; k++) a.hips[k]! += (b.hips[k]! - a.hips[k]!) * w
+    return a
   }
 
   /** World rotations of the ragdoll as a pose of this skeleton. Fingers, hands and feet keep their own small angles. */
@@ -774,6 +811,8 @@ export class Actor {
   private poseFor(play: Play, i: AnimIn, state: AnimState, limb: string, slot: string, dt: number): void {
     const body = this.body!
     const o = this.prm
+    this.prmWas.set(o)
+    this.stepDt = dt
     const h = this.hero
     const t = this.machine.t
     switch (play.pose) {
@@ -802,16 +841,16 @@ export class Actor {
         if (u < this.lastU - 0.02) {
           this.start.set(this.prm)
           this.since = 0
-          this.carry = true // the speed of the last blow goes into the next one
-          this.fade = 0
+          this.take(true) // the speed of the last blow goes into the next one
         }
         this.lastU = u
         if (u >= hu - 1e-3) this.since += dt
-        attackPose(o, h, attackFor(h, style, limb, slot), side, u, hu, i.atkHu2 ?? 0.55, 1 / 60 / Math.max(0.05, i.actDur), this.start, this.since, this.air, this.stretch)
+        attackPose(o, h, attackFor(h, style, limb, slot), side, u, hu, i.atkHu2 ?? 0.55, 1 / 60 / Math.max(0.05, i.actDur), this.start, this.since, this.air, this.stretch, this.flowing)
         const pose = attackFor(h, style, limb, slot)
         this.lagTo = 1
         this.lagSide = both(pose) ? 0 : side
         this.lagKick = isKick(pose)
+        this.reachFor(u, hu, 1 / 60 / Math.max(0.05, i.actDur), limb, side)
         break
       }
       case 'grab':
@@ -845,12 +884,14 @@ export class Actor {
       }
       case 'hold':
         chargePose(o, h, i.charge, t, this.clock)
+        airCast(o, this.air, clamp(t / 0.35, 0, 1), 0, this.clock)
         break
       case 'release': {
         // the bolt leaves after a short wind up: that is the frame with the arm out
         const r = i.actT - C.heavy.windup / heroCombat(h).attack_speed
         if (r < 0) chargePose(o, h, 1, 1, this.clock)
         else releasePose(o, h, r, this.stretch)
+        airCast(o, this.air, r < 0 ? 1 : -1, Math.max(0, r), this.clock)
         break
       }
       case 'cast': {
@@ -884,8 +925,9 @@ export class Actor {
           if (part === 'act' && i.castI === 0) holdPose(o, h, slotI, actT, this.clock, this.stretch)
           // he lets the load go: from the carrying pose into the last pose of the skill
           else if (part === 'end' && this.held) lerpParams(o, this.start, o, 1 - Math.pow(1 - clamp(this.endT / 0.12, 0, 1), 3))
-          if (part === 'end') lerpParams(o, o, STANCE[h], smooth((this.endT - 0.24) / 0.3))
+          if (part === 'end') lerpParams(o, o, STANCE[h], smooth((this.endT - 0.10) / 0.5))
         }
+        airCast(o, this.air, part === 'wind' ? clamp(i.castT / Math.max(0.05, i.castWind), 0, 1) : -1, actT, this.clock)
         break
       }
       case 'arc': {
@@ -907,7 +949,10 @@ export class Actor {
         if (!enterPose(o, h, this.enter)) victoryPose(o, h, this.enter)
         break
       case 'rise':
-        risePose(o, h, this.lie, state === 'getup' ? clamp((t - 0.08) / (RISE_T - 0.08), 0, 1) : 0, this.clock)
+        risePose(o, h, this.lie, state === 'getup' ? clamp(t / (this.quick ? RISE_QUICK : RISE_T), 0, 1) : 0, this.clock, this.quick)
+        this.lagTo = state === 'getup' ? 0.75 : 0
+        this.lagSide = 0
+        this.lagKick = false
         break
       case 'meteor': {
         // the landing smash, each hero in an own way
@@ -946,14 +991,56 @@ export class Actor {
       this.lagFrom = play.pose
     }
     this.lagOn = this.lagTo > 0
-    if (this.lagOn) this.lag.run(o, dt, this.lagSide, this.lagKick, this.air, this.lagTo)
+    if (this.lagOn) this.lag.run(o, dt, this.lagSide, this.lagKick, this.air, this.lagTo, play.pose === 'cast' || play.pose === 'release' || play.pose === 'rise')
     body.stretch.set(this.stretch.stretch)
+    if (this.aim.w > 0.01) this.touch(o)
     body.solve(o, this.now)
     if (this.stretch.drill) {
       qAngles(bq, 0, 0, this.stretch.drill, 0)
       for (let n = 0; n < 4; n++) cq[n] = this.now.q[n]!
       qMul(this.now.q, 0, cq, 0, bq, 0)
     }
+  }
+
+  private foe: readonly [number, number, number] | null = null
+  private self: { chest?: [number, number, number] } | null = null
+  /** the blow has to meet the body of the enemy. w: how much, bone: what hits, z, y: the way that is missing, away: seconds since the contact */
+  private aim = { w: 0, bone: 0, kick: false, right: true, z: 0, y: 0, at: 0, away: 0 }
+  /** From three frames before the contact the blow looks for the enemy. It stays on him while the picture is frozen, then lets go. */
+  private reachFor(u: number, hu: number, tick: number, limb: string, side: number): void {
+    const a = this.aim, right = side > 0
+    a.kick = limb === 'rf' || limb === 'lf'
+    a.right = right
+    a.bone = BI[(a.kick ? 'foot' : 'hand') + (right ? '_r' : '_l')]!
+    const before = smooth((u - (hu - 4 * tick)) / (3 * tick))
+    a.w = !this.foe || limb === 'body' ? 0 : before * Math.exp(-Math.max(0, this.since - 0.09) * 10)
+    a.away = u >= hu - 1e-3 ? this.since : 0 // from the contact on he gives way: the fist goes in deeper
+    if (u < hu - 4 * tick) a.z = a.y = 0
+  }
+  /** The whole body goes the missing way: hips and a longer step, the arm only a little. */
+  private touch(o: Params): void {
+    const a = this.aim, body = this.body!, L = body.leg, foe = this.foe
+    if (foe) {
+      body.solve(o, this.now)
+      this.tilt.updateWorldMatrix(true, false)
+      v3.set(foe[0], foe[1], foe[2]).applyMatrix4(m4.copy(this.tilt.matrixWorld).invert())
+      const p = body.pos, k = a.bone * 3
+      // model space looks along -z. The knuckles are in front of the wrist, the skin is in front of the spine
+      const z = clamp(p[k + 2]! - v3.z - (a.away > 0 ? 0.10 : a.kick ? 0.20 : 0.27), -0.25, 0.62), y = v3.y - p[k + 1]!
+      const near = Math.abs(p[k]! - v3.x) < 0.7 && Math.abs(y) < 1
+      // after the contact the arm folds: the hips do not run after it
+      if (a.away <= 0) a.at = near ? z : 0
+      a.z = near ? (a.away > 0 ? Math.min(z, a.at + 0.14) : z) : 0
+      // high and low blows stay high and low, only a clear miss is moved
+      a.y = near ? clamp(Math.sign(y) * Math.max(0, Math.abs(y) - 0.28), -0.35, 0.35) : 0
+    }
+    const z = (a.z * a.w) / L, y = a.y * a.w
+    o[AT.p + 2]! += z * (a.kick ? 0.75 : 1)
+    if (a.kick) {
+      const f = a.right ? AT.fr : AT.fl
+      o[f + 2]! += o[a.right ? AT.ar : AT.al]! > 0.5 ? z * 0.25 : z
+      o[f + 1]! += y / L
+    } else o[(a.right ? AT.hr : AT.hl) + 1]! += y / body.arm
   }
 
   /** Motion inside the held poses, so that nothing freezes. */

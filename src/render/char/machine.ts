@@ -85,6 +85,7 @@ export class Machine {
   private fallV = 0
   private lastAirJumps = 0
   private launched = false
+  private offT = 0 // seconds since the feet left the floor
   private wasDead = false
   private lastMove = 'ground'
   private lastActT = 0
@@ -99,6 +100,7 @@ export class Machine {
 
   update(i: AnimIn, dt: number): AnimState {
     this.dt = dt
+    this.offT = i.grounded ? 0 : this.offT + dt
     const next = this.force ?? this.pick(i)
     if (next !== this.state) {
       this.prev = this.state
@@ -160,6 +162,8 @@ export class Machine {
         }
         // on the floor after the flight: he lies, he does not stand up to stagger
         if (this.launched && i.grounded && i.vy < 1 && (cur === 'knock_fly' || cur === 'knocked_down')) return 'knocked_down'
+        // the small hop from a light blow is no flight: before, he jumped into the flight pose for two or three frames and back
+        if (cur !== 'knock_fly' && this.offT < 0.3 && i.vy < 3 && Math.hypot(i.vx, i.vz) < 11) return 'stagger'
         if (i.kbT > 0 && Math.hypot(i.vx, i.vz, i.vy) > 6 && (!i.grounded || i.vy > 1)) {
           this.launched = true
           return 'knock_fly'

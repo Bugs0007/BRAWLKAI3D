@@ -57,9 +57,13 @@ describe('finished hero models', () => {
         for (let k = 0; k < NP; k++) expect(start[k]! - STANCE[hero][k]!, `${hero} ${slot} start ${k}`).toBeCloseTo(0, 5)
         const hit = at(contact)
         if (name !== 'shoulder' && name !== 'stomp') expect(reachOf(hit, side, limb.endsWith('f')), `${hero} ${slot} reach`).toBeGreaterThan(name === 'elbow' || name === 'knee' ? 0.4 : 0.85)
-        // the frozen frame of the hit stop shows the same pose, one tick later too
+        // one tick later the body goes on through the blow, but the limb is still on the enemy
         const next = at(contact + 1)
-        for (let k = 0; k < NP; k++) if (k < AT.R || k > AT.R + 2) expect(Math.abs(next[k]! - hit[k]!), `${hero} ${slot} held ${k}`).toBeLessThan(0.02)
+        if (name !== 'shoulder' && name !== 'stomp') expect(Math.abs(reachOf(next, side, limb.endsWith('f')) - reachOf(hit, side, limb.endsWith('f'))), `${hero} ${slot} still there`).toBeLessThan(0.2)
+        let most = 0
+        for (let k = 0; k < NP; k++) if (k < AT.R || k > AT.R + 2) most = Math.max(most, Math.abs(next[k]! - hit[k]!))
+        expect(most, `${hero} ${slot} goes on`).toBeGreaterThan(0.01)
+        expect(most, `${hero} ${slot} no jump`).toBeLessThan(0.45)
       }
     }
   })

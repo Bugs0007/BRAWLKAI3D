@@ -63,6 +63,7 @@ export type EventKind =
   | 'blink'
   | 'summon'
   | 'transform'
+  | 'boost' // Shift in the flight: f goes to full power
   | 'denied'
   | 'clash' // attacks stand against each other. a: 0 small, both are gone; 1 begins, 2 begins (two supers), 3 and 4 the end. f, src: the two
   | 'boom' // an explosion: a = radius, src = element

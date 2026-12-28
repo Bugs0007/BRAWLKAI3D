@@ -96,6 +96,8 @@ export class Hub {
       return floor
     }
     this.decals.ground = (x, z, y) => this.markAt(x, z, y)
+    // lava, cracks, frost and rolling walls need a floor too: nothing burns on the middle of the air
+    this.plates.bare = this.walls.bare = (x, y, z) => !this.footing(x, y, z)
     // fixed number of lights from the start: adding one later would rebuild every lit shader
     if (TIERS[tier] === TIERS.high) for (let i = 0; i < 4; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 12, 1.6)
@@ -225,6 +227,19 @@ export class Hub {
   holds(x: number, y: number, z: number): boolean {
     const g = this.markAt(x, z, y)
     return g !== null && g > y - 0.55
+  }
+  private feet = new Map<number, boolean>()
+  private feetT = -1
+  /** Is there a floor at this place? For things that ask in every frame: the answer is kept for a moment. */
+  footing(x: number, y: number, z: number): boolean {
+    if (this.time - this.feetT > 0.2) {
+      this.feet.clear()
+      this.feetT = this.time
+    }
+    const k = Math.round(x * 2) * 1048576 + Math.round(z * 2) * 1024 + Math.round(y * 2)
+    let on = this.feet.get(k)
+    if (on === undefined) this.feet.set(k, (on = this.markAt(x, z, y) !== null))
+    return on
   }
   private look = 0
   /**

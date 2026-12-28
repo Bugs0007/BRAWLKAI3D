@@ -107,6 +107,7 @@ export class Supers {
   }
   /** A solid that breaks out of the floor. burst 1: it shatters at the end, 0: it sinks. lean: radians away from (lx,lz). */
   private rise(kind: SolidKind, x: number, y: number, z: number, w: number, hgt: number, lean: number, lx: number, lz: number, wait: number, life: number, burst = 0, c: RGB = ICEC, up = 0.16): void {
+    if (!this.h.footing(x, y, z)) return
     const q = this.rises[this.nextRise]!
     this.nextRise = (this.nextRise + 1) % this.rises.length
     Object.assign(q, { on: true, kind, x, y, z, yaw: R() * 6.283, lean, lx, lz, w, h: hgt, t: 0, wait, up, life, burst, c })
@@ -426,6 +427,7 @@ export class Supers {
     }
   }
   private fireRing(x: number, y: number, z: number, r: number, hgt: number, n: number, turn: number, pal: Pal = FIRE): void {
+    if (!this.h.footing(x, y, z)) return
     for (let k = 0; k < n; k++) {
       const a = (k / n) * 6.283 + turn, e = 0.75 + 0.35 * Math.sin(k * 5.1 + turn * 2)
       const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r
@@ -479,6 +481,7 @@ export class Supers {
     }, q => r * 0.075 * Math.sin(clamp01(q * 0.98 + 0.02) * 3.1416) ** 0.6 + 0.003, SEA.mid)
   }
   private stonesUp(x: number, y: number, z: number, u: number, k0: number): void {
+    if (!this.h.footing(x, y, z)) return
     const h = this.h, t = h.time
     for (let k = 0; k < 14; k++) {
       const a = t * (1.3 + u * 2.6) + k * 0.449, d = (2.5 - u * 0.9) * (0.75 + k0 * 0.25), c = rockColor(k), e = (0.15 + (k % 4) * 0.07) * Math.min(1, u * 4) * k0
@@ -571,6 +574,46 @@ export class Supers {
       default:
         return false
     }
+  }
+  private skyT = new Map<number, number>()
+  /**
+   * A super that goes off in the air, with nothing under it. Everything flies to all sides of a ball: no lava, no cracks, no walls.
+   * Burning pieces fall down to the real floor, however deep it is. True when this file draws it.
+   */
+  sky(e: SimEvent, f: Fighter | undefined, ab: Ability | undefined, shot: Key | undefined): boolean {
+    const key = shot ?? this.keyOf(ab)
+    if (!f || !key || ((key === 'sunfall' || key === 'spear') && !shot) || e.a < 2.5) return false
+    const h = this.h, v = this.v, { x, y, z } = e, r = Math.min(e.a, 11), pal = this.pal(key), c = this.casts[f.id]
+    if (key === 'nova' && c && e.a > 14) c.boom = true
+    const last = this.skyT.get(f.id) ?? -9
+    const again = h.time - last < 0.9 && h.time >= last
+    if (!again || e.a > 10) this.skyT.set(f.id, h.time)
+    if (again && e.a <= 10) {
+      v.shell(x, y, z, r * 0.8, pal, 0.25)
+      v.pieces(x, y, z, 0.8, pal)
+      return true
+    }
+    this.flash(x, y, z, r * 0.62, pal, 0.85)
+    v.ballBurst(x, y, z, Math.min(7, r * 0.8), pal, true)
+    v.shell(x, y, z, r * 0.95, pal, 0.4)
+    this.after(0.07, () => v.shell(x, y, z, r * 0.7, key === 'nova' ? SUNP : pal, 0.45))
+    // rings in the picture plane and long rays: the force has no side
+    for (let k = 0; k < 2; k++) h.cards.ring.add(x, y, z, { life: 0.42 + k * 0.14, delay: k * 0.06, w0: r * 0.4, w1: r * (2.6 + k * 0.9), a: pal.core, b: pal.edge, add: 0.55, alpha: 0.9 - k * 0.25 })
+    for (let k = Math.round((16 + r * 2) * h.amount); k > 0; k--) {
+      const a = R() * 6.283, q = S(), w = Math.sqrt(1 - q * q), sp = r * (2.4 + R() * 2)
+      h.cards.streak.add(x + Math.cos(a) * w * r * 0.2, y + q * r * 0.2, z + Math.sin(a) * w * r * 0.2, { life: 0.35 + R() * 0.3, w0: 0.1 + r * 0.014, w1: 0.03, h0: 1 + r * 0.22, h1: 0.6, a: pal.core, b: pal.edge, mode: MODE.ALONG, vx: Math.cos(a) * w * sp, vy: q * sp, vz: Math.sin(a) * w * sp, drag: 2.8 })
+    }
+    if (pal.kind === 'fire') {
+      const floor = h.floorUnder(x, y, z, 60) ?? -99
+      for (let k = 0; k < 7; k++) this.bomb(x, y, z, S() * 11, 2 + R() * 9, S() * 11, 0.2 + R() * 0.18, floor)
+      if (key === 'phoenix' || key === 'sundive' || key === 'flock') this.feathers(x, y, z, 30, r * 0.5, pal)
+    } else if (pal.kind === 'lightning' || pal.kind === 'air') {
+      for (let k = 0; k < 9; k++) {
+        const a = R() * 6.283, q = S(), w = Math.sqrt(1 - q * q)
+        v.bolt(x, y, z, x + Math.cos(a) * w * r * 1.3, y + q * r * 1.3, z + Math.sin(a) * w * r * 1.3, VOLT, 0.1, 0.2 + R() * 0.12)
+      }
+    }
+    return true
   }
   private isLast(world: World, e: SimEvent, f: Fighter): boolean {
     // the big blast is the one without a running zone at its place, or with a zone that is almost over

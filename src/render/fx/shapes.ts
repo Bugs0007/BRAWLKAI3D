@@ -228,7 +228,10 @@ function wallMat(): THREE.MeshBasicNodeMaterial {
 export class Walls {
   readonly inst = new Inst(new THREE.CylinderGeometry(1, 1, 1, 72, 8, true), ['wP', 'wQ', 'wS', 'wA', 'wB', 'wC'], 12, wallMat(), 2)
   /** age 0..1 tears it. repeats: noise tiles around, made even so the seam closes. lean: how far the top falls outward (negative: inward). */
+  /** set by the hub: no floor at this place */
+  bare: (x: number, y: number, z: number) => boolean = () => false
   now(kind: number, x: number, y: number, z: number, r: number, h: number, pal: Pal, seed: number, age: number, alpha = 1, lean = 0.35, repeats = 4, spin = 0): void {
+    if (this.bare(x, y, z)) return
     put(this.inst, [x, y, z, r, h, lean, seed, alpha, age, kind, Math.max(2, Math.round(repeats / 2) * 2), spin, ...pal.core, 0, ...pal.mid, 0, ...pal.edge, 0])
   }
 }
@@ -319,7 +322,11 @@ function plateMat(): THREE.MeshBasicNodeMaterial {
 }
 export class Plates {
   readonly inst = new Inst(new THREE.PlaneGeometry(1, 1), ['pP', 'pQ', 'pN', 'pA', 'pB'], 128, plateMat(), 1)
+  /** set by the hub: no floor at this place */
+  bare: (x: number, y: number, z: number) => boolean = () => false
   now(kind: number, x: number, y: number, z: number, r: number, a: RGB, b: RGB, age: number, seed: number, alpha = 1, rot = 0, aspect = 1, hole = 0, nx = 0, ny = 1, nz0 = 0): void {
+    // a ring that shows the size and a turning circle of wind may stand in the air. Lava, cracks and frost may not
+    if (kind !== PLATE.ZONE && kind !== PLATE.SPIRAL && ny > 0.8 && this.bare(x, y, z)) return
     put(this.inst, [x, y, z, r, kind, age, seed, alpha, nx, ny, nz0, aspect, ...a, rot, ...b, hole])
   }
 }

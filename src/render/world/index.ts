@@ -19,6 +19,10 @@ import type { SimEvent } from '../../sim/events'
 import { Breaks } from './isle-kit'
 import { Reactor } from './react'
 import { rawEvents, rawWorld } from './raw-view'
+import { gustsOf, type Gust } from '../../sim/physics/gust'
+import { chunkView } from '../chunks'
+import { Boom } from './arch-boom'
+import { pencilAll } from './pencil'
 
 /** level and world: in map units (raw-view.ts). live: the real one, k times larger */
 export type WorldCtx = { level: Level; world: World; live: World; atmosphere: Atmosphere; tier: Tier }
@@ -46,6 +50,7 @@ export function buildWorldView(o: Omit<WorldCtx, 'live' | 'level'>): WorldView {
   const ctx: WorldCtx = { ...o, live, level: live.level.raw ?? live.level, world: rawWorld(live) }
   Breaks.begin()
   let solid: World['living']['solid'] | null = null
+  const gusts: Gust[] = []
   const ground = buildNature(ctx)
   const solids = buildArchitecture(ctx)
   const far = buildDistance(ctx)
@@ -55,6 +60,7 @@ export function buildWorldView(o: Omit<WorldCtx, 'live' | 'level'>): WorldView {
   group.name = 'world'
   group.scale.setScalar(k)
   for (const p of parts) group.add(p.group)
+  pencilAll(group)
   const react = new Reactor(ctx, ground.live), eye = new THREE.Vector3(), me = new THREE.Vector3()
   group.add(react.group)
   return {
@@ -68,6 +74,9 @@ export function buildWorldView(o: Omit<WorldCtx, 'live' | 'level'>): WorldView {
       const e = rawEvents(events, k), w = rawWorld(real)
       react.onEvents(e, w)
       solids.onEvents?.(e, w)
+      gustsOf(real, gusts)
+      Boom.current?.gusts(gusts, k)
+      chunkView()?.push(gusts)
       if (solid !== real.living.solid) {
         solid = real.living.solid
         for (const b of Breaks.all) b.reset()

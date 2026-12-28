@@ -355,6 +355,43 @@ function airBody(o: Params, k: number, c: number, side: number, kick: boolean, t
   o[AT.R + 2]! += k * side * (kick ? -0.22 * out : 0.14 * out - 0.10 * back)
 }
 
+/**
+ * A skill in the air. The poses of the skills are made for the floor: a wide stand, a deep squat, a step ahead. Up there he would look
+ * like he stands on a glass plate. So the legs let go of the floor: they fold up while the power gathers, they whip against the arms
+ * when it leaves (nothing else can push him up there), and then they hang and swing. The whole body leans and floats with it.
+ * load: 0..1 of the wind up, or -1. since: seconds after the power left.
+ */
+export function airCast(o: Params, k: number, load: number, since: number, clock: number, side = 1): void {
+  if (k <= 0.01) return
+  const w = load >= 0 ? smooth(load) : 0
+  // the whip of the release: fast out, slow home
+  const hit = load >= 0 ? 0 : sat(since / 0.07) * Math.exp(-Math.max(0, since - 0.07) * 4.2)
+  const q = clock * 2.1, sway = 0.05 * Math.sin(q), kick = 0.05 * Math.sin(q * 1.31 + 1.2)
+  // front leg: knee to the chest while he loads, then forward and down. back leg: folded behind him, then long
+  const legs = side > 0 ? [[AT.fl, AT.al, AT.tl, -1], [AT.fr, AT.ar, AT.tr, 1]] as const : [[AT.fr, AT.ar, AT.tr, 1], [AT.fl, AT.al, AT.tl, -1]] as const
+  legs.forEach(([f, a, t, m], i) => {
+    // a key that has the foot in the air already (a flight, a kick, a dive) keeps it
+    const free = k * (1 - Math.max(sat(o[a]!), sat((o[f + 1]! - 0.12) / 0.12)))
+    if (free <= 0) return
+    const x = 0.13 + 0.03 * w, y = i === 0 ? 0.30 + 0.26 * w - 0.14 * hit + kick : 0.20 + 0.16 * w - 0.02 * hit + sway, z = i === 0 ? 0.12 + 0.12 * w + 0.20 * hit + sway * 0.6 : -0.34 - 0.02 * w - 0.22 * hit + kick
+    o[f]! += (x * m - o[f]!) * free
+    o[f + 1]! += (y - o[f + 1]!) * free
+    o[f + 2]! += (z - o[f + 2]!) * free
+    o[a]! += (1 - o[a]!) * free
+    o[t]! += ((i === 0 ? 0.6 : 1.1) - o[t]!) * free
+    o[t + 1]! *= 1 - free * 0.7
+  })
+  // no squat and no step without a floor. He rises a little while he loads, the shot pushes him back
+  const deep = Math.min(0, o[AT.p + 1]!)
+  o[AT.p + 1]! += k * (-0.78 * deep + 0.10 * w - 0.05 * hit + 0.045 * Math.sin(q * 0.9))
+  o[AT.p + 2]! += k * (-0.45 * o[AT.p + 2]! - 0.10 * hit)
+  // a deep bow to the floor becomes a lean of the whole body
+  const bow = Math.max(0, o[AT.pr]! - 0.25)
+  o[AT.pr]! -= k * bow * 0.6
+  if (Math.abs(o[AT.R]!) < 0.4) o[AT.R]! += k * (bow * 0.75 - 0.10 * w + 0.16 * hit + 0.03 * Math.sin(q * 0.7))
+  o[AT.R + 2]! += k * 0.05 * Math.sin(q * 0.8 + 0.5)
+}
+
 /** Which part of the body a number belongs to: 0 hips and feet, 1 chest and free hand, 2 the limb of the blow (right side). */
 const GROUP = new Uint8Array(NP)
 for (const [k, n] of [['p', 3], ['pr', 3], ['fr', 3], ['fl', 3], ['tr', 2], ['tl', 2], ['ar', 1], ['al', 1], ['kr', 1], ['kl', 1]] as const) for (let i = 0; i < n; i++) GROUP[AT[k] + i] = 0
@@ -407,11 +444,57 @@ function strikeKey(name: AttackName, which: 'load' | 'wind' | 'hit' | 'after', h
   })
 }
 
+/** What makes a row of blows one motion: how fast the pose moved when this blow began, and the blow that comes after it in the string. */
+export type AttackFlow = { v?: Params; next?: { name: AttackName; side: number } }
+
 export type AttackOut = {
   /** stretch of right arm, left arm, right leg, left leg (1 = none) */
   stretch: Float64Array
   /** turn of the whole body about its own long axis, limbs too (radians) */
   drill?: number
+}
+
+/**
+ * From the contact on. The fist stays on the enemy for the frozen frames, but the body does not stop: the hips and the chest turn on
+ * through the blow, the arm gives way and springs back, and in a string he already loads the next blow with that swing. So there is no
+ * frame in which he stands like a photo, and the next blow does not have to come out of nothing.
+ */
+function contactPose(o: Params, u: number, at: number, hold: number, tick: number, since: number, hit: Params, after: Params, wind: Params, base: Params, side: number, kick: boolean, air: number, hero: HeroId, next?: { name: AttackName; side: number }): void {
+  // real time since the contact: it runs on in the hit stop
+  const T = Math.max(since, (u - at) / tick / 60)
+  const to = next ? strikeKey(next.name, 'wind', hero, next.side) : base
+  // home, a little too far, and back: a body has mass
+  // in a string he waits for the next one with the load half done. The last blow of a string takes longer to run out
+  const from = next ? Math.min(0.86, Math.max(hold, at + tick * 11)) 
+    : Math.min(hold, at + tick * 5)
+  const home = sat((u - from) / Math.max(tick, 1 - from))
+  const body = 1 - Math.exp(-T * (next ? 20 : 8)), P = next ? 0.075 : 0.12, push = (T / P) * Math.exp(1 - T / P)
+  for (let i = 0; i < NP; i++) {
+    const g = groupOf(i, side, kick)
+    const thru = g === 2 ? 1 - Math.exp(-T * (next ? 9 : 6)) : body
+    let x = hit[i]! + (after[i]! - hit[i]!) * thru
+    // the weight goes on through the blow
+    if (BODY.includes(i)) x += (hit[i]! - wind[i]!) * (next ? 0.17 : 0.24) * push
+    if (next) {
+      // the swing back is the load of the next one: the limb first, the chest after it, the hips and the feet last
+      const r = g === 2 ? smooth((T - 0.035) / 0.17) * 0.80 : g === 1 ? smooth((T - 0.05) / 0.18) * 0.72 : smooth((T - 0.06) / 0.20) * 0.62
+      x += (to[i]! - x) * r
+    }
+    const q = g === 2 ? sat(home * 1.35) : g === 1 ? sat(home * 1.12) : home
+    const k = g === 0 || next ? smooth(q) : 1 - Math.exp(-4.6 * q) * Math.cos(3.6 * q) * (1 - q)
+    o[i] = x + (base[i]! - x) * k
+  }
+  // his weight drops onto the front leg with the blow
+  const drop = (T / 0.06) * Math.exp(1 - T / 0.06), shake = Math.exp(-T * 13) * Math.sin(T * 70) * 0.06
+  o[AT.p + 1]! -= 0.085 * drop * (1 - air)
+  o[AT.h]! += 0.16 * drop
+  for (const i of [AT.s, AT.s + 1, AT.s + 2, AT.pr, AT.pr + 1]) o[i]! += (hit[i]! - wind[i]!) * shake
+  // a foot that has to go to another place for the next blow leaves the floor
+  if (next && air < 0.5) for (const f of [AT.fl, AT.fr]) {
+    if (kick && f === (side > 0 ? AT.fr : AT.fl)) continue
+    const far = Math.hypot(to[f]! - hit[f]!, to[f + 2]! - hit[f + 2]!)
+    o[f + 1]! += Math.min(0.09, far * 0.2) * Math.sin(Math.PI * sat((T - 0.06) / 0.20))
+  }
 }
 
 /**
@@ -421,7 +504,7 @@ export type AttackOut = {
  * start: the pose the hero was in, so a chained hit winds up out of the last one.
  * The order of a blow: the body coils, the hips go first while the fist still pulls back, chest next, the limb last and fastest.
  */
-export function attackPose(o: Params, hero: HeroId, name: AttackName, side: number, u: number, hu: number, hu2: number, tick: number, start: Params, since: number, air: number, out?: AttackOut): Params {
+export function attackPose(o: Params, hero: HeroId, name: AttackName, side: number, u: number, hu: number, hu2: number, tick: number, start: Params, since: number, air: number, out?: AttackOut, flow?: AttackFlow): Params {
   const s: Strike = ATTACKS[name]
   const wind = strikeKey(name, 'wind', hero, side), hit = strikeKey(name, 'hit', hero, side), after = strikeKey(name, 'after', hero, side)
   const base = STANCE[hero]
@@ -449,36 +532,23 @@ export function attackPose(o: Params, hero: HeroId, name: AttackName, side: numb
       const m = coil * 0.45
       if (u < m) lerpParams(o, start, load, smooth(u / m))
       else lerpParams(o, load, wind, smooth((u - m) / (coil - m)))
-    } else lerpParams(o, start, wind, snap(u / coil))
+    } else {
+      // the coil takes over the speed of the pose before it: no stop and no jump between two blows. A very short one does not go all the way
+      const one = flow ? tick : 0, k = (u + one) / (coil + one), sec = (coil + one) / tick / 60, e = k * k * (3 - 2 * k), d = k * (1 - k) * (1 - k) * sec, amp = 0.62 + 0.38 * smooth(sec / 0.13), v = flow?.v
+      for (let i = 0; i < NP; i++) o[i] = start[i]! + (base[i]! + (wind[i]! - base[i]!) * amp - start[i]!) * e + (v ? v[i]! * d : 0)
+    }
   } else if (u < at - tick * 0.05) {
     // creep: hips turn in, the limb goes back a little more. then the blow
     const c = smooth((u - coil) / Math.max(1e-4, go - coil))
     const k = sat((u - go) / (at - go))
     const hips = 0.30 * c + 0.70 * snap(k * 1.5), chest = 0.06 * c + 0.94 * Math.pow(sat(k * 1.15), 1.3), limb = -0.09 * c + 1.09 * k * k
+    const amp = s.load && coil > tick * 6 ? 1 : 0.62 + 0.38 * smooth(coil / tick / 60 / 0.13)
     for (let i = 0; i < NP; i++) {
-      const g = groupOf(i, side, kick)
-      o[i] = wind[i]! + (hit[i]! - wind[i]!) * (g === 0 ? hips : g === 1 ? chest : limb)
+      const g = groupOf(i, side, kick), from = base[i]! + (wind[i]! - base[i]!) * amp
+      o[i] = from + (hit[i]! - from) * (g === 0 ? hips : g === 1 ? chest : limb)
     }
-  } else if (u < hold) {
-    // contact: held for the hit stop with a short shiver, then the blow carries on and settles
-    // (the sim may already show the next tick when it freezes, so the hit pose stays one tick longer)
-    // in the hit stop he still leans into it: the blow grinds on slowly, it does not stand like a photo
-    const k = Math.max(snap((u - at - tick * 1.05) / Math.max(tick, hold - at - tick)), 0.42 * (1 - Math.exp(-since * 9)))
-    lerpParams(o, hit, after, k)
-    const shake = Math.exp(-since * 13) * Math.sin(since * 70) * 0.075
-    // his weight drops onto the front leg with the blow
-    const drop = (since / 0.06) * Math.exp(1 - since / 0.06)
-    o[AT.p + 1]! -= 0.085 * drop * (1 - air)
-    o[AT.h]! += 0.16 * drop
-    for (const i of [AT.s, AT.s + 1, AT.s + 2, AT.pr, AT.pr + 1]) o[i]! += (hit[i]! - wind[i]!) * shake
   } else {
-    // home, a little too far, and back: a body has mass
-    // the limb comes back first, the chest unwinds after it, the hips and the feet last
-    const k = sat((u - hold) / Math.max(tick, 1 - hold))
-    for (let i = 0; i < NP; i++) {
-      const g = groupOf(i, side, kick), q = g === 2 ? sat(k * 1.35) : g === 1 ? sat(k * 1.12) : k
-      o[i] = after[i]! + (base[i]! - after[i]!) * (g === 0 ? smooth(q) : 1 - Math.exp(-4.6 * q) * Math.cos(3.6 * q) * (1 - q))
-    }
+    contactPose(o, u, at, hold, tick, since, hit, after, wind, base, side, kick, air, hero, flow?.next)
   }
   // a hand never flies on a straight line: it dips under the shoulder on the way out and comes home low, around the elbow
   if (!kick) {
@@ -1223,6 +1293,9 @@ export function idlePose(o: Params, h: HeroId, t: number): Params {
   }
   o[AT.s]! += 0.02 * br
   o[AT.h]! -= 0.02 * br
+  // in a fight nobody stands like a statue
+  const st = STANCE[h]
+  for (let i = 0; i < AT.fr; i++) o[i] = st[i]! + (o[i]! - st[i]!) * 1.45
   return o
 }
 export { airborne, smooth, snap }

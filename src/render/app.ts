@@ -61,7 +61,9 @@ import { wallUp } from '../sim/movement/flow'
 import { FighterViews, type Prev } from './fighters'
 import { LivingView } from './living'
 import { ChunkView } from './chunks'
+import { pencilAll } from './world/pencil'
 import { impact } from '../sim/physics/impact'
+import { hurtWorld } from '../sim/level/living'
 import { breakChunk } from '../sim/physics/chunks'
 import { explodeEnv } from '../sim/level/living'
 import { HitboxView } from './debug'
@@ -107,6 +109,7 @@ export type Probe = {
   viewColor: (i?: number) => string
   fighter: (i?: number) => { state: string; x: number; y: number; z: number; speed: number; grounded: boolean }
   advance: (n: number, intent?: Partial<Intent>) => void
+  blow?: (x: number, y: number, z: number, r: number, dmg: number, elem?: number) => void
   /** dev: three destruction events at the yard (frame-gap check) */
   boom?: () => void
 }
@@ -173,6 +176,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
   const wallU = new THREE.Vector3()
   const wallFwd = new THREE.Vector3(0, 0, -1)
   scene.add(cview.group)
+  pencilAll(cview.group)
   const hb = new HitboxView()
   scene.add(hb.group)
   const tp = opts.train ? new TrainPanel(document.body, world) : null
@@ -423,6 +427,7 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
         rig.shake(0.25)
       } else if (e.f === my && (e.kind === 'firedash' || e.kind === 'rush' || e.kind === 'blinkstep' || e.kind === 'leap')) rig.punch(9)
       else if (e.kind === 'lunge' && e.f === my) rig.punch(5)
+      else if (e.kind === 'boost' && e.f === my) rig.punch(8)
       else if (e.kind === 'impact' && e.a > 15000) holdT = 0.07 // short hit stop on big impacts
     }
   }
@@ -471,6 +476,8 @@ export async function startApp(opts: AppOptions, probe: Probe): Promise<void> {
     const st = world.phys.structs.find(s => s.name === 'yard building')
     if (st) for (const i of [...st.chunks]) if (world.phys.chunks[i]!.y < 3.0) breakChunk(world, i, 0, 0, 0)
   }
+  // dev: a blow against the buildings at a point, for pictures of the destruction (?capture)
+  probe.blow = (x, y, z, r, dmg, elem = 0) => void hurtWorld(world, x, y, z, r, dmg, elem)
   probe.advance = (n, intent) => {
     for (let k = 0; k < n; k++) tickOnce({ ...NO_INPUT, ...intent })
     alpha = 1

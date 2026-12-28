@@ -728,6 +728,9 @@ class Sound {
           sfx.block(s, o)
           sfx.whoosh(s, o, 0.8)
           break
+        case 'boost':
+          sfx.whoosh(s, o, 1)
+          break
         case 'lunge':
           sfx.whoosh(s, o, 0.75)
           break

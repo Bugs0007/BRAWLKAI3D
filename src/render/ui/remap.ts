@@ -60,7 +60,7 @@ function inner(kind: 'keys' | 'pad'): string {
   return h
 }
 
-const TIPS = (): string => `<div class="bk-map-tips"><span>${kbd('LMB')} ${kbd('LMB')} ${kbd('RMB')} launch into the air, then ${kbd('LMB')}</span><span>Hold him with ${kbd('Z')}: ${kbd('LMB')} beats, ${kbd('RMB')} throws, ${kbd('SPACE')} throws up</span><span>Super against super: press ${kbd('LMB')} fast</span><span>${kbd('ESC')} pause, free the mouse</span></div>`
+const TIPS = (): string => `<div class="bk-map-tips"><span>${kbd('LMB')} ${kbd('LMB')} ${kbd('RMB')} launch into the air, then ${kbd('LMB')}</span><span>Keep ${kbd('LMB')} down: grab him and beat him, ${kbd('RMB')} throws, ${kbd('SPACE')} throws up</span><span>Super against super: press ${kbd('LMB')} fast</span><span>${kbd('ESC')} pause, free the mouse</span></div>`
 
 /** The list as HTML. It looks after itself: see wire(). */
 export function remapHtml(kind: 'keys' | 'pad'): string {

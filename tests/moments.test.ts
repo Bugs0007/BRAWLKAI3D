@@ -24,7 +24,7 @@ describe.each([['WATCH', false], ['REPLAY', true]] as const)('%s', (_n, replay) 
     type M = { kind: string; f: number; n: number; seen: number; slow: number; eyes: number; big: number }
     const all: M[] = [], life = new LifePace(), fly = new Map<number, M>(), now = new Map<number, M>()
     let last = -1
-    for (const seed of [4, 21]) {
+    for (const seed of [9, 21, 6]) {
       last = -1
       now.clear()
       fly.clear()

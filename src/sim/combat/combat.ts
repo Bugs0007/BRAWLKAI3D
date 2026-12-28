@@ -24,7 +24,7 @@ import { THROW, WEIGHT, aimThrow, blowSpeed, BLOW, throwFar } from '../physics/t
 import { knockedOut, ROYALE } from '../rules'
 import { flare } from './boom'
 import { FROM, tally } from './tally'
-import { grabTick, startGrab } from './grab'
+import { grabTick, holdToGrab, startGrab } from './grab'
 import { attackTick, breakAttack, juggleTick, movesOf, MOVES, startFromFree, startHeavyTap, startMove } from './moves'
 import { dmgMul, dodgeChance, formLevel, kbMul, reachAdd, addPower, formDef, POWER } from '../abilities/forms'
 
@@ -138,6 +138,7 @@ export function combatPre(w: World, f: Fighter, i: Intent): Intent {
     if (f.bufH > 0) f.bufH -= 1
     if (f.bufJ > 0) f.bufJ -= 1
   }
+  if (hasMoves && holdToGrab(w, f, i, yaw)) startGrab(w, f, yaw)
   const started = abilityInput(w, f, i, pressed)
   void started
   const maxPoise = Math.max(hc.poise, formDef(f)?.poise ?? 0)

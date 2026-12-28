@@ -21,7 +21,7 @@ import { AIM, faceMark, markOf, shaken } from '../combat/aim'
 import { footing } from '../level/nav'
 import { FROM, tally } from '../combat/tally'
 import { thump } from './rocks'
-import { dmgMul, formLevel, kbMul, reachAdd, reflectKeep, setForm, speedMul, POWER, addPower, formDef } from './forms'
+import { canTransform, dmgMul, formLevel, maxForms, kbMul, reachAdd, reflectKeep, setForm, speedMul, POWER, addPower, formDef } from './forms'
 
 export type Shot = {
   id: number
@@ -271,7 +271,7 @@ export function skillReady(f: Fighter, pressed: number): boolean {
   for (let s = 0; s < SLOTS; s++) {
     if (!(pressed & SLOT_KEYS[s]!)) continue
     const ab = abilityOf(f, s)
-    if (ab && f.ch[s]! > 0 && (ab.minForm ?? 0) <= formLevel(f) && f.mana >= manaCost(s) && (s !== S_POWER || f.power >= POWER.max)) return true
+    if (ab && f.ch[s]! > 0 && (ab.minForm ?? 0) <= formLevel(f) && f.mana >= manaCost(s) && (s !== S_POWER || canTransform(f))) return true
   }
   return false
 }
@@ -285,6 +285,7 @@ export function castRecovering(f: Fighter): boolean {
 function startCast(w: World, f: Fighter, slot: number): boolean {
   const ab = abilityOf(f, slot)
   if (!ab || f.clone > 0 && slot !== 0) return false
+  if (slot === S_POWER && formLevel(f) >= maxForms(f.hero)) return false
   if (slot === S_POWER && f.power < POWER.max) {
     emit(w, 'denied', f, slot)
     return false

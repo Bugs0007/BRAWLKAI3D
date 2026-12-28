@@ -10,6 +10,7 @@ import type { SimEvent } from '../sim/events'
 import { terrainAt } from '../sim/physics/geom'
 import { MATERIAL_IDS } from '../sim/physics/materials'
 import { LIMITS, type Chunk, type Debris } from '../sim/physics/phys'
+import { pushOf, type Gust } from '../sim/physics/gust'
 import type { World } from '../sim/world'
 import { floorBelow } from './support'
 import { bevelBox, InstBatch, Q0, UVM } from './world/arch-inst'
@@ -49,7 +50,7 @@ const CHIPS = 320
 const RUBBLE = 1100
 const PUFFS = 420
 const UP = new THREE.Vector3(0, 1, 0)
-const XA = new THREE.Vector3(1, 0, 0)
+const XA = new THREE.Vector3(1, 0, 0), ZA = new THREE.Vector3(0, 0, 1)
 const hash = (x: number, y: number, z: number): number => {
   const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453
   return s - Math.floor(s)
@@ -153,7 +154,7 @@ export const chunkView = (): ChunkView | null => view
 export class ChunkView {
   readonly group = new THREE.Group()
   private box = new InstBatch(bevelBox(), LIMITS.chunks + 500 + RUBBLE, 'chunk boxes')
-  private panel = new InstBatch(roofPanel(false), 500, 'roof panels')
+  private panel = new InstBatch(roofPanel(false), 900, 'roof panels')
   private panelEnd = new InstBatch(roofPanel(true), 160, 'roof eaves')
   private ridge = new InstBatch(ridgePiece(), 80, 'ridges')
   private curl = new InstBatch(ridgeEnd(), 40, 'ridge ends')
@@ -169,7 +170,7 @@ export class ChunkView {
   private spins: (Spin | undefined)[] = []
   private chips: Chip[] = Array.from({ length: CHIPS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), ax: new THREE.Vector3(1, 0, 0), w: 0, s: 0, shape: 0, life: 0, r: 1, g: 1, b: 1 }))
   private chipHead = 0
-  private heap: { shape: 0 | 1 | 2; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number; /** it flies (a storm took it, or its floor is gone) */ v?: { x: number; y: number; z: number; ax: THREE.Vector3; w: number } }[] = []
+  private heap: { /** 3: a piece of a roof, timber with its tiles */ shape: 0 | 1 | 2 | 3; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion; r: number; g: number; b: number; layer: number; /** the way up when it lies: it leans on other parts */ up?: THREE.Vector3; /** it flies (a storm took it, or its floor is gone) */ v?: { x: number; y: number; z: number; ax: THREE.Vector3; w: number } }[] = []
   private heapLook = 0
   private heapHead = 0
   private heapNew = false
@@ -281,6 +282,26 @@ export class ChunkView {
     this.heapNew = true
   }
 
+  /** The part itself falls: a panel of a wall, a piece of the roof. It turns over and stays on the floor. */
+  private slab(c: Chunk, r: Rec): void {
+    const h = [c.hx, c.hy, c.hz], most = Math.max(...h)
+    if (most < 0.2 || r.kind === 'lattice' || r.kind === 'cloth') return
+    const R = Math.random, thin = h.indexOf(Math.min(...h))
+    // the thin side is its own up, so it comes to lie on the broad side
+    const q = thin === 1 ? new THREE.Quaternion() : new THREE.Quaternion().setFromAxisAngle(thin === 0 ? ZA : XA, Math.PI / 2)
+    const [hx, hy, hz] = thin === 0 ? [h[1]!, h[0]!, h[2]!] : thin === 2 ? [h[0]!, h[2]!, h[1]!] : [h[0]!, h[1]!, h[2]!]
+    const roof = r.kind === 'roof' || r.kind === 'ridge'
+    const a = R() * 6.283, sp = 1 + R() * 3.4, lean = 0.1 + R() * 0.3, k = 0.8 + R() * 0.12
+    const item = { shape: (roof ? 3 : 0) as 0 | 3, x: c.x, y: c.y, z: c.z, hx: hx * k, hy: Math.max(0.05, Math.min(hy, hx * 0.5) * k), hz: hz * k, q, r: r.r, g: r.g, b: r.b, layer: roof ? L.TILE : r.look.layer, up: new THREE.Vector3(Math.cos(a * 3) * lean, 1, Math.sin(a * 3) * lean).normalize(),
+      v: { x: Math.cos(a) * sp, y: 0.8 + R() * 2.4, z: Math.sin(a) * sp, ax: new THREE.Vector3(R() - 0.5, (R() - 0.5) * 0.4, R() - 0.5).normalize(), w: (R() - 0.5) * (5 / (0.4 + most)) } }
+    if (this.heap.length < RUBBLE) this.heap.push(item)
+    else {
+      this.heap[this.heapHead] = item
+      this.heapHead = (this.heapHead + 1) % RUBBLE
+    }
+    this.heapNew = true
+  }
+
   /** A big part of a building goes: a cloud, stones and splinters. */
   blowUp(x: number, y: number, z: number, n: number, size: number, speed: number): void {
     this.dust.add(x, y, z, n, 7, 3 + speed * 3, size)
@@ -309,6 +330,29 @@ export class ChunkView {
       p.r = c.r * t
       p.g = c.g * t
       p.b = c.b * t
+    }
+  }
+
+  /** Abilities and fast fighters throw the rubble that lies in their way (sim/physics/gust.ts). */
+  push(list: readonly Gust[]): void {
+    const heap = this.heap
+    if (list.length === 0 || heap.length === 0) return
+    let n = 0
+    for (const q of heap) {
+      // what flies already, or was thrown in this moment, is left alone
+      if (q.v && q.v.x * q.v.x + q.v.y * q.v.y + q.v.z * q.v.z > 6) continue
+      for (const g of list) {
+        if (Math.abs(q.x - g.x) > g.r || Math.abs(q.z - g.z) > g.r) continue
+        if (!pushOf(g, q.x, q.y, q.z, Math.min(1, (q.hx + q.hz) * 1.1), this.air)) continue
+        const v = (q.v ??= { x: 0, y: 0, z: 0, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 0 })
+        const own = 0.7 + Math.random() * 0.6
+        v.x = this.air.x * own
+        v.y = this.air.y * own
+        v.z = this.air.z * own
+        v.w = 4 + Math.random() * 9
+        if (++n > 120) return
+        break
+      }
     }
   }
 
@@ -365,7 +409,7 @@ export class ChunkView {
         continue
       }
       v.y = 0
-      this.settle(q.q, dt * 3)
+      this.settle(q.q, dt * 3, q.up)
       if (Math.abs(v.x) + Math.abs(v.z) < 0.4) delete q.v
     }
     return any
@@ -389,11 +433,15 @@ export class ChunkView {
     }
     // what broke since the last frame: whole roof pieces throw their tiles
     let dirty = this.queue.length > 0 || p.live !== this.lastLive || p.groups.length > 0
+    // a part that is broken leaves a slab; a part that is only cut into smaller ones does not
+    const broke = new Set<string>()
+    for (const e of this.queue) if (e.kind === 'shatter') broke.add(`${e.x}/${e.y}/${e.z}`)
     if (dirty) for (let i = 0; i < this.refs.length; i++) {
       const c = this.refs[i]
       if (!c || (c.alive && p.chunks[i] === c)) continue
       const r = this.recs[i]!
       if (r.whole && (r.kind === 'roof' || r.kind === 'ridge')) this.chip(c.x, c.y + 0.2, c.z, 3, 1, r, 0.13, 2.5)
+      if (broke.has(`${c.x}/${c.y}/${c.z}`)) this.slab(c, r)
       this.refs[i] = undefined
     }
     for (const e of this.queue) {
@@ -483,16 +531,21 @@ export class ChunkView {
     }
     for (const c of this.heap) {
       if (c.shape === 0) this.box.add(c.x, c.y, c.z, c.hx, c.hy, c.hz, 0.012, c.q, c.r, c.g, c.b, UVM.OWN, c.layer, 0.35)
+      else if (c.shape === 3) {
+        this.box.add(c.x, c.y, c.z, c.hx, c.hy, c.hz, 0.02, c.q, RAW_ROOF.col.r * 0.6, RAW_ROOF.col.g * 0.6, RAW_ROOF.col.b * 0.6, UVM.OWN, L.PLANK, 0.35)
+        this.v.set(0, c.hy, 0).applyQuaternion(c.q)
+        this.panel.add(c.x + this.v.x, c.y + this.v.y, c.z + this.v.z, c.hx, 1, c.hz, 0, c.q, c.r, c.g, c.b, UVM.OWN, 0, 0.2)
+      }
       else (c.shape === 1 ? this.tile : this.stone).add(c.x, c.y, c.z, c.hx, c.hy, c.hz, 0, c.q, c.r, c.g, c.b, UVM.OWN, 0)
     }
     for (const b of this.all) b.end()
   }
 
   /** Turn slowly until the piece lies flat. */
-  private settle(q: THREE.Quaternion, dt: number): void {
+  private settle(q: THREE.Quaternion, dt: number, up = UP): void {
     this.v.set(0, 1, 0).applyQuaternion(q)
     const flat = this.v.y < 0 ? -1 : 1
-    this.q.setFromUnitVectors(this.v, UP2.set(0, flat, 0))
+    this.q.setFromUnitVectors(this.v, UP2.copy(up).multiplyScalar(flat))
     this.q.slerp(Q0, Math.max(0, 1 - dt * 10))
     q.premultiply(this.q)
   }

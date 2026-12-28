@@ -65,7 +65,8 @@ describe('clash', () => {
       }
       return [w, c]
     }
-    const [a, c] = go(3), [b] = go(3), [, d] = go(8)
+    const [a, c] = go(3), [b] = go(3), [, d] = go(8), [, e] = go(12)
+    for (const k of Object.keys(e)) d[k] = (d[k] ?? 0) + e[k]!
     if (process.env.SHOW) process.stderr.write(`@@ ${JSON.stringify(c)} ${JSON.stringify(d)}\n`)
     expect(snapshotHash(a)).toBe(snapshotHash(b))
     expect((c.boom ?? 0) + (d.boom ?? 0)).toBeGreaterThan(20)

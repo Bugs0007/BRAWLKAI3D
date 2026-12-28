@@ -256,6 +256,8 @@ export function critTick(w: World, f: Fighter, i: Intent = NO_INPUT): void {
   if (f.bot === 0 && f.clone === 0 && canRecover(w, f) && (i.buttons & ~f.prevButtons & (BTN.JUMP | BTN.SHIFT | BTN.GUARD)) !== 0) {
     const mx = i.mx / 127, mz = i.mz / 127, yaw = (i.yaw / 65536) * TWO_PI
     free(f)
+    // the press is used up: it does not jump, slide or block as well
+    f.prevButtons |= BTN.JUMP | BTN.SHIFT | BTN.GUARD
     const x = mx * cos(yaw) - mz * sin(yaw), z = -mx * sin(yaw) - mz * cos(yaw)
     if (mx !== 0 || mz !== 0) rollAway(w, f, x, z)
     else {

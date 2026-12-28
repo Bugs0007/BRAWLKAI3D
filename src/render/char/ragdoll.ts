@@ -189,7 +189,7 @@ export class Ragdoll {
 
   /** b: the body of the sim as it is drawn now (feet). dt 0 = frozen. */
   update(b: RagBody, dt: number, ray: RagRay): void {
-    if (!this.on || dt <= 0) return
+    if ((!this.on && this.rise <= 0) || dt <= 0) return
     const p = this.p, o = this.o, s = this.size
     // walls and floor, once per frame
     const mid = t3.copy(p[PEL]!).lerp(p[CHE]!, 0.5)

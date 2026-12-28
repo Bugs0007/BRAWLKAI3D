@@ -17,7 +17,7 @@ import { Animator } from './char/animator'
 import { padTicks } from '../sim/level/flowlines'
 import { Actor, ACTORS } from './char/actor'
 import { FLY, LIE, RISE, SKY } from '../sim/combat/crit'
-import { RISE_T } from './char/rise'
+import { RISE_QUICK } from './char/rise'
 import { oof, Panic } from './char/panic'
 import { inputSettings } from '../input/device'
 import { Ragdoll } from './char/ragdoll'
@@ -38,7 +38,7 @@ const ease3 = (x: number): number => x * x * (3 - 2 * x)
 
 type View = {
   hero: string
-  anim: Pick<Animator, 'state' | 'machine' | 'groundAt' | 'setForce' | 'update' | 'bone' | 'rag'> & { enter?: number; still?: boolean; lie?: number; turnRag?(a: number): void }
+  anim: Pick<Animator, 'state' | 'machine' | 'groundAt' | 'setForce' | 'update' | 'bone' | 'rag'> & { enter?: number; still?: boolean; lie?: number; quick?: boolean }
   form: FormLook | null // parts of the power-up forms
   element: string // the view is rebuilt when the fighter's element changes (lab hero switch)
   color: number
@@ -61,6 +61,7 @@ type View = {
   dead: boolean // the ragdoll runs
   turn: number // he got up from lying another way round: this much of the turn is left
   turnT: number
+  kip: number // seconds left of the quick way up
   ko: boolean // it is a knocked-out body
   out: number // seconds since the knock-out
   outAt: number // the tick of the knock-out
@@ -171,13 +172,21 @@ export class FighterViews {
           const l = v.anim.rag.lies()
           v.anim.lie = l.side
           v.turnT = 0
-          v.turn = Math.atan2(Math.sin(l.yaw - f.facing), Math.cos(l.yaw - f.facing))
-          v.anim.turnRag?.(-v.turn)
+          // from the floor he stands up the way he lies. In the air he turns the shortest way
+          v.turn = f.grounded ? Math.atan2(Math.sin(l.yaw - f.facing), Math.cos(l.yaw - f.facing)) : 0
+          v.kip = f.grounded && f.crit === 0 ? RISE_QUICK : 0
+          v.anim.quick = v.kip > 0
         }
         if (v.anim.rag?.will) this.onCry?.(f.id, null)
         v.anim.rag?.stop(up)
       }
       v.dead = v.ko = false
+      // while he takes his body over, the loose one still lives
+      const r = v.anim.rag
+      if (r && !r.on && r.rise > 0) {
+        this.around(world, v)
+        r.update({ x: v.root.position.x, y: v.root.position.y, z: v.root.position.z, vx: f.vel.x, vy: f.vel.y, vz: f.vel.z, grounded: f.grounded }, f.hitstop > 0 ? 0 : dt, this.ray)
+      }
       return
     }
     v.ko = out
@@ -200,14 +209,20 @@ export class FighterViews {
       this.onCry?.(f.id, f.crit === LIE ? oof(f.hero) : null)
     }
     rag.fight += ((f.crit === SKY ? 1 : 0) - rag.fight) * Math.min(1, dt * 5)
+    this.around(world, v)
+    v.squash = 0
+    rag.update(b, f.hitstop > 0 ? 0 : dt, this.ray)
+  }
+
+  /** The solids near him, for the rays of the ragdoll. */
+  private around(world: World, v: View): void {
+    const p = v.root.position
     this.near.hf = world.geo.hf
     this.near.obbs.length = 0
     for (const o of world.geo.obbs) {
       const x = o.c.x - p.x, y = o.c.y - p.y, z = o.c.z - p.z, r = 3 + o.half.x + o.half.y + o.half.z
       if (x * x + y * y + z * z < r * r) this.near.obbs.push(o)
     }
-    v.squash = 0
-    rag.update(b, f.hitstop > 0 ? 0 : dt, this.ray)
   }
 
   /** Body colour of fighter i's view, as hex (tests). */
@@ -228,7 +243,7 @@ export class FighterViews {
     spin.add(ch.root)
     root.add(body)
     this.group.add(root)
-    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, turn: 0, turnT: 0, ko: false, out: 0, outAt: 0, gone: 0, size: 1, heroScale: ch.heroScale ?? 1 }
+    const v: View = { hero: f.hero, anim: new Animator(ch), form: null, element: f.element, color, root, body, spin, flip: 0, flipDir: 1, wall: 0, wq: new THREE.Quaternion(), rise: f.rise, step: 0, jolt: 0, jx: 0, jz: 0, jt: 9, press: 0, squash: 0, dead: false, turn: 0, turnT: 0, kip: 0, ko: false, out: 0, outAt: 0, gone: 0, size: 1, heroScale: ch.heroScale ?? 1 }
     // a finished anime model replaces the code-built body and its animator
     const url = ACTORS[f.hero]
     if (url) {
@@ -379,7 +394,10 @@ export class FighterViews {
         const prof = world.profiles[f.hero]!
         v.anim.groundAt = (x, z) => v.wall > 0 ? v.root.position.y : groundProbe(world.geo, { x, y: v.root.position.y + 0.9, z }, ctrlParams(prof), 1.8)?.y ?? v.root.position.y
       }
-      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : f.crit === RISE ? 'getup' : f.born === 1 ? 'pound_start' : null)
+      // a key brings him up from the floor: he kicks himself up. As soon as he runs, jumps or hits, that goes first
+      if (v.kip > 0) v.kip = f.act !== ACT.NONE || !f.grounded || Math.hypot(f.vel.x, f.vel.z) > 5 ? 0 : v.kip - dt
+      const kip = v.kip > 0
+      v.anim.setForce(world.winner >= 0 && f.team === world.winner && f.act !== ACT.DEAD ? 'victory' : f.act === ACT.DEAD && f.corpse > 0 && !v.dead && f.hitstop > 0 ? 'knock_fly' : f.crit === RISE || kip ? 'getup' : f.born === 1 ? 'pound_start' : null)
       if (this.clips) v.anim.update(f, this.clips, dt)
       v.form?.update(f, dt)
       this.hideHead(v, f.id === this.headless)

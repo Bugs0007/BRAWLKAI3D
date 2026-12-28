@@ -318,9 +318,9 @@ export function attackTick(w: World, f: Fighter, i: Intent, pressed: number, yaw
   const kind = MOVE_KINDS[f.atkK]!
   const m = moveOf(ms, kind, f.atkI)
   const hc = heroCombat(f.hero)
-  // a held button keeps the string going
+  // a held button keeps the string of a bot going. For a player it is the grab (grab.ts)
   if (pressed & BTN.LIGHT) f.bufL = MOVES.buffer
-  else if (i.buttons & BTN.LIGHT && f.atkConn && f.actT > 6) f.bufL = Math.max(f.bufL, 2)
+  else if (f.bot > 0 && i.buttons & BTN.LIGHT && f.atkConn && f.actT > 6) f.bufL = Math.max(f.bufL, 2)
   if (pressed & BTN.HEAVY) f.bufH = MOVES.buffer
   if (pressed & BTN.JUMP) f.bufJ = MOVES.buffer
   if (f.bufL > 0) f.bufL -= 1

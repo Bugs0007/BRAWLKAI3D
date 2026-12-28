@@ -94,7 +94,7 @@ export function toAnimIn(f: Fighter, yawRate: number): AnimIn {
     kbT: Math.max(f.kbT, f.launchT) / 60,
     landLag: f.landLag / 60,
     airJumps: f.airJumps,
-    fly: f.fly === 1 || f.state === 'skyflight',
+    fly: f.fly > 0 || f.state === 'skyflight',
     crouch: (f.prevButtons & 2) !== 0,
     wallMode: wall ? 0 : f.wallMode,
     climb: f.state === 'ledge' ? f.climb / 13 : 0,

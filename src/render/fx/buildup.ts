@@ -26,6 +26,9 @@ const rnd = (id: number, k: number): number => { const v = Math.sin(id * 91.7 + 
 
 type At = { x: number; y: number; z: number; fx: number; fz: number; rx: number; rz: number; u: number; was: number; dt: number; g: number; id: number }
 
+/** Build-ups that come out of the floor */
+const FLOOR = new Set(['FAULT LINE', 'STONE PILLAR', 'WALL OF STONE', 'PHOENIX VOLLEY', 'FIRE RING', 'ICE WALL', 'FROST POOL', 'TIDAL WAVE'])
+
 export class Buildup {
   private last = new Map<number, number>()
   constructor(private h: Hub, private v: Vfx, private special: SpecialShots) {}
@@ -35,6 +38,7 @@ export class Buildup {
     const was = f.castT <= 2 ? -1 : this.last.get(f.id) ?? -1
     this.last.set(f.id, u)
     const a: At = { x, y, z, fx, fz, rx: -fz, rz: fx, u, was: was > u ? -1 : was, dt, g: this.h.groundAt(x, z, y - 0.5), id: f.id }
+    if (FLOOR.has(ab.name) && !this.h.footing(x, y, z)) return false // in the air: only the hands gather the power
     switch (ab.name) {
       case 'BOULDER TOSS': this.toss(a); return true
       case 'FAULT LINE': this.fault(a); return true

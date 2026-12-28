@@ -705,8 +705,23 @@ export function hurtWorld(w: World, x: number, y: number, z: number, r: number, 
   }
 }
 
+/** The top of the terrain or of a box under (x, y, z), at most `max` metres down. Null: nothing there. */
+export function floorBelow(w: World, x: number, y: number, z: number, max: number): number | null {
+  const t = terrainAt(w.geo.hf, x, z)
+  let best = t && t.h <= y + 0.5 && y - t.h <= max ? t.h : null
+  for (const b of w.geo.obbs) {
+    if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z || b.max.y > y + 0.5 || y - b.max.y > max) continue
+    if (best === null || b.max.y > best) best = b.max.y
+  }
+  return best
+}
+
+/** Fire burns on a floor. In the middle of the air there is nothing that can burn. */
 export function addFire(w: World, x: number, y: number, z: number, sec: number): void {
   if (w.living.fires.length >= MAX_FIRES) return
+  const g = floorBelow(w, x, y, z, 1.6)
+  if (g === null) return
+  y = g + 0.1
   w.living.fires.push({ x, y, z, t: T(sec), spread: 24 })
 }
 

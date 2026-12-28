@@ -13,7 +13,7 @@ import { currentMove, launchReady } from '../combat/moves'
 import { abilityOf, reachOf, SLOT_KEYS } from '../abilities/engine'
 import { CLASH, force } from '../combat/clash'
 import { GRAB, HOLD } from '../combat/grab'
-import { formLevel, maxForms } from '../abilities/forms'
+import { canTransform, formLevel, maxForms } from '../abilities/forms'
 import { canBreak, canSlip } from '../combat/breakout'
 import { heroDef } from '../../data/heroes'
 import { houseNear } from '../level/landmarks'
@@ -218,7 +218,7 @@ export function botIntent(w: World, f: Fighter): Intent {
   // for a transformation or for a big attack that is ready when he stands
   if (foe && foe.crit > 0) {
     const lies = foe.critH === 0 && isDown(foe) && !(foe.crit === RISE && foe.critT > 26)
-    if (f.power >= 100 && f.act === ACT.NONE && f.grounded && dist > 3 && plan === 0) return { ...NO_INPUT, yaw, buttons: f.prevButtons & BTN.POWER ? 0 : BTN.POWER }
+    if (canTransform(f) && f.act === ACT.NONE && f.grounded && dist > 3 && plan === 0) return { ...NO_INPUT, yaw, buttons: f.prevButtons & BTN.POWER ? 0 : BTN.POWER }
     if (f.act === ACT.CAST) return { ...NO_INPUT, yaw, buttons: f.prevButtons & (BTN.SKILL1 | BTN.SKILL2) }
     if (lies && !f.grounded && f.act === ACT.NONE && f.state === 'air' && dist < 10) {
       const y = f.pos.y - foe.pos.y
@@ -341,7 +341,7 @@ export function botIntent(w: World, f: Fighter): Intent {
   if (f.act === ACT.CAST) buttons |= f.prevButtons & (BTN.SKILL1 | BTN.SKILL2) & (next(w.rng) < (dist < 4 ? 0.8 : 0.965) ? -1 : 0)
   // full power: transform, best when the enemy is not close
   // (not after the last knock-out, and not while a knocked-out enemy comes back: that is his moment)
-  if (f.power >= 100 && f.act === ACT.NONE && (dist > 4 || f.hp < f.maxHp * 0.4) && r < 0.08 && w.winner < 0 && !w.fighters.some(o => o.act === ACT.DEAD && o.team !== f.team && o.respawnT > 0 && o.respawnT < 180)) buttons = BTN.POWER
+  if (canTransform(f) && f.act === ACT.NONE && (dist > 4 || f.hp < f.maxHp * 0.4) && r < 0.08 && w.winner < 0 && !w.fighters.some(o => o.act === ACT.DEAD && o.team !== f.team && o.respawnT > 0 && o.respawnT < 180)) buttons = BTN.POWER
   if (f.touchWallX !== 0 || f.touchWallZ !== 0 || r < 0.01 * skill) buttons |= BTN.JUMP
   if (!fighting && r > 1 - 0.004 * skill) buttons |= BTN.SHIFT
   // after a throw, or when the enemy is far: the Shift move closes the distance

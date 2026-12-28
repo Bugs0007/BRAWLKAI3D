@@ -169,6 +169,7 @@ export type Fighter = {
   atkI: number // light string step of the running move
   atkConn: boolean // the running move hit someone (opens hit cancels)
   atkHi: number // index of the hit keyframe whose targets are in hitMask
+  lightT: number // ticks that the light button is held (1000: this press has made a grab)
   bufL: number // ticks left on a buffered light press
   bufH: number // ticks left on a buffered heavy press
   bufJ: number // ticks left on a buffered jump press (jump cancel)
@@ -410,6 +411,7 @@ export function createFighter(id: number, hero: HeroId, spawn: V3, bot = 0, team
     atkI: 0,
     atkConn: false,
     atkHi: -1,
+    lightT: 0,
     bufL: 0,
     bufH: 0,
     bufJ: 0,

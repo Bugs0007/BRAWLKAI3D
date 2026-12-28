@@ -64,3 +64,6 @@ export function addPower(f: Fighter, n: number): void {
   if (f.clone > 0 || f.act === ACT.DEAD) return
   f.power = Math.min(POWER.max, f.power + n)
 }
+
+/** The power bar is full and there is a form above this one. After the last form nothing more comes. */
+export const canTransform = (f: Fighter): boolean => f.power >= POWER.max && formLevel(f) < maxForms(f.hero)

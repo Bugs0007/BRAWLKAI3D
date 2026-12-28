@@ -7,6 +7,7 @@ import { pushClash, type Clash } from './combat/clash'
 import { carry, heldTick } from './combat/grab'
 import { createPhys, type Phys } from './physics/phys'
 import { addBox, newStruct, stepPhys } from './physics/chunks'
+import { stepGusts } from './physics/gust'
 import { stepBodies } from './physics/bodies'
 import { botIntent } from './ai/wander'
 import { breathe } from './combat/breath'
@@ -213,6 +214,7 @@ export function step(w: World, intents: readonly Intent[]): void {
   stepAbilitiesWorld(w)
   stepRocks(w)
   stepLiving(w)
+  stepGusts(w)
   stepPhys(w)
   stepSolids(w)
   stepRule(w)

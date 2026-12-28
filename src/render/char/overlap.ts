@@ -6,7 +6,8 @@ import { AT, NP, type Params } from './actor-rig'
 /** speed of the spring (rad/s), damping (1 = no swing past) */
 const ARM = [30, 0.52] as const
 const HEAD = [26, 0.5] as const
-const CHEST = [62, 0.72] as const
+const CHEST = [38, 0.55] as const
+const HIPS = [44, 0.6] as const
 const LEG = [30, 0.55] as const
 
 export class Overlap {
@@ -22,9 +23,9 @@ export class Overlap {
 
   /**
    * o: the pose of this frame, changed in place. side: the limb of the blow is right (1) or left (-1), 0: both.
-   * kick: a leg blow. air: 0..1. on: how much of the lag shows (0 = none).
+   * kick: a leg blow. air: 0..1. on: how much of the lag shows (0 = none). cast: a skill, where both arms may swing past and settle.
    */
-  run(o: Params, dt: number, side: number, kick: boolean, air: number, on: number): void {
+  run(o: Params, dt: number, side: number, kick: boolean, air: number, on: number, cast = false): void {
     this.w += (on - this.w) * (1 - Math.exp(-dt * 20))
     const h = Math.min(dt, 0.05), n = Math.max(1, Math.ceil(h / 0.009))
     const go = (at: number, len: number, [f, z]: readonly [number, number], k: number): void => {
@@ -38,10 +39,12 @@ export class Overlap {
       }
     }
     go(AT.h, 3, HEAD, 0.85)
-    go(AT.s, 3, CHEST, 0.6)
+    go(AT.s, 3, CHEST, 0.7)
+    go(AT.pr, 3, HIPS, 0.55)
+    go(AT.p, 3, HIPS, 0.45)
     // the arm that does not strike. After a kick both arms are free: they keep the balance
     const lead = kick || side === 0 ? 0 : side
-    const r = lead > 0 ? 0 : side === 0 && !kick ? 0 : 0.85, l = lead < 0 ? 0 : side === 0 && !kick ? 0 : 0.85
+    const none = side === 0 && !kick ? (cast ? 0.6 : 0) : 0.85, r = lead > 0 ? 0 : none, l = lead < 0 ? 0 : none
     go(AT.hr, 3, ARM, r)
     go(AT.hl, 3, ARM, l)
     go(AT.er, 3, ARM, r)

@@ -154,7 +154,7 @@ export function masonry(b: Batch, c: P3, h: P3, faces: { px?: boolean; nx?: bool
   if (faces.nx) list.push([c[0] - h[0], c[2], h[2], -Math.PI / 2])
   for (const [x, z, half, yaw] of list) {
     b.at(x, y0, z, yaw)
-    b.paint(0x5f574e, L.STONE, 0).box(0, H / 2, -0.12, half - 0.06, H / 2, 0.06, 0)
+    b.paint(0x5f574e, L.STONE, 0).box(0, H / 2, -0.27, half - 0.06, H / 2, 0.21, 0)
     for (let r = 0; r < rows; r++) {
       const L0 = opt.len ?? 1.05
       let a = -half

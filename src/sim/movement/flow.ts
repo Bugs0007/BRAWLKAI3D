@@ -40,6 +40,7 @@ type Ctx = {
   fwdZ: number
   ax: number // raw strafe and forward input -1..1
   az: number
+  pitch: number // aim up (+) or down (-)
   hs: number // horizontal speed at the start of the tick
   noGrav: boolean // set by a state handler: skip gravity this tick
 }
@@ -1018,14 +1019,23 @@ function scaledProfile(base: Tuning, hero: string, sm: number): Tuning {
   return t
 }
 
-/** Flight mode (Goku, Vegeta, flying forms): jump climbs, crouch descends, nothing hovers. */
+/** Flight, as parts of the run speed */
+const FLY = { speed: 1.25, fast: 2.45 } as const
+
+/** Flight mode (flying forms): jump climbs, crouch descends, nothing hovers. f.fly: 1 flies, 2 flies with full power (Shift). */
 function onFly(c: Ctx): void {
   const f = c.f
-  const sp = c.t.base.run_speed * 1.25
-  const k = c.mag > 0 ? 0.12 : 0.08
+  // Shift: full power. He goes where he looks, also up and down
+  const fast = (c.held & BTN.SHIFT) !== 0 && c.mag > 0
+  if (fast && f.fly === 1) c.w.events.push({ kind: 'boost', f: f.id, x: f.pos.x, y: f.pos.y, z: f.pos.z, a: 0 })
+  f.fly = fast ? 2 : 1
+  const pitch = fast && c.az > 0.25 ? c.pitch : 0, flat = cos(pitch)
+  const sp = c.t.base.run_speed * (fast ? FLY.fast * flat : FLY.speed)
+  const k = fast ? 0.09 : c.mag > 0 ? 0.12 : 0.08
   f.vel.x += (c.wx * sp * c.mag - f.vel.x) * k
   f.vel.z += (c.wz * sp * c.mag - f.vel.z) * k
-  const up = c.held & BTN.JUMP && f.pos.y < 58 ? 7 : c.held & BTN.CROUCH ? -8 : 0
+  const want = c.held & BTN.JUMP ? (fast ? 13 : 7) : c.held & BTN.CROUCH ? (fast ? -15 : -8) : sin(pitch) * c.t.base.run_speed * FLY.fast * c.mag
+  const up = want > 0 && f.pos.y >= 58 ? 0 : want
   f.vel.y += (up - f.vel.y) * 0.15
   c.noGrav = true
   if (c.mag > 0.1) f.facing = atan2(-f.vel.x, -f.vel.z)
@@ -1232,7 +1242,7 @@ export function stepFighter(w: World, f: Fighter, i: Intent): void {
   if (f.tech > 0) f.tech -= 1
 
   const stepUp = f.state === 'earthride' ? t.shift.earth_ride.step_up : undefined
-  const c: Ctx = { w, f, t, p: ctrlParams(t, stepUp), pressed, held: i.buttons, mag, wx, wz, fwdX, fwdZ, ax, az, hs: hspeed(f), noGrav: false }
+  const c: Ctx = { w, f, t, p: ctrlParams(t, stepUp), pressed, held: i.buttons, mag, wx, wz, fwdX, fwdZ, ax, az, pitch: f.aimPitch, hs: hspeed(f), noGrav: false }
 
   // Shift during cooldown: buffer it when the cooldown ends soon, else say "not ready".
   // A press during a running Shift move does nothing (it does not cancel).

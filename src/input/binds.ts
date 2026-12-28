@@ -14,7 +14,7 @@ type Keys = Partial<Record<Act, readonly string[]>>
 /** KeyboardEvent.code, or Mouse0 (left), Mouse1 (wheel), Mouse2 (right), Mouse3, Mouse4 (the thumb) */
 export const KEYS: Keys = {
   fwd: ['KeyW'], left: ['KeyA'], back: ['KeyS'], right: ['KeyD'], jump: ['Space'], crouch: ['KeyC'], shift: ['ShiftLeft', 'ShiftRight'], guard: ['CapsLock', 'KeyX'],
-  light: ['Mouse0'], heavy: ['Mouse2'], grab: ['KeyZ', 'Mouse1'], skill1: ['KeyE'], skill2: ['KeyF'], art1: ['Digit1'], art2: ['Digit2'], ward1: ['Digit3'], ward2: ['Digit4'],
+  light: ['Mouse0'], heavy: ['Mouse2'], grab: ['Mouse1'], skill1: ['KeyE'], skill2: ['KeyF'], art1: ['Digit1'], art2: ['Digit2'], ward1: ['Digit3'], ward2: ['Digit4'],
   ult: ['KeyR'], special: ['KeyV'], power: ['KeyT'], lock: ['KeyQ'], view: ['KeyG'], mute: ['KeyM'],
 }
 /** Standard gamepad button numbers. 'LT+0' = held LT and A. '' = none */

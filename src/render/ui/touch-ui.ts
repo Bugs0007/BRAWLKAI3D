@@ -5,7 +5,7 @@ import { ACT, type Fighter } from '../../sim/fighter'
 import { combat as CB } from '../../sim/combat/tuning'
 import { staminaOf } from '../../sim/movement/flow'
 import { abilityOf, manaCost } from '../../sim/abilities/engine'
-import { formLevel, POWER } from '../../sim/abilities/forms'
+import { canTransform, formLevel } from '../../sim/abilities/forms'
 import { device, isTouchDevice } from '../../input/device'
 import { pauseGame, type InputHub } from '../../input/hub'
 import { STICK_R } from '../../input/touch'
@@ -339,7 +339,7 @@ export class TouchUi {
     for (const b of this.btns) {
       const d = b.def
       if (d.id === 'power') {
-        const full = f.power >= POWER.max && f.act !== ACT.DEAD
+        const full = canTransform(f) && f.act !== ACT.DEAD
         if (full !== b.on) {
           b.on = full
           b.root.classList.toggle('on', full)

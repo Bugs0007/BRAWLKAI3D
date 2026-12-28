@@ -32,12 +32,14 @@ export class Vfx {
   dust(x: number, y: number, z: number, size: number, pal: Pal = DUST): void {
     const n = this.n(5 + size * 5)
     const off = R() * 6
+    // no floor here: a small round cloud and not a flat ring, so nothing looks like a platform under him
+    const round = !this.h.footing(x, y, z)
     for (let k = 0; k < n; k++) {
       const a = off + (k / n) * 6.283 + S() * 0.25
       const sp = (2.2 + R() * 1.8) * (0.6 + size * 0.7)
       this.h.blobs.add(x + Math.cos(a) * 0.25 * size, y + 0.1, z + Math.sin(a) * 0.25 * size, {
         pal, lit: 1, r0: (0.13 + R() * 0.07) * (0.7 + size * 0.5), r1: (0.26 + R() * 0.16) * (0.6 + size * 0.6), life: 0.4 + R() * 0.25 + size * 0.1,
-        vx: Math.cos(a) * sp, vy: 0.5 + R() * 0.9, vz: Math.sin(a) * sp, drag: 4.5, g: -0.4, amp: 0.4, flow: 0.12, hold: 0.25,
+        vx: Math.cos(a) * sp * (round ? 0.55 * R() : 1), vy: round ? S() * sp * 0.6 : 0.5 + R() * 0.9, vz: Math.sin(a) * sp * (round ? 0.55 * R() : 1), drag: 4.5, g: -0.4, amp: 0.4, flow: 0.12, hold: 0.25,
       })
     }
   }

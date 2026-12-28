@@ -47,6 +47,25 @@ const ev = (w: World, kind: 'grab' | 'grabhit' | 'grabbreak' | 'heave', f: Fight
 }
 export const heaveT = (f: Fighter): number => GRAB.heave[f.hero] ?? 20
 
+/** A player who keeps the light button down takes the enemy in front of him: after so many ticks, and for so long he looks for one. */
+export const HOLD_LIGHT = { from: 14, until: 60 } as const
+
+/** Counts the held button. True: now he grabs. The blow of the press comes first, the grab follows out of it. */
+export function holdToGrab(w: World, f: Fighter, i: Intent, yaw: number): boolean {
+  if ((i.buttons & BTN.LIGHT) === 0) {
+    f.lightT = 0
+    return false
+  }
+  if (f.lightT < 1000) f.lightT += 1
+  if (f.bot > 0 || f.clone > 0 || f.lightT < HOLD_LIGHT.from || f.lightT > HOLD_LIGHT.until || f.held > 0 || f.follow > 0 || f.rushN > 0) return false
+  if ((f.act !== ACT.NONE && f.act !== ACT.ATTACK) || (f.state !== 'ground' && f.state !== 'air')) return false
+  const t = lockOn(w, f, yaw, GRAB.far, 1.2)
+  if (!t || !can(f, t) || Math.abs(t.pos.y - f.pos.y) > 2) return false
+  f.lightT = 1000
+  f.rushA = f.atkV = 0
+  return true
+}
+
 export function startGrab(w: World, f: Fighter, yaw: number): void {
   f.act = ACT.GRAB
   f.actT = 0

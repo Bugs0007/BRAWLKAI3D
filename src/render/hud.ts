@@ -13,7 +13,7 @@ import type { Tuning } from '../sim/movement/tuning'
 import type { World } from '../sim/world'
 import type { SimEvent } from '../sim/events'
 import { abilityOf, MANA, manaCost } from '../sim/abilities/engine'
-import { formLevel, layerOf, maxForms, POWER } from '../sim/abilities/forms'
+import { canTransform, formLevel, layerOf, maxForms, POWER } from '../sim/abilities/forms'
 import { sound } from '../audio/sound'
 import { accentOf, el, injectTheme, mix, type Accent } from './ui/theme'
 import { title } from './ui/glyphs'
@@ -74,6 +74,7 @@ body.bk-menu .bk-hud,body.bk-menu #bk-pause,body.bk-menu #bk-intro{display:none}
 .bk-stam.empty .bar i{background:#ff5140}
 .bk-stam .tip{display:inline-block;margin-top:8px;padding:2px 10px;font-weight:800;font-size:13px;letter-spacing:.06em;color:#fff;background:rgba(13,9,18,.7);opacity:0;transition:opacity .08s}
 .bk-stam.launch .tip{opacity:1}
+.bk-slot.hold:after{content:'HOLD';position:absolute;left:50%;top:-9px;transform:translateX(-50%);font-size:9px;font-weight:900;letter-spacing:.12em;color:#ffe3a3;text-shadow:0 1px 2px #000}
 .bk-pow{position:absolute;left:112px;right:20px;top:42px;height:9px}
 .bk-pow .tr{position:absolute;inset:0;transform:skewX(-18deg);background:#0d0912;box-shadow:0 0 0 1px rgba(233,184,92,.5);overflow:hidden}
 .bk-pow .tr i{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:linear-gradient(180deg,rgba(255,255,255,.55),transparent 38%,rgba(0,0,0,.25)),linear-gradient(90deg,var(--pw-d),var(--pw) 45%,var(--pw-l));transition:transform .18s ease-out}
@@ -597,7 +598,8 @@ export class PlayHud {
   /** The power bar, the call to press T, the form on the plate. */
   private updatePower(f: Fighter, now: number): void {
     const lv = formLevel(f), top = maxForms(f.hero)
-    const full = f.power >= POWER.max && f.act !== ACT.DEAD
+    // the last form is the end: no call to transform again
+    const full = canTransform(f) && f.act !== ACT.DEAD
     this.put('pow', (f.power / POWER.max).toFixed(2), v => (this.pow.bar.style.transform = `scaleX(${v})`))
     this.put('lv', String(lv), () => {
       const c = this.formColors(f.hero, lv)
@@ -612,7 +614,7 @@ export class PlayHud {
       this.pow.root.classList.toggle('full', full)
       this.pow.call.classList.toggle('on', full)
       if (!full) return
-      this.pow.line.textContent = lv >= top ? 'RENEW YOUR FORM' : 'TRANSFORM'
+      this.pow.line.textContent = 'TRANSFORM'
       this.pow.name.innerHTML = title(formAt(f.hero, Math.min(top, lv + 1))?.name ?? `FORM ${Math.min(top, lv + 1)}`, 15, { fill: '#fff', shadow: false })
     })
     if (full && !this.wasFull && !document.body.classList.contains('bk-menu')) {
@@ -720,7 +722,7 @@ export class PlayHud {
     }
     this.light = add(top, 'LMB', 'fist', 'Light string', -1, 'sm')
     this.heavy = add(top, 'RMB', 'smash', 'Heavy', -1, 'sm')
-    add(top, 'Z', 'fist', 'Grab', -1, 'sm')
+    add(top, 'LMB', 'fist', 'Hold: grab', -1, 'sm hold')
     el('i', 'bk-sep', '', top)
     for (const k of [4, 5, 6, 7]) skill(top, k)
     this.shift = add(low, 'SHIFT', shiftIcon(f.hero), shiftName(f.hero), -1)
